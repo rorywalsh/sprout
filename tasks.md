@@ -51,14 +51,15 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an 
 | [x] | T024 | Bundle resolver: locate `bank.json`, resolve relative paths, reject absolute/`..`/backslash, check case-insensitive uniqueness. | T023 | BANK-1, BANK-6 | `AC-4` passes. |
 | [x] | T025 | Structural stage: ajv 2020-12 with all-errors mode, pointer mapping, strict/lenient property handling. | T024 | BANK-7, VAL-1 | `AC-5` passes; unknown properties rejected outside `extensions`. |
 | [x] | T026 | Audio probe: sniff containers (WAV/Ogg/FLAC/MP3), check codec, sample rate, bit depth, channels, existence; implement gapless warnings. | T024 | BANK-4, BANK-5, BANK-10…BANK-13, VAL-6 | `AC-8`, `AC-10` pass; wrong-rate and wrong-container files fail with useful messages. |
-| [ ] | T027 | Semantic rules — IDs and parameters: uniqueness per scope, name pattern, duplicate target detection, shadowing. | T025 | BANK-9, PAR-2, PAR-3, PAR-7 | `AC-28` passes. |
-| [ ] | T028 | Semantic rules — segments: geometry, overlap, gap behaviour, `loop` flags, `startSegmentId` and jump targets. | T025 | SEG-1…SEG-7, JMP-6 | `AC-2`, `AC-3` pass. |
-| [ ] | T029 | Semantic rules — envelopes: monotonic x, domain ranges, point count, curve legality, `exp` positivity warning. | T025 | ENV-1…ENV-3 | Each violation has its own code and fixture. |
-| [ ] | T030 | Semantic rules — references: layer→group, param→owner/property, FX id uniqueness, playlist weights/cooldown, scatter pool and span. | T027, T028 | LAY-6, PROP-2, FX-5, PLA-7, PLA-8, SCT-1 | Every dangling-reference case fails with a pointer. |
-| [ ] | T031 | Semantic rules — warnings: unused parameters/groups, layer shorter than audio, unequal `concurrent` items, `spawnRate` on a non-scatter layer, scatter without a finite span, cooldown on a one-item playlist. | T028, T029 | Q7, SCT-1, SCT-8 | Warnings never fail unless `--strict-warnings`. |
+| [x] | T027 | Semantic rules — IDs and parameters: uniqueness per scope, name pattern, duplicate target detection, shadowing. | T025 | BANK-9, PAR-2, PAR-3, PAR-7 | `AC-28` passes. |
+| [x] | T028 | Semantic rules — segments: geometry, overlap, gap behaviour, `loop` flags, `startSegmentId` and jump targets. | T025 | SEG-1…SEG-7, JMP-6 | `AC-2`, `AC-3` pass. |
+| [x] | T029 | Semantic rules — envelopes: monotonic x, domain ranges, point count, curve legality, `exp` positivity warning. | T025 | ENV-1…ENV-3 | Each violation has its own code and fixture. |
+| [x] | T030 | Semantic rules — references: layer→group, param→owner/property, FX id uniqueness, playlist weights/cooldown, scatter pool and span. | T027, T028 | LAY-6, PROP-2, FX-5, PLA-7, PLA-8, SCT-1 | Every dangling-reference case fails with a pointer. |
+| [x] | T031 | Semantic rules — warnings: unused parameters/groups, `spawnRate` on a non-scatter layer, cooldown on a one-item playlist, `exp` with non-positive endpoints, ambiguous bank targets. | T028, T029 | Q7, SCT-8, ENV-3 | Warnings never fail unless `--strict-warnings`. |
 | [ ] | T032 | CLI: `sprout-validate <bundle>` with human and `--json` output, exit codes, `--strict-warnings`, `--lenient`. | T025…T031 | VAL-3 | Usable from CI and from the exporter. |
 | [ ] | T033 | `docs/validation-codes.md`: table of every code with cause, fix and REAPER remediation where applicable. | T032 | VAL-2, DOC-3 | CI fails if a code lacks a doc entry. |
 | [ ] | T034 | One failing fixture per code, generated as small bank deltas so they stay readable. | T032 | CON-4 | Diagnostic catalogue coverage is 100%. |
+| [ ] | T035 | Audio-duration warnings: layer shorter than its source, unequal `concurrent` items. Needs source durations (WAV byte rate, Ogg granule). | T026, T031 | Q7, LAY-7 | Warnings name both lengths. |
 
 ## P3 — Reference runtime (Web Audio)
 

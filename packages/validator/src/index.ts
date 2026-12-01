@@ -3,7 +3,9 @@ import type { Bank, Diagnostic } from '@sprout/core'
 import { checkAudioPaths, collectAudioReferences } from './audio-paths.js'
 import { validateAudio } from './audio.js'
 import { loadBundle } from './bundle.js'
+import { validateSemantics } from './semantic.js'
 import { validateStructure } from './structural.js'
+import { validateWarnings } from './warnings.js'
 
 export interface ValidationOptions {
   /** Ignore unknown-property failures; see `StructuralOptions.lenient`. */
@@ -16,10 +18,7 @@ export interface ValidationResult {
 }
 
 /**
- * Validate a bundle directory or a bank.json path.
- *
- * Today this runs the structural stage only; semantic rules (referential integrity,
- * segment geometry, envelopes, audio) land in T026…T031.
+ * Validate a bundle directory or a bank.json path: structure, semantics, paths and audio.
  */
 export function validate(target: string, options: ValidationOptions = {}): ValidationResult {
   const loaded = loadBundle(target)
@@ -28,21 +27,24 @@ export function validate(target: string, options: ValidationOptions = {}): Valid
     return { ok: false, diagnostics: loaded.diagnostics }
   }
 
-  const diagnostics = validateStructure(loaded.bundle.document, options)
+  const structural = validateStructure(loaded.bundle.document, options)
 
   // Semantic rules assume a well-shaped document; report structure first.
-  if (diagnostics.some((diagnostic) => diagnostic.severity === 'error')) {
-    return { ok: false, diagnostics }
+  if (structural.some((diagnostic) => diagnostic.severity === 'error')) {
+    return { ok: false, diagnostics: structural }
   }
 
   const bank = loaded.bundle.document as Bank
   const references = collectAudioReferences(bank)
+  const semantics = validateSemantics(bank)
+  const warnings = validateWarnings(bank)
   const paths = checkAudioPaths(references)
   const audio = validateAudio(loaded.bundle.directory, references)
+  const diagnostics = [...semantics, ...warnings, ...paths, ...audio]
 
   return {
-    ok: [...paths, ...audio].every((diagnostic) => diagnostic.severity !== 'error'),
-    diagnostics: [...paths, ...audio],
+    ok: diagnostics.every((diagnostic) => diagnostic.severity !== 'error'),
+    diagnostics,
   }
 }
 
@@ -52,6 +54,17 @@ export { probeAudio, validateAudio } from './audio.js'
 export type { AudioCodec, AudioContainer, AudioProbe } from './audio.js'
 export { loadBundle } from './bundle.js'
 export type { BundleLoadResult, LoadedBundle } from './bundle.js'
+export { loadProperties, propertyFor } from './properties.js'
+export type { PropertyDefinition, PropertyVocabulary } from './properties.js'
+export {
+  validateEnvelopes,
+  validateIds,
+  validateParameters,
+  validateReferences,
+  validateSegments,
+  validateSemantics,
+} from './semantic.js'
+export { validateWarnings } from './warnings.js'
 export { createBankValidator, loadBankSchema } from './schema.js'
 export { validateStructure } from './structural.js'
 export type { StructuralOptions } from './structural.js'

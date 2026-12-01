@@ -27,3 +27,33 @@ Warnings do not fail validation unless `--strict-warnings` is passed.
 | `AUDIO_UNSUPPORTED_CODEC` | error | The codec is not supported by the format. | Use WAV or Ogg Vorbis; Opus, FLAC and MP3 are optional (BANK-10). |
 | `AUDIO_INVALID_FORMAT` | error | WAV is not PCM 48 kHz / 16- or 24-bit / mono or stereo, or has too many channels. | Re-encode to the required format (BANK-4). |
 | `AUDIO_GAPLESS_UNSAFE` | warning | A lossy file without trim metadata is used in a looping layer. | Use Ogg Vorbis or Opus for looped audio (BANK-11). |
+| `BANK_DUPLICATE_EVENT_ID` | error | Two events share an id. | Event ids are unique bank-wide (BANK-9). |
+| `EVT_DUPLICATE_LAYER_ID` | error | Two layers in one event share an id. | Make layer ids unique within the event. |
+| `EVT_DUPLICATE_GROUP_ID` | error | Two groups in one event share an id. | Make group ids unique within the event. |
+| `EVT_DUPLICATE_FX_ID` | error | Two processors in one event share an id. | FX ids are unique per event, across master and group chains. |
+| `EVT_DUPLICATE_ITEM_ID` | error | Two playlist or scatter items in one event share an id. | Make item ids unique within the event. |
+| `SEG_DUPLICATE_ID` | error | Two segments share an id. | Make segment ids unique within the event. |
+| `PAR_DUPLICATE_ID` | error | Two parameters in one scope share an id. | Make parameter ids unique in their scope. |
+| `PAR_DUPLICATE_NAME` | error | Two parameters in one scope share a name. | Names are the addressable key; make them unique (PAR-3). |
+| `PAR_DUPLICATE_TARGET` | error | Two parameters drive the same `(scope, owner, property)`. | Keep one parameter per property (PAR-7). |
+| `PAR_RANGE` | error | A parameter has `min >= max`. | Fix the range. |
+| `PAR_DEFAULT_RANGE` | error | `defaultValue` is outside `[min, max]`. | Move the default into range. |
+| `SEG_UNKNOWN_START` | error | `startSegmentId` names no segment. | Point it at an existing segment (EVT-3). |
+| `SEG_EMPTY` | error | A segment has `start >= end`. | Segments must be positive-length spans (SEG-1). |
+| `SEG_OUT_OF_RANGE` | error | A segment ends after `event.duration`. | Shorten it or extend the duration. |
+| `SEG_UNORDERED` | error | Segments are not in ascending `start` order. | Reorder them (SEG-2). |
+| `SEG_OVERLAP` | error | Two segments overlap. | Segments must not overlap; use layers for concurrent content (SEG-2). |
+| `ENV_NOT_MONOTONIC` | error | Envelope x values do not increase strictly. | Sort and de-duplicate points (ENV-2). |
+| `ENV_X_RANGE` | error | An envelope point is outside its domain. | Keep parameter x within `[min, max]` and normalised x within 0…1 (ENV-2). |
+| `PAR_UNKNOWN_LAYER` | error | A target names a layer that does not exist. | Fix `layerId` (PROP-2). |
+| `PAR_UNKNOWN_GROUP` | error | A target names a group that does not exist (or `master`). | Fix `groupId` (PROP-2). |
+| `PAR_UNKNOWN_FX` | error | A target names an FX processor that is not in that chain. | Fix `fxId` (FX-5). |
+| `PAR_UNKNOWN_PROPERTY` | error | A property is illegal for its target scope. | Use a property from the vocabulary for that scope (§6.7). |
+| `FX_UNKNOWN_PARAM` | error | An FX processor type has no such parameter. | Use a parameter the type supports (FX-3). |
+| `LAY_UNKNOWN_GROUP` | error | A layer routes to a group that does not exist. | Fix `groupId` (LAY-6). |
+| `PAR_NO_TARGET` | warning | A parameter drives nothing. | Add a target, or remove it. |
+| `PAR_BANK_TARGET_AMBIGUOUS` | warning | A bank parameter targets an event/layer/group/FX. | Bank parameters should target bank properties (PAR-4). |
+| `GRP_UNUSED` | warning | A group has no layers routed to it. | Route a layer, or remove the group. |
+| `PAR_SPAWN_RATE_NOT_SCATTER` | warning | A parameter targets `spawnRate` on a non-scatter layer. | `spawnRate` only affects scatter layers (SCT-8). |
+| `PLA_COOLDOWN_SINGLE_ITEM` | warning | A single-item playlist has a cooldown. | Add variations, or remove the cooldown (PLA-10). |
+| `ENV_EXP_NONPOSITIVE` | warning | `exp` interpolation spans a value ≤ 0. | Exp needs positive endpoints; it falls back to linear (ENV-3). |

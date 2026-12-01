@@ -43,9 +43,8 @@ corepack pnpm validate path/to/bundle          # directory containing bank.json
 corepack pnpm validate path/to/bundle --json   # machine-readable diagnostics
 ```
 
-Structural, path and audio checks are in place — schema, required fields, unknown properties,
-path safety, containers, codecs and gapless warnings. Semantic rules (references, segments,
-envelopes, warnings) land next in P2.
+Validation covers structure, paths, audio and semantics — IDs, parameter targets, segment
+geometry, envelopes, references and authoring warnings. Per-code failing fixtures land in T034.
 
 ## Browsing a bank
 

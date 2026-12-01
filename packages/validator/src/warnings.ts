@@ -1,0 +1,120 @@
+import { toJsonPointer } from '@sprout/core'
+import type { Bank, Diagnostic, Envelope, Parameter } from '@sprout/core'
+
+const warning = (code: string, pointer: string, message: string, hint?: string): Diagnostic => ({
+  code,
+  severity: 'warning',
+  pointer,
+  message,
+  ...(hint === undefined ? {} : { hint }),
+})
+
+const nonPositiveExp = (envelope: Envelope): boolean =>
+  envelope.points.some((point, index) => {
+    const next = envelope.points[index + 1]
+    if (next === undefined) return false
+    const curve = point.curve ?? 'linear'
+    return curve === 'exp' && (point.value <= 0 || next.value <= 0)
+  })
+
+/** Authoring smells that should not fail a build (spec.md T031). */
+export function validateWarnings(bank: Bank): Diagnostic[] {
+  const diagnostics: Diagnostic[] = []
+
+  const checkParameter = (parameter: Parameter, pointer: string): void => {
+    if (parameter.target === undefined) {
+      diagnostics.push(
+        warning(
+          'PAR_NO_TARGET',
+          pointer,
+          `Parameter "${parameter.name}" has no target; its value drives nothing.`,
+          'Add a target, or remove the parameter.',
+        ),
+      )
+    }
+
+    if (parameter.envelope !== undefined && nonPositiveExp(parameter.envelope)) {
+      diagnostics.push(
+        warning(
+          'ENV_EXP_NONPOSITIVE',
+          `${pointer}/envelope`,
+          `Parameter "${parameter.name}" uses an exp curve across a non-positive value; it falls back to linear.`,
+          'Exp interpolation requires both endpoint values to be greater than zero (spec.md ENV-3).',
+        ),
+      )
+    }
+  }
+
+  ;(bank.parameters ?? []).forEach((parameter, index) => {
+    checkParameter(parameter, toJsonPointer(['parameters', index]))
+
+    if (parameter.target !== undefined && parameter.target.scope !== 'bank') {
+      diagnostics.push(
+        warning(
+          'PAR_BANK_TARGET_AMBIGUOUS',
+          toJsonPointer(['parameters', index, 'target']),
+          `Bank parameter "${parameter.name}" targets scope "${parameter.target.scope}", which is ambiguous across events.`,
+          'Bank-scoped parameters should target bank properties; event parameters should own object targets (spec.md PAR-4).',
+        ),
+      )
+    }
+  })
+
+  bank.events.forEach((event, eventIndex) => {
+    const pointer = (tail: ReadonlyArray<string | number>): string =>
+      toJsonPointer(['events', eventIndex, ...tail])
+
+    const usedGroups = new Set(
+      event.layers.map((layer) => layer.groupId).filter((id): id is string => id !== undefined),
+    )
+
+    ;(event.groups ?? []).forEach((group, index) => {
+      if (!usedGroups.has(group.id)) {
+        diagnostics.push(
+          warning(
+            'GRP_UNUSED',
+            pointer(['groups', index]),
+            `Group "${group.id}" has no layers routed to it.`,
+            'Route a layer with groupId, or remove the group.',
+          ),
+        )
+      }
+    })
+
+    ;(event.parameters ?? []).forEach((parameter, index) => {
+      checkParameter(parameter, pointer(['parameters', index]))
+
+      const target = parameter.target
+      if (target?.scope !== 'layer' || target.property !== 'spawnRate') return
+
+      const layer = event.layers.find((candidate) => candidate.id === target.layerId)
+      if (layer !== undefined && layer.scatter === undefined) {
+        diagnostics.push(
+          warning(
+            'PAR_SPAWN_RATE_NOT_SCATTER',
+            `${pointer(['parameters', index])}/target/property`,
+            `Parameter "${parameter.name}" targets spawnRate on layer "${layer.id}", which is not a scatter layer.`,
+            'spawnRate only affects scatter layers (spec.md SCT-8).',
+          ),
+        )
+      }
+    })
+
+    event.layers.forEach((layer, layerIndex) => {
+      const playlist = layer.playlist
+      if (playlist === undefined) return
+      if ((playlist.cooldownSec ?? 0) > 0 && playlist.items.length === 1) {
+        diagnostics.push(
+          warning(
+            'PLA_COOLDOWN_SINGLE_ITEM',
+            pointer(['layers', layerIndex, 'playlist', 'cooldownSec']),
+            `Playlist cooldown on a single-item pool never has an alternative to choose.`,
+            'Add variations, or remove the cooldown (spec.md PLA-10).',
+          ),
+        )
+      }
+    })
+  })
+
+  return diagnostics
+}

@@ -20,7 +20,8 @@ adapter.
 
 Working: the v1.0.0 schema (tag `schema-v1.0.0`), the validator, the Web Audio reference runtime,
 the fixtures and the player demo. Not yet: the native REAPER extension, the conformance runner
-protocol and the CsoundUnity adapter. `tasks.md` is the source of truth for what exists.
+protocol and the CsoundUnity adapter. `tasks.md` is the source of truth for what exists **and what
+is next** (follow the first unchecked task); `plan.md` §10 gives the milestone exit criteria.
 
 ## Requirements
 

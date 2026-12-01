@@ -278,4 +278,56 @@ describe('timeline audio', () => {
     expect(runtime.isRunning(id)).toBe(false)
     expect(fake.sources[0]!.stops).toContain(0.55)
   })
+
+  it('applies a spawnRate parameter on the next pass', async () => {
+    const scatterBank: Bank = {
+      schemaVersion: '1.0.0',
+      bankId: 'bank_scatter_param',
+      name: 'Scatter parameter',
+      events: [
+        {
+          id: 'evt_rain',
+          name: 'Rain',
+          type: 'timeline',
+          duration: 2,
+          startSegmentId: 'seg',
+          segments: [{ id: 'seg', name: 'Seg', start: 0, end: 2, loop: true }],
+          layers: [
+            {
+              id: 'lyr',
+              startTime: 0,
+              duration: 2,
+              scatter: {
+                items: [{ id: 'a', audio: 'audio/a.ogg' }],
+                spawnRate: 2,
+                maxConcurrent: 64,
+              },
+            },
+          ],
+          parameters: [
+            {
+              id: 'p',
+              name: 'density',
+              defaultValue: 2,
+              min: 0,
+              max: 20,
+              target: { scope: 'layer', layerId: 'lyr', property: 'spawnRate' },
+            },
+          ],
+        },
+      ],
+    }
+
+    const fake = new FakeAudioContext()
+    const runtime = await createRuntime(asAudioContext(fake), scatterBank, { loader })
+
+    runtime.startTimeline('evt_rain', 0)
+    const initial = fake.sources.length
+    expect(initial).toBeGreaterThan(0)
+
+    runtime.setParameter('density', 20)
+    runtime.update(1.95)
+
+    expect(fake.sources.length - initial).toBeGreaterThan(initial)
+  })
 })

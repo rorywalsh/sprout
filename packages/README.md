@@ -61,7 +61,9 @@ timelines and jump between segments. Browsers require a click before audio can s
 loading is a button.
 
 Served fixtures: gravel footsteps, gravel scatter, UI voice prompts, music stems and the voice phrase.
-The page also renders every parameter as a slider, so you can test live bindings.
+The page also renders every parameter as a slider, so you can test live bindings. The gravel scatter
+bundle exposes a **Gravel Density** slider; because scatter passes are planned two seconds at a time,
+density changes take effect on the next pass.
 
 ## Tests
 

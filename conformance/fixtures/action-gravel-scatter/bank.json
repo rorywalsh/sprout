@@ -8,15 +8,15 @@
       "id": "evt_gravel_bed",
       "name": "Gravel_Bed",
       "type": "timeline",
-      "duration": 4,
+      "duration": 2,
       "startSegmentId": "seg_bed",
-      "segments": [{ "id": "seg_bed", "name": "Bed", "start": 0, "end": 4, "loop": true }],
+      "segments": [{ "id": "seg_bed", "name": "Bed", "start": 0, "end": 2, "loop": true }],
       "layers": [
         {
           "id": "lyr_gravel_spawns",
           "name": "Gravel Spawns",
           "startTime": 0,
-          "duration": 4,
+          "duration": 2,
           "scatter": {
             "items": [
               {
@@ -54,10 +54,26 @@
             ],
             "spawnRate": 10,
             "spawnRateRandom": 0.5,
-            "maxConcurrent": 6,
+            "maxConcurrent": 12,
             "panSpread": 0.6,
             "gainRandomDb": 4,
             "pitchRandomSemitones": 2
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "id": "param_gravel_density",
+          "name": "density",
+          "label": "Gravel Density",
+          "defaultValue": 10,
+          "min": 0,
+          "max": 30,
+          "unit": "spawns/s",
+          "target": {
+            "scope": "layer",
+            "layerId": "lyr_gravel_spawns",
+            "property": "spawnRate"
           }
         }
       ]

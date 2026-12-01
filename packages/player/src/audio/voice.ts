@@ -201,7 +201,7 @@ export function buildVoice(options: VoiceBuildOptions): BuiltVoice {
           layerStart,
           layerEnd,
           entryTime: windowStart,
-          spawnRate: layer.scatter.spawnRate ?? 4,
+          spawnRate: spawnRateFor(layer, options.elapsed),
         },
         options.selection.get(key) ?? initialSelectionState,
       )
@@ -237,6 +237,34 @@ export function buildVoice(options: VoiceBuildOptions): BuiltVoice {
         endsAt = Math.max(endsAt, spawnWhen + spawnDuration)
       }
     }
+  }
+
+  const effective = new Map<string, Parameter>()
+  for (const parameter of options.bankParameters ?? []) effective.set(parameter.name, parameter)
+  for (const parameter of event.parameters ?? []) effective.set(parameter.name, parameter)
+
+  const spawnRateFor = (layer: Layer, elapsed: number): number => {
+    for (const parameter of effective.values()) {
+      const target = parameter.target
+      if (
+        target?.scope !== 'layer' ||
+        target.layerId !== layer.id ||
+        target.property !== 'spawnRate'
+      ) {
+        continue
+      }
+
+      const raw = options.values.get(parameter.name) ?? parameter.defaultValue
+      const envelope = parameter.envelope
+      const value =
+        envelope?.enabled === true
+          ? evaluateEnvelope(envelope, envelope.domain === 'parameter' ? raw : elapsed)
+          : raw
+
+      return Math.max(0, value)
+    }
+
+    return layer.scatter?.spawnRate ?? 4
   }
 
   for (const layer of event.layers) {
@@ -317,10 +345,6 @@ export function buildVoice(options: VoiceBuildOptions): BuiltVoice {
         return undefined
     }
   }
-
-  const effective = new Map<string, Parameter>()
-  for (const parameter of options.bankParameters ?? []) effective.set(parameter.name, parameter)
-  for (const parameter of event.parameters ?? []) effective.set(parameter.name, parameter)
 
   for (const parameter of effective.values()) {
     const setter = setterFor(parameter)

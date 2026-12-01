@@ -18,22 +18,42 @@ adapter.
 
 ## Status
 
-Early development. The workspace builds and the toolchain is green; the schema, validator, runtime
-and extension are not implemented yet. `tasks.md` is the source of truth for what exists.
+Working: the v1.0.0 schema (tag `schema-v1.0.0`), the validator, the Web Audio reference runtime,
+the fixtures and the player demo. Not yet: the native REAPER extension, the conformance runner
+protocol and the CsoundUnity adapter. `tasks.md` is the source of truth for what exists.
 
 ## Requirements
 
-- Node 24 (see `.nvmrc`)
-- pnpm 9, via corepack: `corepack enable pnpm`
+- Node 24 (see `.nvmrc`).
+- pnpm 9, through corepack. Run `corepack enable pnpm` once, or prefix commands with `corepack`
+  (`corepack pnpm install`). A global pnpm install is not required.
 
-## Quick start
+## Getting started
 
 ```sh
+git clone https://github.com/rorywalsh/sprout.git
+cd sprout
 corepack pnpm install
 corepack pnpm build
 corepack pnpm test
+```
+
+Then try the player:
+
+```sh
+corepack pnpm demo
+```
+
+Open `http://localhost:5173/`, choose a fixture, press **Load**, then **Trigger** (action events) or
+**Start** (timelines). Browsers require a click before audio can play. See
+[`packages/README.md`](./packages/README.md) for the demo details and the package map.
+
+Useful checks:
+
+```sh
 corepack pnpm lint
 corepack pnpm format:check
+corepack pnpm validate conformance/fixtures/action-footsteps
 ```
 
 ## Validate a bundle

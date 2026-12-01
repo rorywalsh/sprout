@@ -207,13 +207,20 @@ export function buildVoice(options: VoiceBuildOptions): BuiltVoice {
       )
       options.selection.set(key, plan.state)
 
+      const maxConcurrent = layer.scatter.maxConcurrent ?? 8
+      const activeSpawns: number[] = []
+
       for (const spawn of plan.spawns) {
+        while (activeSpawns.length > 0 && activeSpawns[0]! <= spawn.at) activeSpawns.shift()
+        if (activeSpawns.length >= maxConcurrent) continue
+
         const spawnWhen = options.now + (spawn.at - options.entryPosition)
 
         const buffer = buffers.get(spawn.audio)
         if (buffer === undefined) continue
 
-        const spawnDuration = Math.min(buffer.duration, windowEnd - spawn.at)
+        // Tails may ring past the layer span, but never past the pass/event end (SCT-3).
+        const spawnDuration = Math.min(buffer.duration, options.endPosition - spawn.at)
         if (spawnDuration <= 0) continue
 
         const source = context.createBufferSource()
@@ -234,6 +241,7 @@ export function buildVoice(options: VoiceBuildOptions): BuiltVoice {
 
         source.start(spawnWhen, 0, spawnDuration)
         sources.push(source)
+        activeSpawns.push(spawn.at + spawnDuration)
         endsAt = Math.max(endsAt, spawnWhen + spawnDuration)
       }
     }

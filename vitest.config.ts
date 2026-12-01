@@ -7,6 +7,7 @@ export default defineConfig({
     // Run tests against source, not the built dist output.
     alias: {
       '@sprout/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
+      '@sprout/player': fileURLToPath(new URL('./packages/player/src/index.ts', import.meta.url)),
       '@sprout/validator': fileURLToPath(
         new URL('./packages/validator/src/index.ts', import.meta.url),
       ),

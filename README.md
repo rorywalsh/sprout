@@ -55,6 +55,7 @@ Useful checks:
 corepack pnpm lint
 corepack pnpm format:check
 corepack pnpm validate conformance/fixtures/action-footsteps
+corepack pnpm conformance
 ```
 
 ## Validate a bundle

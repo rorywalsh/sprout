@@ -38,6 +38,9 @@ importers:
       '@sprout/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@sprout/player':
+        specifier: workspace:*
+        version: link:../../packages/player
 
   packages/core: {}
 

@@ -21,6 +21,7 @@
     "validate": "node packages/validator/dist/cli.js",
     "demo": "tsc -b tsconfig.json && node scripts/serve.mjs",
     "demo:serve": "node scripts/serve.mjs",
+    "conformance": "node conformance/runner/dist/cli.js",
     "viewer": "node tools/viewer/build.mjs",
     "viewer:check": "node tools/viewer/build.mjs --check"
   },

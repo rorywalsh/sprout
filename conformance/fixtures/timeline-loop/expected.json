@@ -1,0 +1,12 @@
+[
+  {
+    "type": "segment_enter",
+    "at": 0,
+    "segmentId": "a"
+  },
+  {
+    "type": "segment_loop",
+    "at": 4.5,
+    "segmentId": "a"
+  }
+]

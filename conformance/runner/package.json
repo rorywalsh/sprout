@@ -18,6 +18,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@sprout/core": "workspace:*"
+    "@sprout/core": "workspace:*",
+    "@sprout/player": "workspace:*"
   }
 }

@@ -1,0 +1,44 @@
+[
+  {
+    "type": "variation",
+    "at": 0,
+    "layerId": "lyr",
+    "itemId": "a"
+  },
+  {
+    "type": "voice_start",
+    "at": 0,
+    "eventId": "evt_play",
+    "instanceId": "act_1",
+    "layerId": "lyr",
+    "itemId": "a"
+  },
+  {
+    "type": "variation",
+    "at": 1,
+    "layerId": "lyr",
+    "itemId": "b"
+  },
+  {
+    "type": "voice_start",
+    "at": 1,
+    "eventId": "evt_play",
+    "instanceId": "act_2",
+    "layerId": "lyr",
+    "itemId": "b"
+  },
+  {
+    "type": "variation",
+    "at": 2,
+    "layerId": "lyr",
+    "itemId": "c"
+  },
+  {
+    "type": "voice_start",
+    "at": 2,
+    "eventId": "evt_play",
+    "instanceId": "act_3",
+    "layerId": "lyr",
+    "itemId": "c"
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_timeline_loop",
+  "name": "Timeline / loop",
+  "events": [
+    {
+      "id": "evt_bed",
+      "name": "Bed",
+      "type": "timeline",
+      "duration": 4,
+      "startSegmentId": "a",
+      "segments": [{ "id": "a", "name": "A", "start": 0, "end": 4, "loop": true }],
+      "layers": [{ "id": "lyr", "startTime": 0, "duration": 4, "audio": "audio/tone.wav" }]
+    }
+  ]
+}

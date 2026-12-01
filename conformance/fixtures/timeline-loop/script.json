@@ -1,0 +1,8 @@
+{
+  "seed": 1,
+  "duration": 5,
+  "steps": [
+    { "at": 0, "op": "start", "event": "evt_bed", "as": "bed" },
+    { "at": 4.5, "op": "advance" }
+  ]
+}

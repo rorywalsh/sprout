@@ -330,4 +330,42 @@ describe('timeline audio', () => {
 
     expect(fake.sources.length - initial).toBeGreaterThan(initial)
   })
+
+  it('caps scatter concurrency', async () => {
+    const scatterBank: Bank = {
+      schemaVersion: '1.0.0',
+      bankId: 'bank_scatter_cap',
+      name: 'Scatter cap',
+      events: [
+        {
+          id: 'evt_rain',
+          name: 'Rain',
+          type: 'timeline',
+          duration: 2,
+          startSegmentId: 'seg',
+          segments: [{ id: 'seg', name: 'Seg', start: 0, end: 2, loop: true }],
+          layers: [
+            {
+              id: 'lyr',
+              startTime: 0,
+              duration: 2,
+              scatter: {
+                items: [{ id: 'a', audio: 'audio/a.ogg' }],
+                spawnRate: 30,
+                maxConcurrent: 1,
+              },
+            },
+          ],
+        },
+      ],
+    }
+
+    const fake = new FakeAudioContext()
+    const runtime = await createRuntime(asAudioContext(fake), scatterBank, { loader })
+
+    runtime.startTimeline('evt_rain', 0)
+
+    // One-second buffers at 30 spawns/s would schedule ~60 sources without the cap.
+    expect(fake.sources.length).toBeLessThan(6)
+  })
 })

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_action_random",
+  "name": "Action / random",
+  "events": [
+    {
+      "id": "evt_impact",
+      "name": "Impact",
+      "type": "action",
+      "maxVoices": 4,
+      "layers": [
+        {
+          "id": "lyr_impact",
+          "pitchRandomSemitones": 1.5,
+          "playlist": {
+            "mode": "random",
+            "avoidImmediateRepeat": true,
+            "items": [
+              { "id": "var_impact_a", "audio": "audio/impact_a.wav" },
+              { "id": "var_impact_b", "audio": "audio/impact_b.wav", "weight": 2 }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

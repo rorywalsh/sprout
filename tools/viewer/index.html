@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sprout viewer</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fbfbfd;
+        --panel: #ffffff;
+        --text: #1b1d22;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --accent: #0f766e;
+        --key: #0b4f6c;
+        --string: #8a4b0f;
+        --number: #1d4ed8;
+        --boolean: #7c3aed;
+        --hover: #f3f4f6;
+        --radius: 8px;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1115;
+          --panel: #161a20;
+          --text: #e5e7eb;
+          --muted: #9aa3af;
+          --line: #262c35;
+          --accent: #2dd4bf;
+          --key: #7dd3fc;
+          --string: #fbbf24;
+          --number: #93c5fd;
+          --boolean: #c4b5fd;
+          --hover: #1d232c;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.5 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+      }
+
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 20px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .title-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        align-items: center;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 16px;
+        letter-spacing: 0.01em;
+      }
+
+      .subtitle {
+        margin: 2px 0 0;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      .tabs {
+        display: flex;
+        gap: 4px;
+        padding: 3px;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+      }
+
+      .tab {
+        padding: 5px 11px;
+        font-size: 13px;
+        color: var(--muted);
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 7px;
+      }
+
+      .tab:hover {
+        color: var(--text);
+        background: var(--hover);
+      }
+
+      .tab[aria-pressed='true'] {
+        color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 12%, transparent);
+        border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+
+      button,
+      .button {
+        font: inherit;
+        font-size: 13px;
+        padding: 6px 11px;
+        color: var(--text);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        cursor: pointer;
+      }
+
+      button:hover,
+      .button:hover {
+        background: var(--hover);
+      }
+
+      .bar {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 10px 20px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+      }
+
+      #search {
+        flex: 1;
+        min-width: 180px;
+        max-width: 460px;
+        padding: 7px 10px;
+        font: inherit;
+        font-size: 13px;
+        color: var(--text);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+      }
+
+      #search:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      main {
+        padding: 16px 20px 40px;
+      }
+
+      .muted {
+        color: var(--muted);
+      }
+
+      #empty {
+        margin: 24px 0;
+        padding: 16px;
+        border: 1px dashed var(--line);
+        border-radius: var(--radius);
+      }
+
+      .tree,
+      .tree ul {
+        margin: 0;
+        padding-left: 20px;
+        list-style: none;
+        font-family: ui-monospace, SFMono-Regular, 'Cascadia Code', Menlo, Consolas, monospace;
+        font-size: 13px;
+      }
+
+      .tree {
+        padding-left: 0;
+      }
+
+      .tree li {
+        position: relative;
+      }
+
+      .tree ul {
+        margin-left: 6px;
+        border-left: 1px solid var(--line);
+      }
+
+      details > summary {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 2px 4px;
+        border-radius: 4px;
+        cursor: pointer;
+        list-style: none;
+        user-select: none;
+      }
+
+      details > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      details > summary::before {
+        content: '▸';
+        width: 12px;
+        color: var(--muted);
+      }
+
+      details[open] > summary::before {
+        content: '▾';
+      }
+
+      details > summary:hover {
+        background: var(--hover);
+      }
+
+      .leaf {
+        padding: 2px 4px 2px 22px;
+        border-radius: 4px;
+      }
+
+      .leaf:hover {
+        background: var(--hover);
+      }
+
+      .key {
+        color: var(--key);
+      }
+
+      .value.string {
+        color: var(--string);
+      }
+
+      .value.number {
+        color: var(--number);
+      }
+
+      .value.boolean {
+        color: var(--boolean);
+      }
+
+      .value.null,
+      .value.undefined {
+        color: var(--muted);
+      }
+
+      .count {
+        font-size: 11px;
+        color: var(--muted);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 0 6px;
+      }
+
+      .copy {
+        margin-left: auto;
+        padding: 0 5px;
+        font-size: 11px;
+        line-height: 18px;
+        color: var(--muted);
+        background: transparent;
+        border: 1px solid transparent;
+        opacity: 0;
+      }
+
+      details > summary:hover .copy,
+      .copy:focus-visible {
+        opacity: 1;
+      }
+
+      .copy:hover {
+        color: var(--text);
+        border-color: var(--line);
+      }
+
+      footer {
+        padding: 0 20px 32px;
+        font-size: 12.5px;
+      }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+
+      body.dragging::after {
+        content: 'Drop a bank.json or a JSON Schema to inspect it';
+        position: fixed;
+        inset: 12px;
+        display: grid;
+        place-items: center;
+        font-size: 18px;
+        color: var(--accent);
+        background: color-mix(in srgb, var(--panel), transparent 12%);
+        border: 2px dashed var(--accent);
+        border-radius: 14px;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="title-group">
+        <div>
+          <h1>Sprout viewer</h1>
+          <p class="subtitle" id="subtitle">Loading…</p>
+        </div>
+        <nav class="tabs" aria-label="Document">
+          <button type="button" class="tab" data-mode="bank" aria-pressed="true">
+            Bank example
+          </button>
+          <button type="button" class="tab" data-mode="schema" aria-pressed="false">Schema</button>
+        </nav>
+      </div>
+      <div class="actions">
+        <label class="button">
+          Open JSON…
+          <input id="file" type="file" accept=".json,application/json" hidden />
+        </label>
+        <button id="expand" type="button">Expand all</button>
+        <button id="collapse" type="button">Collapse all</button>
+      </div>
+    </header>
+
+    <div class="bar">
+      <input
+        id="search"
+        type="search"
+        placeholder="Filter by key or value…"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <span class="muted" id="matches"></span>
+    </div>
+
+    <main>
+      <p id="empty" hidden></p>
+      <ul class="tree" id="tree"></ul>
+    </main>
+
+    <footer class="muted">
+      Drag a <code>bank.json</code> or a JSON Schema anywhere, or use <em>Open JSON</em>. Paths are
+      JSON pointers; hover an object and click ⧉ to copy one.
+    </footer>
+
+    <script src="./showcase.js"></script>
+    <script src="./schema.js"></script>
+    <script>
+      const treeElement = document.getElementById('tree')
+      const subtitleElement = document.getElementById('subtitle')
+      const searchElement = document.getElementById('search')
+      const matchesElement = document.getElementById('matches')
+      const emptyElement = document.getElementById('empty')
+      const tabButtons = [...document.querySelectorAll('.tab')]
+
+      let bank = window.SPROUT_BANK
+      let schema = window.SPROUT_SCHEMA
+      let mode = 'bank'
+      let filter = ''
+
+      const isContainer = (value) => value !== null && typeof value === 'object'
+      const entriesOf = (value) =>
+        Array.isArray(value) ? value.map((item, index) => [index, item]) : Object.entries(value)
+      const lower = (value) => String(value).toLowerCase()
+
+      const pointerFor = (segments) =>
+        '/' +
+        segments
+          .map((segment) => String(segment).replace(/~/g, '~0').replace(/\//g, '~1'))
+          .join('/')
+
+      const formatValue = (value) => {
+        if (value === null) return 'null'
+        if (typeof value === 'string') return JSON.stringify(value)
+        return String(value)
+      }
+
+      const valueClass = (value) => (value === null ? 'null' : typeof value)
+
+      const matchesAnywhere = (key, value, needle) => {
+        if (lower(key).includes(needle)) return true
+        if (!isContainer(value)) return lower(value).includes(needle)
+        return entriesOf(value).some(([childKey, childValue]) =>
+          matchesAnywhere(childKey, childValue, needle),
+        )
+      }
+
+      const summariseBank = (value) => {
+        const events = Array.isArray(value.events) ? value.events : []
+        let layers = 0
+        let variations = 0
+
+        for (const event of events) {
+          for (const layer of event.layers ?? []) {
+            layers += 1
+            variations += layer.playlist?.items?.length ?? 0
+            variations += layer.scatter?.items?.length ?? 0
+          }
+        }
+
+        const parts = [
+          value.name ?? 'Untitled bank',
+          value.bankId ?? 'no bankId',
+          `schema ${value.schemaVersion ?? '?'}`,
+          `${events.length} event${events.length === 1 ? '' : 's'}`,
+          `${layers} layer${layers === 1 ? '' : 's'}`,
+          `${variations} variation${variations === 1 ? '' : 's'}`,
+        ]
+
+        return parts.join(' · ')
+      }
+
+      const summariseSchema = (value) => {
+        const definitions =
+          isContainer(value.$defs) && !Array.isArray(value.$defs)
+            ? Object.keys(value.$defs).length
+            : 0
+        const draft =
+          typeof value.$schema === 'string' && value.$schema.includes('2020-12')
+            ? 'draft 2020-12'
+            : (value.$schema ?? 'no $schema')
+
+        return [
+          value.title ?? 'Untitled schema',
+          draft,
+          `${definitions} definition${definitions === 1 ? '' : 's'}`,
+        ].join(' · ')
+      }
+
+      const currentData = () => (mode === 'bank' ? bank : schema)
+
+      const currentLoaded = () => {
+        const value = currentData()
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+        return mode === 'bank' ? Array.isArray(value.events) : true
+      }
+
+      const renderEntries = (container, pathSegments, depth, inheritedMatch) => {
+        const fragment = document.createDocumentFragment()
+        for (const [key, value] of entriesOf(container)) {
+          const node = renderNode(key, value, pathSegments, depth, inheritedMatch)
+          if (node) fragment.append(node)
+        }
+        return fragment
+      }
+
+      const renderNode = (key, value, pathSegments, depth, inheritedMatch) => {
+        const segments = [...pathSegments, key]
+        const pointer = pointerFor(segments)
+        let keepSubtree = inheritedMatch
+
+        if (filter && !keepSubtree) {
+          if (lower(key).includes(filter)) keepSubtree = true
+          else if (!matchesAnywhere(key, value, filter)) return null
+        }
+
+        const item = document.createElement('li')
+        const container = isContainer(value)
+
+        if (!container) {
+          item.className = 'leaf'
+          const keyElement = document.createElement('span')
+          keyElement.className = 'key'
+          keyElement.textContent = typeof key === 'number' ? `[${key}]` : String(key)
+          const valueElement = document.createElement('span')
+          valueElement.className = `value ${valueClass(value)}`
+          valueElement.textContent = formatValue(value)
+          item.append(keyElement, document.createTextNode(': '), valueElement)
+          item.title = pointer
+          return item
+        }
+
+        const details = document.createElement('details')
+        const openDepth = mode === 'schema' ? 1 : 2
+        details.open = keepSubtree || filter !== '' || depth < openDepth
+
+        const summary = document.createElement('summary')
+        const keyElement = document.createElement('span')
+        keyElement.className = 'key'
+        keyElement.textContent = Array.isArray(value) && typeof key === 'number' ? `[${key}]` : key
+
+        const countElement = document.createElement('span')
+        countElement.className = 'count'
+        countElement.textContent = Array.isArray(value)
+          ? `[${value.length}]`
+          : `{${Object.keys(value).length}}`
+
+        const copyButton = document.createElement('button')
+        copyButton.type = 'button'
+        copyButton.className = 'copy'
+        copyButton.textContent = '⧉'
+        copyButton.title = `Copy ${pointer}`
+        copyButton.setAttribute('aria-label', `Copy JSON pointer ${pointer}`)
+        copyButton.addEventListener('click', (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          navigator.clipboard?.writeText(pointer).then(() => {
+            copyButton.textContent = '✓'
+            setTimeout(() => {
+              copyButton.textContent = '⧉'
+            }, 900)
+          })
+        })
+
+        summary.append(keyElement, countElement, copyButton)
+        const children = document.createElement('ul')
+        children.append(renderEntries(value, segments, depth + 1, keepSubtree))
+        details.append(summary, children)
+        item.append(details)
+        return item
+      }
+
+      const render = () => {
+        treeElement.replaceChildren()
+
+        if (!currentLoaded()) {
+          emptyElement.hidden = false
+          emptyElement.textContent =
+            mode === 'bank'
+              ? 'No bank loaded. Open a bank.json or drag one onto this page.'
+              : 'No schema loaded. Open a JSON Schema or drag one onto this page.'
+          subtitleElement.textContent = 'Nothing loaded'
+          matchesElement.textContent = ''
+          return
+        }
+
+        emptyElement.hidden = true
+        const value = currentData()
+        subtitleElement.textContent =
+          mode === 'bank' ? summariseBank(value) : summariseSchema(value)
+        document.title =
+          mode === 'bank'
+            ? `Sprout bank viewer — ${value.name ?? value.bankId ?? 'bank'}`
+            : `Sprout schema viewer — ${value.title ?? 'schema'}`
+        treeElement.append(renderEntries(value, [], 0, false))
+
+        if (filter) {
+          const shown = treeElement.querySelectorAll('.leaf').length
+          matchesElement.textContent = `${shown} value${shown === 1 ? '' : 's'} shown`
+        } else {
+          matchesElement.textContent = ''
+        }
+      }
+
+      const setMode = (next) => {
+        if (next !== 'bank' && next !== 'schema') return
+        mode = next
+        filter = ''
+        searchElement.value = ''
+        for (const tab of tabButtons) {
+          tab.setAttribute('aria-pressed', String(tab.dataset.mode === next))
+        }
+        render()
+      }
+
+      const setAllOpen = (open) => {
+        for (const details of treeElement.querySelectorAll('details')) details.open = open
+      }
+
+      const looksLikeSchema = (value) =>
+        isContainer(value) &&
+        ('$defs' in value || '$schema' in value || '$id' in value || 'properties' in value)
+
+      const loadFile = async (file) => {
+        try {
+          const parsed = JSON.parse(await file.text())
+
+          if (isContainer(parsed) && Array.isArray(parsed.events)) {
+            bank = parsed
+            setMode('bank')
+          } else if (looksLikeSchema(parsed)) {
+            schema = parsed
+            setMode('schema')
+          } else {
+            throw new Error(
+              'expected a bank (an object with an events array) or a JSON Schema (an object with $defs or properties)',
+            )
+          }
+        } catch (error) {
+          emptyElement.hidden = false
+          emptyElement.textContent = `Could not read ${file.name}: ${error.message}`
+          matchesElement.textContent = ''
+        }
+      }
+
+      for (const tab of tabButtons) {
+        tab.addEventListener('click', () => setMode(tab.dataset.mode))
+      }
+
+      document.getElementById('file').addEventListener('change', (event) => {
+        const file = event.target.files?.[0]
+        if (file) loadFile(file)
+      })
+
+      document.getElementById('expand').addEventListener('click', () => setAllOpen(true))
+      document.getElementById('collapse').addEventListener('click', () => setAllOpen(false))
+
+      searchElement.addEventListener('input', () => {
+        filter = searchElement.value.trim().toLowerCase()
+        render()
+      })
+
+      document.addEventListener('dragover', (event) => {
+        event.preventDefault()
+        document.body.classList.add('dragging')
+      })
+
+      document.addEventListener('dragleave', (event) => {
+        if (event.relatedTarget === null) document.body.classList.remove('dragging')
+      })
+
+      document.addEventListener('drop', (event) => {
+        event.preventDefault()
+        document.body.classList.remove('dragging')
+        const file = event.dataTransfer?.files?.[0]
+        if (file) loadFile(file)
+      })
+
+      render()
+    </script>
+  </body>
+</html>

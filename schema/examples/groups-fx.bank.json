@@ -1,0 +1,65 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_groups_fx",
+  "name": "Groups and FX",
+  "events": [
+    {
+      "id": "evt_mix",
+      "name": "Mix",
+      "type": "action",
+      "groups": [
+        {
+          "id": "grp_body",
+          "name": "Body",
+          "gainDb": -2,
+          "fx": [
+            { "id": "fx_body_lpf", "type": "lowpass", "params": { "cutoffHz": 800, "q": 1.2 } }
+          ]
+        },
+        {
+          "id": "grp_tail",
+          "name": "Tail",
+          "gainDb": -6,
+          "fx": [
+            {
+              "id": "fx_tail_delay",
+              "type": "delay",
+              "params": { "timeMs": 180, "feedback": 0.35, "mix": 0.4 }
+            }
+          ]
+        }
+      ],
+      "fx": [{ "id": "fx_master_gain", "type": "gain", "params": { "gainDb": -1 } }],
+      "layers": [
+        { "id": "lyr_body", "groupId": "grp_body", "audio": "audio/body.wav" },
+        { "id": "lyr_tail", "groupId": "grp_tail", "audio": "audio/tail.wav" }
+      ],
+      "parameters": [
+        {
+          "id": "param_brightness",
+          "name": "brightness",
+          "defaultValue": 800,
+          "min": 120,
+          "max": 12000,
+          "unit": "hz",
+          "target": {
+            "scope": "fx",
+            "groupId": "grp_body",
+            "fxId": "fx_body_lpf",
+            "property": "cutoffHz"
+          }
+        },
+        {
+          "id": "param_body_gain",
+          "name": "body_gain",
+          "defaultValue": -2,
+          "min": -24,
+          "max": 6,
+          "unit": "dB",
+          "target": { "scope": "group", "groupId": "grp_body", "property": "gainDb" }
+        }
+      ]
+    }
+  ]
+}

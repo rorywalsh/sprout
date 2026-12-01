@@ -1,0 +1,22 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_timeline_linear",
+  "name": "Timeline / linear progression",
+  "events": [
+    {
+      "id": "evt_bed",
+      "name": "Bed",
+      "type": "timeline",
+      "duration": 16,
+      "startSegmentId": "seg_intro",
+      "segments": [
+        { "id": "seg_intro", "name": "Intro", "start": 0, "end": 8, "loop": false },
+        { "id": "seg_bed", "name": "Bed", "start": 8, "end": 16, "loop": false }
+      ],
+      "layers": [
+        { "id": "lyr_intro", "startTime": 0, "duration": 16, "audio": "audio/bed_long.wav" }
+      ]
+    }
+  ]
+}

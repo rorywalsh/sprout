@@ -1,0 +1,26 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_action_round_robin",
+  "name": "Action / round robin",
+  "events": [
+    {
+      "id": "evt_bark",
+      "name": "Bark",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr_bark",
+          "playlist": {
+            "mode": "round_robin",
+            "items": [
+              { "id": "var_bark_a", "audio": "audio/bark_a.wav" },
+              { "id": "var_bark_b", "audio": "audio/bark_b.wav" },
+              { "id": "var_bark_c", "audio": "audio/bark_c.wav" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

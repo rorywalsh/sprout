@@ -1,0 +1,742 @@
+# Sprout — Engine-Agnostic Interactive Audio Bank
+
+**Specification** — target format version `1.0.0`
+
+| | |
+| :--- | :--- |
+| Status | Approved for implementation (format v1.0.0) |
+| Licence | MIT |
+| Machine-readable contract | `schema/audio-bank.schema.json` (to be authored; see `plan.md` §4) |
+| Companion docs | `plan.md` (how), `tasks.md` (order of work) |
+
+> This document states **what** must be true, not how to build it. Where a requirement was silent or
+> ambiguous at review time, the resolution is recorded in §10 rather than being quietly invented.
+> Requirement IDs (`BANK-1`, `JMP-2`, …) are stable and are referenced by the plan and tasks.
+
+---
+
+## 1. Purpose
+
+A sound designer with no programming knowledge needs to author interactive game audio — footsteps,
+engines, ambience, UI feedback — that behaves predictably in a game, without a middleware licence and
+without hand-written DSP code.
+
+Sprout is the toolchain that makes that possible. The designer works in REAPER with the Sprout
+extension, and **export produces a bank**: a directory of audio files plus one declarative
+`bank.json`. The bank describes what can be played, how layers and variations combine, where a
+timeline loops or branches, and which controls the game may turn at runtime.
+
+**A bank is a blueprint, not a player.** It contains no executable code and no engine bindings, so a
+game never needs REAPER or Csound at runtime — but it does need a small **runtime adapter** that reads
+`bank.json` and renders it through that engine's audio system. This specification defines three
+things:
+
+1. the bank format, which is runtime-neutral;
+2. the playback contract an adapter must satisfy to be considered conforming;
+3. the validation rules that reject a bank before it reaches a game.
+
+Sprout also ships the adapters — a Web Audio player as the reference implementation and CsoundUnity
+as the production target — so that designers never write the glue themselves. The format is the
+product; the tools are consumers of it.
+
+### 1.1 Audiences
+
+| Audience | Needs from this spec | Must never need |
+| :--- | :--- | :--- |
+| Sound designer | Author events, variants, loops and jumps; export with one command; plain-language error messages | JSON, Csound, C++, git |
+| Runtime implementer | An unambiguous playback contract, validation tooling, conformance fixtures | REAPER internals |
+| Tooling developer | Stable IDs, validation rules, extension hooks | A second source of truth |
+
+## 2. Goals
+
+| ID | Goal |
+| :--- | :--- |
+| G1 | A designer with no programming knowledge can go from a REAPER project to a loadable bank without writing code or JSON. |
+| G2 | The core bank format contains **no engine-specific, vendor-specific or platform-specific fields**. Anything engine-specific lives in a namespaced extension block (§6.11). |
+| G3 | Playback is **deterministic and specified**: given the same bank, seed, parameter values and call schedule, every conforming runtime produces the same sequence of variation picks, segment entries and jumps. |
+| G4 | Exports are **reproducible**: the same project state yields a byte-identical bundle. |
+| G5 | The format is small enough that a competent developer can implement a conforming runtime in about a day. |
+| G6 | The format is auditable: a bank that is structurally valid but semantically broken (dangling segment references, unreachable loops, envelope overruns) is rejected with an actionable message *before* shipping. |
+
+## 3. Non-goals (v1)
+
+Explicitly out of scope. Each is either deferred or belongs to a different layer.
+
+| Out of scope | Rationale |
+| :--- | :--- |
+| 3D/spatial audio: position, distance attenuation, occlusion, listener, doppler | Requires a scene graph; the bank is about content, not spatialisation. Every engine already spatialises sounds, and the runtime adapter attaches spatialisation to each event voice and each scatter spawn (SCT-7). |
+| Music sequencing: tempo maps, beat grids, MIDI, note-level instruments | Different problem domain; timeline segments cover adaptive music at the stem level. |
+| Live Update / bidirectional profiling between REAPER and a running game | Deferred until the format is stable; see Q9. |
+| Streaming from disk | v1 preloads and decodes whole files. Compressed codecs are supported (§6.1); streamed playback is not required. |
+| Zip/archive packaging of a bundle | A bundle is a directory in v1; see Q20. |
+| Overlapping segments (alternative content on the same span) | Segments partition the timeline; overlapping content is expressed with layers (§6.8, SEG-2). |
+| Automatic transitions and transition conditions | v1.0.0 segments are host-driven. Automatic branching (`on_exit`, windows, conditions, priorities) is deferred to v1.1 (Appendix A). |
+| Arbitrary DSP graphs, sends/returns, sidechains, per-layer FX chains | v1 has linear chains on groups plus one master chain (§6.9). |
+| Editing `bank.json` by hand as a supported workflow | The bank is a build artefact. Hand-editing is possible but unsupported. |
+| Csound/Cabbage specifics in the core schema (`.csd` bundling, channel names, grain params) | Must go in the engine extension namespace (§6.11). |
+| Public hosting of the schema at a resolvable URL | `$id` is advisory in v1; see Q12. |
+| Interactive parameter *sources* (game-side curve evaluation, RTPC drivers) | The runtime receives scalar values; how a game derives them is not the format's business. |
+
+## 4. Glossary
+
+| Term | Meaning |
+| :--- | :--- |
+| **Bank** | The whole exported artefact: one JSON document plus its audio files. |
+| **Bundle** | A directory containing `bank.json` and the `audio/` tree (plus optional extension payloads). |
+| **Event** | A named playable unit. Either `action` (fire-and-forget) or `timeline` (progresses through time). |
+| **Instance** | One independent run of an event: its own transport, parameter values, voice and FX state. |
+| **Voice** | One concurrently sounding copy of an event instance. An instance may hold several voices during a crossfade or when `maxVoices > 1`. |
+| **Layer** | A concurrently mixed component of an event (e.g. "boot heel" under "gravel scatter"). |
+| **Playlist** | A layer's pool of interchangeable variations plus the rule for choosing among them. |
+| **Variation** | One audio item inside a playlist or a scatter pool. |
+| **Scatter** | A layer mode that spawns variations over time while the playhead is inside the layer's span, with per-spawn timing and pan/gain/pitch randomisation. |
+| **Segment** | A named, contiguous time span of a timeline event. The unit of looping and branching. |
+| **Jump** | A host-requested move from the current segment to another, crossfading the two voices. |
+| **Parameter** | A named scalar a host can set at runtime (e.g. `throttle`), optionally mapped onto an audio property through an envelope. |
+| **Envelope** | A piecewise curve mapping a parameter value or a time position onto a property value. |
+| **Group** | A sub-mix bus inside an event: its own gain, pan and FX chain. |
+| **FX chain** | An ordered list of processors applied to a group or to the event master. |
+| **Extension block** | A namespaced, runtime-specific payload that core runtimes must ignore. |
+| **Cooldown** | A minimum time during which a playlist variation will not be chosen again. |
+| **Conformance** | Passing schema validation, semantic validation and the behavioural fixtures in §8. |
+
+## 5. System context
+
+A bank only becomes sound through an adapter. The format is the seam between authoring and runtime.
+
+```mermaid
+flowchart LR
+    subgraph Authoring[Authoring]
+        A["REAPER + Sprout extension<br/>events, layers, regions, loop points"]
+    end
+
+    subgraph Bundle[Bundle: the contract]
+        B1["bank.json"]
+        B2["audio/*.wav, *.ogg, *.opus, *.flac"]
+    end
+
+    subgraph Runtimes[Runtime adapters]
+        R1["Web Audio player<br/>reference"]
+        R2["CsoundUnity<br/>production target"]
+    end
+
+    V["Validator +<br/>conformance fixtures"]
+
+    A -->|export| B1
+    A -->|export| B2
+    B1 --> R1
+    B2 --> R1
+    B1 --> R2
+    B2 --> R2
+    V -.->|validates| B1
+    R1 -->|observations| V
+```
+
+Three layers, strictly separated:
+
+1. **Core format** — declarative, engine-neutral, normatively defined here.
+2. **Authoring** — produces a bundle; may use REAPER-specific storage but must not leak it into core fields.
+3. **Runtime** — interprets the bundle; owns voice allocation, mixing, FX and parameter binding.
+
+## 6. Functional requirements
+
+### 6.1 Bundle, document and audio assets (`BANK-*`)
+
+| ID | Requirement |
+| :--- | :--- |
+| BANK-1 | A bundle is a directory chosen by the designer at export time. `bank.json` sits at its root. Every audio reference is a path relative to that root, using `/` separators. Absolute paths, drive letters, `..` traversal and backslashes are invalid. |
+| BANK-2 | `bank.json` is UTF-8 without BOM, 2-space indented, LF line endings, trailing newline, object keys in a stable declared order. |
+| BANK-3 | Required document fields are `schemaVersion`, `bankId`, `name` and `events`. `schemaVersion` is a semver string. No provenance or timestamp fields are stored in the bank; export provenance belongs to the export report (§6.10). |
+| BANK-4 | A bank may reference uncompressed or compressed audio. Uncompressed assets are RIFF/WAVE PCM at 48 kHz, 16- or 24-bit, mono or stereo. Compressed assets are one of the codecs in BANK-10. |
+| BANK-5 | Audio references are validated for existence, readability and a recognisable container. A missing or unreadable file is a load error naming the JSON path and the resolved filesystem path. |
+| BANK-6 | Filenames are case-insensitively unique within the bundle and restricted to `[a-z0-9._-]`, so a bundle authored on Windows loads identically on a case-sensitive filesystem. |
+| BANK-7 | Validation is **strict** by default: properties not defined by the schema are rejected, except inside `extensions`. |
+| BANK-8 | Minor `schemaVersion` upgrades must be forward-compatible: a v1.x reader accepts v1.y for y ≤ x and ignores unknown optional fields only if it declares support for that minor. |
+| BANK-9 | Identifiers are opaque strings, stable across renames, unique within their scope: `bankId` and event `id`s bank-wide; segment, layer, group, FX, playlist-item and parameter IDs within their owning event. |
+| BANK-10 | Codec support is a declared runtime capability. **Every runtime must support WAV PCM and Ogg Vorbis.** Opus, FLAC and MP3 are optional. A runtime exposes its supported codecs; loading a bundle that uses an unsupported codec is an error naming the file and codec (strict) or mutes that source with a diagnostic (lenient). Silent failure is forbidden. |
+| BANK-11 | Lossy assets must be **gapless**: encoder delay and padding must not intrude on a loop point. Exporters use a gapless-capable encoder and container metadata; runtimes honour container trim information. Validation warns `AUDIO_GAPLESS_UNSAFE` when a lossy asset is used in a looping layer without trim information. |
+| BANK-12 | Sample rate is not assumed. Runtimes resample to their output rate; assets are authored at 48 kHz. |
+| BANK-13 | A file whose container does not match its extension is an error (`AUDIO_CONTAINER_MISMATCH`); it is never guessed from the extension alone. |
+
+### 6.2 Events (`EVT-*`)
+
+| ID | Requirement |
+| :--- | :--- |
+| EVT-1 | An event has `id`, `name`, `type` (`action` \| `timeline`) and at least one layer. Optional: `gainDb`, `pan`, `pitchSemitones`, `maxVoices` (default 8), `stealPolicy` (default `oldest`), `defaultCrossfadeSec` (default 0.05), `edgeFadeSec` (default 0.005). |
+| EVT-2 | `action` events have no timeline and no segments. Triggering starts every layer at `triggerTime + layer.startTime`; layers with `startTime > 0` delay accordingly. |
+| EVT-3 | `timeline` events require `duration`, `startSegmentId`, at least one segment and at least one layer. `startSegmentId` must name an existing segment. |
+| EVT-4 | A timeline instance maintains a transport position, a current segment and an elapsed-time clock. Elapsed time is monotonic from instance start and is **not rewound** by loops or backwards jumps (§6.5, ENV-4). |
+| EVT-5 | Each event instance is independent: its own voices, parameter values and FX state. Playlist selection state is shared per event (§6.3 PLA-6). Bank-scoped parameters are shared across all instances (§6.6). |
+| EVT-6 | `maxVoices` bounds concurrently sounding voices of **one instance**. When exceeded, `stealPolicy` applies: `oldest` (stop earliest-started), `newest` (stop most recently started), `quietest` (stop lowest instantaneous level, or oldest if unknowable), `reject` (refuse the trigger and return a failure to the caller). |
+| EVT-7 | Event-level `gainDb`, `pan` and `pitchSemitones` are applied to the instance output after the master chain, and are the base values that event-scoped parameters may drive. |
+| EVT-8 | Stopping an instance fades out over a caller-specified duration (default 50 ms, must be ≥ 10 ms to avoid clicks) and releases its voices. Stopping is idempotent. |
+| EVT-9 | A runtime exposes at minimum: trigger action, start timeline, jump to a segment, stop instance, set parameter, query transport (current segment, position, elapsed), query voice count and declare supported codecs and FX types. Exact API shape is runtime-specific. |
+| EVT-10 | A timeline instance stops when the playhead reaches the end of the timeline, unless the final segment loops. Stopping is a normal completion, not an error. |
+| EVT-11 | `defaultCrossfadeSec` is the crossfade used by jumps that do not pass an override (JMP-2). |
+| EVT-12 | `edgeFadeSec` (0 … 0.1 s) is a short fade applied to the start and end of every voice, so that hard switches, truncations and stops cannot click. It is suspended for the duration of a jump crossfade, where JMP-2's ramps already shape the handover. |
+
+### 6.3 Layers, playlists and scatter (`LAY-*`, `PLA-*`, `SCT-*`)
+
+| ID | Requirement |
+| :--- | :--- |
+| LAY-1 | Layers within an event are mixed concurrently. Layer time is **absolute on the event timeline**: a layer is audible only within `[startTime, startTime + duration)` of the event timeline; absent `duration`, until its audio ends. |
+| LAY-2 | A layer has exactly one of `audio` (single file), `playlist` (one variation per trigger) or `scatter` (variations spawned over time, §6.3). None or more than one is invalid. |
+| LAY-3 | When a voice enters the timeline at a segment start (the initial start, or a jump), layers whose span contains that point begin **partway into their source file** by `entryTime - layer.startTime`; layers that ended before the entry point are skipped; layers starting later begin when reached. |
+| LAY-4 | Per-layer `gainDb`, `pan`, `pitchSemitones` are applied at layer level, combined with the variation's own gain/pitch and the event-level values. |
+| LAY-5 | `pitchRandomSemitones` is symmetric (`±n`), `gainRandomDb` is downward-only (`0` to `-n`). Randomisation is sampled **once per voice start**, per layer, and the sampled values are stable for that voice's lifetime. |
+| LAY-6 | Layers may declare `groupId` to route into a group bus; absent, they route to the event master chain (§6.9). An unknown `groupId` is a validation error. |
+| LAY-7 | A layer with `duration` shorter than its audio is truncated (short fade to avoid a click). The runtime does not loop layers implicitly. |
+| PLA-1 | Playlist `mode` is one of `random`, `shuffle`, `round_robin`, `concurrent`. |
+| PLA-2 | `random` picks a weighted-random item each time, honouring `avoidImmediateRepeat` when the pool has more than one item. |
+| PLA-3 | `shuffle` deals the pool in a weighted-shuffled order and reshuffles once exhausted, never repeating the boundary item when `avoidImmediateRepeat` is true. |
+| PLA-4 | `round_robin` advances through items in declared order, cycling, ignoring `weight`. |
+| PLA-5 | `concurrent` starts **all** items simultaneously at layer start; `weight`, `avoidImmediateRepeat` and cooldown are ignored. All items are expected to be the same length (Q7). |
+| PLA-6 | Selection state (shuffle order, round-robin cursor, last pick, cooldown timestamps) is per **event ID and layer ID**, shared by all instances and voices of that event for the runtime's lifetime, and reset only when the bank is (re)loaded. This is what makes variation avoidance meaningful for one-shot action events. |
+| PLA-7 | A playlist item's `weight` is relative within its playlist and must be > 0. Weights are not renormalised across layers. |
+| PLA-8 | `playlist.cooldownSec` (default 0) sets a minimum interval before the **same** variation may be selected again, measured from its last start. An item may override it with its own `cooldownSec`. Cooldown is tracked per item per PLA-6 state. |
+| PLA-9 | Cooldown is **best effort**: items inside their cooldown window are excluded from selection for `random`, `shuffle` and `round_robin`; `round_robin` skips them and advances its cursor. If every candidate is cooling down, cooldown is ignored, the normal mode decides, and an observation is logged. |
+| PLA-10 | Cooldown subsumes `avoidImmediateRepeat` when both are set; designers do not need both. Setting a cooldown on a single-item playlist makes repeated triggers deterministic but still spaced, never silent. |
+
+**Scatter (`SCT-*`).** A playlist chooses one variation per trigger, like a multi-instrument. A
+**scatter** keeps emitting variations while the playhead is inside its span, and its spawns overlap:
+think rain, crickets, crowd chatter, distant impacts. It is the one layer mode whose content cannot be
+represented by REAPER's linear playback, because the spawns do not exist until the runtime generates
+them. Scatter is part of v1.0.0 (Q24): it adds a layer variant rather than a new subsystem, reusing
+`PlaylistItem`, selection state and parameter targeting.
+
+| ID | Requirement |
+| :--- | :--- |
+| SCT-1 | `scatter` is a layer mode for generative layers: instead of one variation per trigger, it spawns variations repeatedly while the playhead is inside the layer's span. A scatter layer requires `startTime` and a finite `duration`, and carries an `items` pool reusing `PlaylistItem`. |
+| SCT-2 | Spawn scheduling is deterministic: spawn times derive from the runtime seed plus event, layer and pass identity, never from wall-clock time. The nominal interval is `1 / spawnRate`; `spawnRateRandom` jitters each interval by ± that fraction, uniformly. `maxSpawnCount` (0 = unlimited) caps the total for the pass. |
+| SCT-3 | Spawns occur only while the playhead is inside `[startTime, startTime + duration)`. A voice entering mid-span spawns for the remainder, consistent with LAY-3. A spawn's audio may ring past the span but is truncated at the event end. |
+| SCT-4 | Each spawn selects an item using the playlist rules (weights, `avoidImmediateRepeat`, `cooldownSec`, PLA-6 state) and samples pan from `±panSpread`, gain from `0 … -gainRandomDb`, and pitch from `±pitchRandomSemitones`, once per spawn, in a documented order (item, pan, gain, pitch). |
+| SCT-5 | `maxConcurrent` bounds simultaneously sounding spawns within the layer. When it is reached, the spawn is skipped and logged; spawns are never stolen, because a stolen raindrop is more noticeable than a missing one. |
+| SCT-6 | Spawns are sources inside the layer's voice, not new event voices: they do not consume `event.maxVoices`, but they do count against the runtime's global source budget (NFR-4). |
+| SCT-7 | The bank carries no position, emitter or listener data. Each spawn is an independent, addressable source with its own lifecycle, so a runtime may attach spatialisation or a game object to it. A 3D runtime may use `panSpread` as stereo width around the emitter or ignore it; per-spawn gain and pitch remain normative. |
+| SCT-8 | `spawnRate` is a layer property (§6.7), so a game parameter can thin or thicken a scatter at runtime without editing the timeline. Driving it to 0 silences the layer: no spawn is scheduled and preview realises no items (EXP-23). Intervals that elapsed while the rate was 0 are dropped, never fired retroactively, so enabling a scatter cannot produce a burst. That is the supported way to gate a scatter on a game parameter. The schedule stays anchored to the layer's timeline start, so gating changes density without restarting the phase (Q25). |
+
+### 6.4 Parameters (`PAR-*`)
+
+| ID | Requirement |
+| :--- | :--- |
+| PAR-1 | A parameter has `id`, `name`, `defaultValue`, `min`, `max`; optional `label`, `unit`, `target`, `envelope`. |
+| PAR-2 | `name` is the addressable key used by host code and game logic. It must match `[A-Za-z_][A-Za-z0-9_]{0,63}` so it can be mapped onto Csound channels, Web Audio node params and Unity property names without escaping. |
+| PAR-3 | Names are unique within a scope: bank parameters across the bank; event parameters across the owning event. An event parameter shadows a bank parameter of the same name within that event. |
+| PAR-4 | Parameters exist at bank scope (one value for the bank) and event scope (one value per instance). A parameter is not owned by a layer, group or FX unit; it only *targets* one. |
+| PAR-5 | Setting a parameter clamps to `[min, max]` and ignores non-finite values. An unknown name is a no-op plus a diagnostic; it must not throw or crash audio. |
+| PAR-6 | `target` names `scope` (`bank` \| `event` \| `layer` \| `group` \| `fx`), the required IDs for that scope, and a `property` restricted to the enumerated property set in §6.7. |
+| PAR-7 | At most one parameter may target a given `(scope, ownerId, property)` triple. Two parameters driving the same property is a validation error, not a last-writer-wins race. |
+| PAR-8 | When a parameter has no envelope, its value is applied directly in the target property's unit, so `min`/`max` must be expressed in that unit. When it has an envelope, that envelope performs the conversion from parameter value to property value. |
+| PAR-9 | Parameter application **replaces** the static authored value of the target property; it does not add to it. |
+| PAR-10 | Value changes take effect within one audio block (≤ 10 ms at 48 kHz) and are smoothed over 5–20 ms to avoid zipper noise, except for `step` envelope curves, which are applied sample-adjacent. |
+| PAR-11 | Parameter values persist for the lifetime of their scope: bank values until the bank unloads, event values until the instance stops. A new instance starts at `defaultValue`. |
+
+### 6.5 Envelopes (`ENV-*`)
+
+| ID | Requirement |
+| :--- | :--- |
+| ENV-1 | An envelope has `enabled`, `domain` and at least one point. `domain` is `parameter` (x = parameter value), `timeline_seconds` (x = elapsed seconds) or `timeline_normalized` (x = elapsed / `duration`, 0..1). |
+| ENV-2 | Points must be strictly increasing in `x`. For `timeline_normalized`, `x` must lie inside 0..1; for `parameter`, inside `[min, max]`. Violations are validation errors. |
+| ENV-3 | Interpolation uses the curve of the **left** point of the interval: `linear`, `step`, `smooth` (smoothstep, `3t²-2t³`) and `exp`. `exp` requires both endpoint values > 0 and falls back to `linear` with a warning otherwise. |
+| ENV-4 | Timeline envelopes are evaluated against the instance's monotonic elapsed time, not against the wrapped playhead, so loops and backwards jumps do not rewind an envelope. The alternative — automation that repeats per segment pass — is Q5; if adopted it is an additive `scope` field, not a change to this rule. |
+| ENV-5 | Outside the point range, the envelope holds the first or last value. A disabled envelope means "no automation"; the target keeps its authored value. |
+| ENV-6 | An envelope's output is clamped to the target property's legal range (§6.7); the parameter's own `[min, max]` does not clamp the output. |
+
+### 6.6 Events and parameters together
+
+| ID | Requirement |
+| :--- | :--- |
+| PAR-12 | On a jump, the destination voice inherits the current bank and event parameter values. It does not reset to defaults. |
+| PAR-13 | Envelope phase continuity across a jump is defined in Q4: elapsed time is inherited, so automation continues smoothly through the crossfade. |
+| PAR-14 | Randomised per-voice gains and pitches apply *after* parameter-driven values, so automation and randomisation compose predictably. |
+
+### 6.7 Property vocabulary (`PROP-*`)
+
+The `property` field is not free text. This table is normative for v1 and is the single source for
+validation and for runtime binding.
+
+| Scope | Property | Unit | Legal range |
+| :--- | :--- | :--- | :--- |
+| `event` | `gainDb` | dB | −96 … +24 |
+| `event` | `pan` | normalized | −1 … +1 |
+| `event` | `pitchSemitones` | semitones | −48 … +48 |
+| `layer` | `gainDb` | dB | −96 … +24 |
+| `layer` | `pan` | normalized | −1 … +1 |
+| `layer` | `pitchSemitones` | semitones | −48 … +48 |
+| `layer` | `spawnRate` | spawns/second | 0 … 50 |
+| `group` | `gainDb` | dB | −96 … +24 |
+| `group` | `pan` | normalized | −1 … +1 |
+| `bank` | `reverbSend` | normalized | 0 … 1 |
+| `fx` (by type) | see §6.9 | — | — |
+
+| ID | Requirement |
+| :--- | :--- |
+| PROP-1 | A property outside this table is a validation error, not a runtime surprise. |
+| PROP-2 | Every scope requires the corresponding owner ID except `bank`: `layer` → `layerId`, `group` → `groupId`, `fx` → `groupId` (or the reserved master ID `master`) and `fxId`. |
+| PROP-3 | Adding a property or FX type is a **minor** schema change; removing or retyping one is major. |
+
+### 6.8 Segments, loops and jumps (`SEG-*`, `JMP-*`)
+
+Segments are named spans of a timeline event, used as controlled entry points for music and beds. The
+bank declares the spans and which of them loop; the **host** decides when to move between them. There
+are no automatic transitions in v1.0.0 — no `on_exit` rules, parameter conditions or priorities. That
+design is preserved in Appendix A for v1.1.
+
+The two ways of moving through a timeline sound different, by design:
+
+- **Linear progression** crosses a segment boundary seamlessly, because layers are continuous on the
+  event timeline and no voice restarts.
+- **A jump** restarts the destination at its segment start, so the two voices are crossfaded.
+
+```mermaid
+flowchart LR
+    S1["Intro<br/>0.0 - 8.0<br/>loop: false"]
+    S2["Bed<br/>8.0 - 16.0<br/>loop: true"]
+    S1 -->|"linear at 8.0 s"| S2
+    S2 -->|"loop at 16.0 s"| S2
+    S1 -.->|"host: gotoSegment(Bed)<br/>crossfade 0.5 s"| S2
+    S2 -.->|"host: gotoSegment(Intro)<br/>crossfade 0.5 s"| S1
+```
+
+| ID | Requirement |
+| :--- | :--- |
+| SEG-1 | A segment has `id`, `name`, `start`, `end`, with `0 ≤ start < end ≤ duration`. Segments are half-open `[start, end)`. |
+| SEG-2 | Segments within an event do not overlap and are listed in ascending `start` order. A gap between segments is legal and playable: the playhead continues through it, and `currentSegmentId` is null until the next segment starts. |
+| SEG-3 | Segment `name` is authoring-facing; only `id` is referenced. Both are required. |
+| SEG-4 | Segment bounds carry no audio behaviour. Linear progression is seamless because layers are continuous on the timeline; the fade that makes a jump inaudible is defined by JMP-2 and EVT-12, not by segment geometry. |
+| SEG-5 | `segment.loop` (default false) makes the segment repeat. When the playhead reaches its end, it returns to its start sample-accurately, with no fade, so looping material must be authored seamlessly. Looping does not rewind the monotonic envelope clock (ENV-4). |
+| SEG-6 | A non-looping segment passes linearly into the next segment when the playhead crosses its end; crossing is not a new voice and never crossfades. Reaching the end of the timeline stops the instance. |
+| SEG-7 | Entering a segment by a jump evaluates layers at the destination segment's start: layers whose span contains that point begin partway into their source, layers that ended earlier are skipped, and later layers start when reached (LAY-3). |
+| JMP-1 | The runtime exposes `gotoSegment(instanceId, segmentId, { crossfadeSec? })`. Any declared segment is a valid target; the bank does not restrict which jumps are musically allowed. |
+| JMP-2 | A jump starts a destination voice at the destination segment's start and fades the source voice out over `crossfadeSec` using an equal-power law. Absent an override, `crossfadeSec` is the event's `defaultCrossfadeSec`. `crossfadeSec = 0` is a hard switch, still bounded by `edgeFadeSec` so it cannot click (EVT-12). |
+| JMP-3 | A jump inherits the current bank and event parameter values and the instance's elapsed time; envelope phase continues through the crossfade (PAR-12, PAR-13). |
+| JMP-4 | Jumps are host-driven: the bank declares no conditions, priorities, windows or automatic exits. Playback is deterministic for a given call schedule, parameter history, seed and block size (G3). |
+| JMP-5 | Jumping to the currently active segment restarts it from its start. Jumping to any other segment begins at that segment's start, regardless of where the source playhead was. |
+| JMP-6 | An unknown `segmentId` is a no-op with a diagnostic; it never stops the instance or corrupts playback. |
+
+### 6.9 Groups and FX (`GRP-*`, `FX-*`)
+
+| ID | Requirement |
+| :--- | :--- |
+| GRP-1 | An event may declare `groups`: ordered sub-mixes with `id`, `name`, `gainDb`, `pan` and an ordered `fx` array. Unrouted layers sum into the event master. |
+| GRP-2 | The event itself has a master `fx` chain (an implicit group with the reserved ID `master`), so `fx`-scope parameters always have an owner (PROP-2). |
+| GRP-3 | Signal flow per voice: layer source → layer gain/pan/pitch → group bus (sum of routed layers) → group FX chain → group gain/pan → master FX chain → event gain/pan → runtime output. |
+| GRP-4 | Groups and their FX are per voice instance, so time-varying filter state belongs to the voice that owns it. A runtime may share state only when the chain has no parameter targets and no envelope automation. |
+| GRP-5 | Group order is irrelevant to mixing; only `fx` array order is significant (index 0 processes first). |
+
+```mermaid
+flowchart LR
+    L1["Layer<br/>groupId: body"] --> GB["Group bus: body"]
+    L2["Layer<br/>groupId: body"] --> GB
+    L3["Layer<br/>no groupId"] --> MB["Master bus"]
+    GB --> BFX["body FX chain"] --> BGP["group gain / pan"] --> MB
+    MB --> MFX["master FX chain"] --> EGP["event gain / pan"] --> OUT["Runtime output"]
+```
+
+| ID | Requirement |
+| :--- | :--- |
+| FX-1 | v1 processor `type` values: `gain`, `lowpass`, `highpass`, `bandpass`, `peaking`, `lowshelf`, `highshelf`, `compressor`, `delay`. |
+| FX-2 | Each processor has `id` (unique within the event), `type`, optional `bypass` (default false) and a `params` object restricted to the type's parameters. |
+| FX-3 | Normative parameters per type: filters — `cutoffHz`, `q`, `gainDb` (shelves/peaking only); `gain` — `gainDb`; `compressor` — `thresholdDb`, `ratio`, `attackMs`, `releaseMs`, `kneeDb`; `delay` — `timeMs`, `feedback`, `mix`. |
+| FX-4 | A runtime must declare which processor types it supports. An unsupported type is a load error in strict mode and a bypassed processor with a warning in lenient mode. Silent ignoring is forbidden. |
+| FX-5 | Parameters targeting `fx` resolve to a specific processor instance and property; if the processor is bypassed or unsupported, the parameter write is a no-op with a diagnostic. |
+| FX-6 | Reverb is not a processor type in v1. `reverbSend` (bank scope) is a runtime-provided send whose implementation is runtime-defined. |
+
+### 6.10 Authoring and export (`EXP-*`)
+
+| ID | Requirement |
+| :--- | :--- |
+| EXP-1 | The extension offers: create action event, create timeline event, open inspector, validate and export bank. |
+| EXP-2 | Creating an event inserts a track, moves the edit cursor to sample 0 and applies the event-type visual style (action = amber, timeline = teal) using both colour **and** an icon/text prefix, so colour is not the only signal. |
+| EXP-3 | Event identity is a generated stable ID stored in track extension state, never derived from the track name. Renaming a track or item never changes an exported ID. |
+| EXP-4 | REAPER regions map to segments; regions are the only source of segment times. A region's loop flag maps to `segment.loop`, and the inspector sets the start segment. v1.0.0 has no transition editor. |
+| EXP-5 | The inspector writes the same canonical values the exporter emits; there is no second, hidden representation. Hand-edited metadata is validated on load and reported, not silently repaired. |
+| EXP-6 | Export prompts for a destination directory, then bounces every layer source and playlist variation and writes the bundle (BANK-1 … BANK-6). The audio format is selectable: WAV 48 kHz / 24-bit by default, or a compressed codec from BANK-10. |
+| EXP-7 | Export is **all-or-nothing**: it renders into a temporary directory, validates the complete bundle, then replaces the destination. A failed export leaves the previous bundle intact and reports which requirement failed. |
+| EXP-8 | Export output is byte-identical for identical project state and settings, including audio. |
+| EXP-9 | Rendered file names are derived from stable slugs (`audio/<event>__<layer>__<variation>.<ext>`), collision-checked before rendering and case-insensitively unique (BANK-6). |
+| EXP-10 | Identical source audio reached from multiple layers may be rendered once and referenced twice; the exporter reports total bundle size and duplicate savings. |
+| EXP-11 | Track or item FX present in REAPER are **baked into the bounce**. Bank FX come only from the inspector, so an effect is never applied twice. When the exporter detects REAPER FX, it states this explicitly in the export report. |
+| EXP-12 | Export refuses to run when semantic validation fails, and lists every problem with track, region, marker and plain-language guidance. Structural problems must be fixable without reading JSON. |
+| EXP-13 | Export never writes into a directory that contains a previous Sprout bundle unless the designer confirms replacement, and never deletes unrelated files in the chosen directory. |
+| EXP-14 | The export report records tool version, destination, audio format, event/layer/variation counts, voice budget, bundle size, duplicate savings and every validation warning. This is the only place provenance is kept (BANK-3). |
+| EXP-15 | The extension previews events. Preview is a **tool feature only**: it adds no fields to the bank and stores no state in it. The bank never describes how a preview should look or sound. |
+| EXP-16 | Preview capability follows the event type. Action events, and timeline events without jumps or automated parameters, are previewed with REAPER's normal transport — position the cursor, loop a region for a segment, play. Timeline events with jumps or parameter automation use the extension's preview engine, which evaluates the same segment, loop and jump rules as the exported bank and exposes live parameter values. Scatter layers are realised (EXP-23), because their content is generated rather than placed. |
+| EXP-17 | The preview engine must not introduce a second interpretation of the format. It exercises the same rules as export (segments, loops, jumps, layer timing, playlist selection) and can emit an observation log for debugging. Where preview and export disagree, the exported bundle is authoritative and the disagreement is a bug. |
+| EXP-18 | Preview covers layers, timing, segments, jumps and parameter response. Bank FX are audible in preview only where the extension can reproduce them with REAPER's stock plugins; the preview reports every processor it cannot reproduce. A preview is not a substitute for conformance. |
+| EXP-19 | Preview leaves no residue: it uses temporary tracks/items or undo-isolated changes, restores transport, cursor and selection on stop, and never modifies the authored project. |
+| EXP-20 | Authoring layout: an event is a folder track; layers are child tracks; playlist variations are stacked lanes on their layer track (one variation per lane); scatter pools are items on their layer track and the span comes from the inspector. Groups are folder tracks between the layer tracks and the event folder, mirroring `groupId`. The exporter and preview both rely on this layout. |
+| EXP-21 | Preview isolates the selected event by muting every other event's folder, remembering prior mute state and restoring it on stop. Tracks that do not belong to any event (buses, returns, reference tracks) are left untouched, so shared reverb or monitoring is not silenced by accident. |
+| EXP-22 | Playlist preview selects the active variation lane per pass using the shared selection model — weights, cooldown and `avoidImmediateRepeat` — so what is heard matches what the bank will pick. Uniform random muting is not acceptable. |
+| EXP-23 | Scatter cannot be previewed by transport alone. Preview realises a deterministic spawn schedule from the shared model and the current seed, places one source item per spawn at its scheduled time with its pan/gain/pitch, and plays it through REAPER. Changing the seed or `spawnRate` re-realises. When the current parameter values schedule no spawns (for example `spawnRate` driven to 0), nothing is realised and the layer is silent. |
+| EXP-24 | Preview escalates only as far as the event demands: conduct (isolate, loop, switch lanes) for action events and simple timelines; realise for scatter; render for crossfaded jumps and for parameters that cannot be mapped to live REAPER controls. The preview reports which mode it used and what it approximated. |
+
+### 6.11 Extension namespace (`EXT-*`)
+
+| ID | Requirement |
+| :--- | :--- |
+| EXT-1 | The document may carry `extensions`: an object keyed by lowercase vendor slug (`csound`, `unity`, `web`), each holding an arbitrary JSON payload. |
+| EXT-2 | Core runtimes must ignore unknown extension namespaces entirely and must not fail on their presence. |
+| EXT-3 | No core behaviour may depend on an extension block. If a runtime needs a value to play correctly, it belongs in the core schema. |
+| EXT-4 | Extension payloads may reference files (for example a bundled `.csd`) using the same relative-path rules as BANK-1; those files live under `extensions/<vendor>/`. |
+| EXT-5 | An extension block may add parameters, but a parameter that changes *core* playback (variation choice, segment selection, layer timing) must be core, so that all runtimes agree. |
+
+### 6.12 Validation and conformance (`VAL-*`, `CON-*`)
+
+| ID | Requirement |
+| :--- | :--- |
+| VAL-1 | Validation is two-stage: JSON Schema (draft 2020-12) structural validation, then semantic validation (referential integrity, ranges, uniqueness, segment geometry, envelope monotonicity, path and audio checks). |
+| VAL-2 | Diagnostics identify a stable code, the JSON pointer of the offending value and a human-readable sentence. Designer-facing output avoids schema jargon and names the REAPER entity when the bundle came from an export. |
+| VAL-3 | A command-line validator accepts a bundle path, prints all diagnostics (not just the first), and exits non-zero on error. Warnings do not fail the run unless `--strict-warnings` is given. |
+| VAL-4 | The validator runs in CI on every fixture and is a mandatory gate in export (EXP-7). |
+| VAL-5 | `bank.json` validates against the published schema with no network access: the schema is vendored in the repository and `$schema` is advisory (Q12). |
+| VAL-6 | Validation inspects audio containers and codecs, not only presence (BANK-4, BANK-10 … BANK-13), including the gapless warning for lossy assets used in loops. |
+| CON-1 | A conformance suite ships with the format: fixture bundles plus expected observations (segment and jump sequences, variation picks, parameter effects, error diagnostics). |
+| CON-2 | Observations are compared as an ordered log of semantic events (segment entries, jumps, voice starts/stops, variation IDs, diagnostics), not as raw audio samples, so the suite is portable across runtimes and deterministic. |
+| CON-3 | The reference runtime can emit that log in a headless mode, so adapter authors can run the same suite against their own engine. |
+| CON-4 | Fixtures cover: action variation modes, cooldown, weighted selection, voice stealing, segment looping, linear progression, jump crossfades, edge fades, envelope domains, loop envelopes, group routing, FX parameter targeting, compressed and looped assets, and every validation error class. |
+
+### 6.13 Documentation (`DOC-*`)
+
+| ID | Requirement |
+| :--- | :--- |
+| DOC-1 | A designer guide (no code) explains bank vs event vs layer, the two event types, variation modes and cooldowns, segments, loops and jumps, groups and FX, previewing an event, and a plain-English field cheat sheet. |
+| DOC-2 | An implementer guide defines the playback contract with the same requirement IDs used here, plus a "minimum viable runtime" checklist and the codec/FX capability declaration. |
+| DOC-3 | Every validation code is documented with cause, fix and a REAPER-side remediation where applicable. |
+| DOC-4 | The docs state what a designer cannot do in v1 (§3), so the boundary is discoverable before a project depends on it. |
+
+## 7. Non-functional requirements
+
+| ID | Requirement |
+| :--- | :--- |
+| NFR-1 | Determinism: with a fixed seed, parameter schedule and trigger schedule, a conforming runtime produces an identical observation log on every run and across platforms. |
+| NFR-2 | Audio-thread safety: no allocation, locking, file I/O or logging in the audio callback. Audio is preloaded and decoded before an instance starts. |
+| NFR-3 | Load performance: a 5 MB `bank.json` validates and loads in under 200 ms on a mid-range laptop. Compressed assets decode lazily with a bounded cache; validation reads headers only, never full decodes. |
+| NFR-4 | Playback performance: 64 simultaneous voices with 8 layered sources each on a 4-year-old laptop without dropouts, including compressed sources. |
+| NFR-5 | Portability: validator and web runtime run on Windows, macOS and Linux on current Node and evergreen browsers. The REAPER front-end targets at least Windows and macOS. |
+| NFR-6 | Failure behaviour: a malformed bank fails loudly at load with a diagnostic; it never plays a partially interpreted bank or produces silence without explanation. |
+| NFR-7 | Privacy/offline: validation, export and playback require no network access. |
+| NFR-8 | Observability: a debug mode can dump the active instance graph (voices, segments, parameters, FX states) and the observation log. |
+
+## 8. Acceptance criteria
+
+Written as Given/When/Then so each can become a fixture (CON-1). These are the definition of done for
+v1; §9's phase table maps them to milestones.
+
+**Bank format and validation**
+
+- **AC-1** Given the showcase bank, when validated, then it passes structural and semantic validation
+  and every referenced audio file resolves.
+- **AC-2** Given a bank whose `startSegmentId` names no segment, when validated, then it fails with
+  `SEG_UNKNOWN_START`, a JSON pointer to `startSegmentId`, and a message naming the missing id.
+- **AC-3** Given a bank with two segments that overlap, when validated, then it fails with
+  `SEG_OVERLAP` and names both segment IDs.
+- **AC-4** Given a bank whose audio path escapes the bundle root, when validated, then it fails with
+  `BANK_PATH_ESCAPE` and no file is read outside the bundle.
+- **AC-5** Given a bank with an unknown top-level property, when validated in strict mode, then it
+  fails; in lenient mode it passes with a warning; inside `extensions`, it always passes.
+- **AC-6** Given a bundle exported twice from unchanged project state and settings, when compared, then
+  every byte matches, including `bank.json` and all rendered audio.
+
+**Audio assets**
+
+- **AC-7** Given a bank that references Ogg Vorbis assets, when loaded by a conforming runtime, then it
+  plays and the validator reports no codec diagnostics.
+- **AC-8** Given a lossy asset used in a looping layer, when validated, then it warns
+  `AUDIO_GAPLESS_UNSAFE` only if the container carries no trim information.
+- **AC-9** Given a FLAC asset on a runtime that supports only WAV and Vorbis, when loaded in strict
+  mode, then it fails with `AUDIO_UNSUPPORTED_CODEC` naming the file; in lenient mode that source is
+  muted with the same diagnostic and the rest of the bank plays.
+- **AC-10** Given a file whose bytes are Ogg Vorbis but whose extension is `.wav`, when validated, then
+  it fails with `AUDIO_CONTAINER_MISMATCH`.
+
+**Action events**
+
+- **AC-11** Given an action event with a 4-item `shuffle` playlist and `avoidImmediateRepeat`, when
+  triggered 12 times with a fixed seed, then each item appears 3 times, no item repeats
+  consecutively, and the order is identical across runs and runtimes.
+- **AC-12** Given `round_robin`, when triggered, then items appear in declared order and cycle.
+- **AC-13** Given `gainRandomDb: 4`, when triggered 100 times, then every sampled attenuation lies in
+  `[-4, 0]` and none exceeds the range.
+- **AC-14** Given `maxVoices: 2` and `stealPolicy: oldest`, when triggered 3 times rapidly, then the
+  first voice stops, 2 remain audible, and a voice-stolen observation is logged.
+- **AC-15** Given `stealPolicy: reject` at the voice limit, when triggered, then the trigger returns a
+  failure and the sounding voices are unchanged.
+- **AC-16** Given `cooldownSec: 0.5` on a 3-item playlist, when triggered 10 times in 1 second, then no
+  variation restarts before 0.5 s has elapsed since its own last start, and the log shows cooldown
+  exclusion rather than a silent trigger.
+- **AC-17** Given every item cooling down at once, when triggered, then the cooldown is ignored, a
+  variation is chosen by the normal mode, and an observation notes the override.
+
+**Scatter layers**
+
+- **AC-41** Given a scatter layer with a fixed seed, when played twice, then spawn times, chosen items
+  and pan/gain/pitch offsets are identical; with a different seed they differ.
+- **AC-42** Given a scatter layer spanning 5.0–8.0 s, when a voice enters at 6.5 s, then no spawn
+  occurs before 6.5 s, spawns continue to 8.0 s, and no spawn is heard past the event end.
+- **AC-43** Given `maxConcurrent: 4` and a spawn rate that would exceed it, then concurrent spawns
+  never exceed 4 and every skipped spawn is logged.
+- **AC-44** Given a parameter targeting `layer.spawnRate`, when swept from 0 to 20, then the observed
+  spawn count rises monotonically, and at 0 no spawn occurs.
+- **AC-45** Given `panSpread: 0.5`, when 100 spawns are sampled, then every pan lies within
+  [−0.5, +0.5].
+
+**Timeline events**
+
+- **AC-18** Given a timeline with `Intro` (0–8 s) and `Bed` (8–16 s), both `loop: false`, when played
+  from `Intro`, then at 8 s the log records entry into `Bed` with no new voice and no crossfade.
+- **AC-19** Given `Bed` with `loop: true`, when the playhead reaches 16 s, then it returns to 8 s within
+  one block and the log records a loop.
+- **AC-20** Given the final segment not looping, when the playhead reaches the end of the timeline, then
+  the instance stops and logs completion rather than an error.
+- **AC-21** Given a jump to `Bed` while in `Intro`, with `defaultCrossfadeSec: 0.5`, then the
+  destination voice starts at `Bed`'s start, both voices are logged as sounding for 500 ms ± one audio
+  block, and the source stops after the crossfade.
+- **AC-22** Given a jump with `crossfadeSec: 0` between segments cut at a non-zero-crossing sample,
+  then the edge fade keeps the rendered discontinuity below the click threshold.
+- **AC-23** Given a jump to the currently active segment, then that segment restarts from its start.
+- **AC-24** Given a jump into a segment whose start falls inside a long layer, then that layer starts
+  partway into its source and layers that ended earlier are not started.
+- **AC-25** Given a jump to an unknown segment id, then playback continues unchanged and a diagnostic
+  is logged.
+
+**Parameters, envelopes and FX**
+
+- **AC-26** Given a parameter with a `parameter`-domain envelope mapping `throttle` 0→−36 dB and
+  1→0 dB, when throttle is set to 0.5, then the target layer's gain is within ±0.5 dB of the envelope's
+  midpoint value and changes are smoothed (no discontinuity in the offline render).
+- **AC-27** Given a `timeline_seconds` envelope spanning 0–12 s on a segment that loops 0–4 s, when
+  the instance plays 20 s, then the envelope keeps advancing monotonically past 4 s instead of
+  restarting, and reaches its last value (ENV-4).
+- **AC-28** Given two parameters targeting the same `(scope, id, property)`, when validated, then it
+  fails with `PAR_DUPLICATE_TARGET`.
+- **AC-29** Given a parameter targeting `fx` `cutoffHz`, when its value is swept, then the rendered
+  spectral centroid rises monotonically (proves the binding reaches real DSP).
+- **AC-30** Given a layer routed to a group with a lowpass at 1 kHz, when compared with the same pack
+  routed to master with the filter bypassed, then high-frequency energy is measurably lower.
+- **AC-31** Given an unsupported FX type, when loaded in strict mode, then loading fails with
+  `FX_UNSUPPORTED_TYPE` naming the type; in lenient mode it loads, bypasses and warns.
+
+**Authoring/export**
+
+- **AC-32** Given a REAPER project with two events and one invalid segment, when export runs, then it
+  fails, names the offending region and the fix, and the destination bundle is unchanged.
+- **AC-33** Given a successful export, when the bundle is validated and loaded in the reference
+  runtime, then both event types play, each variation in a playlist triggers, and the segment and jump
+  sequence matches the expected observation log for the same parameter inputs and call schedule.
+- **AC-34** Given a track rename after export, when exporting again, then event and layer IDs are
+  unchanged and no downstream bindings break.
+- **AC-35** Given a project where a track carries a REAPER compressor, when exported, then the audible
+  result matches REAPER's bounce (FX baked) and the bank contains no duplicate compressor processor.
+- **AC-36** Given an export to a directory containing unrelated files, when the designer declines to
+  replace, then nothing is written or deleted and the error names the destination.
+
+**Preview (in REAPER)**
+
+- **AC-37** Given an action event, when previewed, then REAPER's normal transport plays the event's
+  layers once and no preview engine is started.
+- **AC-38** Given a timeline event with segments, when previewing and the designer jumps to another
+  segment, then the preview moves to that segment and logs the same jump the exported bank would
+  produce.
+- **AC-39** Given a bank FX processor the extension cannot reproduce in REAPER, when previewing, then
+  the preview reports that processor and still previews layers, timing and parameters.
+- **AC-40** Given a running preview, when it is stopped, then the project, cursor, selection and undo
+  state are restored and no temporary item or track remains.
+- **AC-46** Given two events in a project, when previewing event B, then every other event's tracks are
+  muted for the preview and their previous mute states are restored on stop; non-event tracks (buses,
+  returns) keep their state throughout.
+- **AC-47** Given a playlist event with weights and a cooldown, when previewing 10 passes, then the
+  audible variation on each pass equals the variation the shared selection model logs — not a uniform
+  choice.
+- **AC-48** Given a scatter layer, when previewing, then the realised spawns equal the runtime's spawn
+  log for the same seed: same item, time, pan and gain.
+- **AC-49** Given a scatter layer whose `spawnRate` is driven to 0 by a parameter, when previewing, then
+  no spawn is realised and the layer is silent; raising the parameter again re-realises spawns without
+  restarting the event's transport or phase.
+
+## 9. Milestones
+
+| Phase | Deliverable | Requirements satisfied |
+| :--- | :--- | :--- |
+| P0 | Decisions closed (§10), repository skeleton | — |
+| P1 | `schema/audio-bank.schema.json` v1.0.0 + design decisions | BANK-*, EVT-*, LAY-*, PLA-*, SCT-*, PAR-*, ENV-*, PROP-*, GRP-*, FX-*, SEG-*, JMP-*, EXT-* |
+| P2 | Semantic validator + CLI + documented codes | VAL-*, AC-1 … AC-10 |
+| P3 | Web Audio reference runtime with observation log | EVT-9, JMP-4, CON-3, SCT-*, AC-11 … AC-31, AC-41 … AC-45 |
+| P4 | Conformance fixtures + CI | CON-1 … CON-4, AC-6 |
+| P5 | Designer and implementer documentation | DOC-*, NFR-1 … NFR-8 |
+| P6 | REAPER front-end: authoring, preview and export | EXP-*, AC-32 … AC-40, AC-46 … AC-49 |
+| P7 | CsoundUnity adapter (outside this spec's v1 gate) | G2 evidence |
+
+## 10. Decisions
+
+Blocking questions are closed. The register records the decisions; Q22's limitation is carried into the
+preview report rather than left as an open issue.
+
+### 10.1 Automation time base
+
+`timeline_seconds` and `timeline_normalized` envelopes need a clock. A timeline event's playhead is
+not monotonic: it loops within a segment, can jump backwards, and can land mid-segment. So "x = 4.0
+seconds" is ambiguous, and the four coherent readings behave very differently:
+
+| Option | What the designer hears | Suits |
+| :--- | :--- | :--- |
+| **A. Monotonic event clock** (current ENV-4) | A 12 s sweep keeps rising across 4 s loops; the third pass of a loop sounds brighter than the first. | One-off builds, evolving beds, `OverdriveTail`. |
+| **B. Per-pass clock, normalised over the segment** | Every loop of a segment sounds identical; automation is periodic and `timeline_normalized` means 0..1 inside the *current segment*. | Driving loops, sirens, pulsing beds. |
+| **C. Reset on entry at `targetOffset`** | Jumping into the middle of a segment starts automation at the matching point, so a loop's second half picks up where it left off. | Long musical sections. |
+| **D. Absolute timeline position, ignoring jumps** | x always refers to the event's authored time; a jump backwards repeats automation. | Predictable sync to picture. |
+
+**Decided:** v1.0.0 uses option A (monotonic elapsed time, ENV-4). No `scope` field ships in v1.0.0;
+if option B is wanted later, `Envelope.scope: "event" | "segment"` is an additive v1.1 minor that
+leaves existing banks unchanged. Options C and D are rejected: both make the same audio file sound
+different depending on which jump brought the playhead there, which cannot be auditioned
+predictably or explained to a designer.
+
+### 10.2 Register
+
+| # | Question | Decision | Status | Blocks |
+| :--- | :--- | :--- | :--- | :--- |
+| Q1 | `specify.md` vs the common `spec.md` naming. | Renamed to `spec.md`. | **Resolved** | — |
+| Q2 | The runtime needs a defined start segment. | `event.startSegmentId` is required for timeline events. No preview/authoring state is stored in the bank. | **Resolved** | — |
+| Q3 | Is the bank a directory or an archive? | Directory. Export prompts for a destination (EXP-6). Zip packaging is deferred (Q20). | **Resolved** | — |
+| Q4 | Does the destination voice inherit elapsed time across a jump crossfade? | Inherit, so timeline envelopes continue smoothly (PAR-13, ENV-4). | **Resolved** | — |
+| Q5 | Envelope time base under looping. | Option A in v1.0.0; option B as an additive v1.1 `scope` field (§10.1). | **Resolved** | — |
+| Q6 | Are layer times relative to the event timeline or the current segment pass? | Absolute event-timeline positions (LAY-1, LAY-3). | **Resolved** | — |
+| Q7 | `concurrent` playlists with unequal item lengths. | Each item plays to its natural end; `layer.duration` truncates all of them; validation warns when lengths differ by more than 50 ms. | **Resolved** | — |
+| Q8 | Is a specific PRNG mandated for cross-runtime variation selection? | No. Runtimes accept a seed and must satisfy the statistical guarantees in AC-11/AC-13; seed fixtures are shipped per runtime. | **Resolved** | — |
+| Q9 | Is Live Update (REAPER ↔ running game) in scope? | Deferred past v1; the extension namespace must not need a core change to support it later. | **Resolved** | — |
+| Q10 | Does `reverbSend` require a runtime reverb? | Optional runtime capability; absence is a load-time warning, not an error. | **Resolved** | — |
+| Q11 | Native C++ extension vs ReaScript + ReaImGui. | **Native C++ extension.** Audition must be audible inside REAPER, and ReaScript cannot touch the audio path. See §10.3. | **Resolved** | — |
+| Q12 | Must `$schema` resolve over the network? | No. `$id` is advisory; the schema is vendored and validation is offline (VAL-5). | **Resolved** | — |
+| Q13 | Project identity and licence. | Working name "Sprout"; MIT. | **Resolved** | — |
+| Q14 | Optional `manifest.json` with sizes/hashes? | Not in v1. Sizes are reported by the export report (EXP-14); a manifest is additive later. | **Resolved** | — |
+| Q15 | Is a parameter-driven `gainDb` absolute or relative? | Absolute replacement (PAR-9). A relative mode would need an explicit `mode` field. | **Resolved** | — |
+| Q16 | Are segment gaps playable? | Yes. Playback continues through the gap and `currentSegmentId` is null until the next segment starts (SEG-2). | **Resolved** | — |
+| Q17 | Which codecs are mandatory, and how are loop points protected from encoder padding? | WAV PCM and Ogg Vorbis mandatory; Opus, FLAC, MP3 optional; gapless metadata required for lossy loops (BANK-10, BANK-11). | **Resolved** | — |
+| Q18 | Does each segment need its own fade in/out? | No. Jump crossfade, an event-level default and a click-safe edge fade cover boundaries; per-segment shaping uses a gain envelope. Segments carry no fade fields (SEG-4, SEG-5, EVT-11, EVT-12). | **Resolved** | — |
+| Q19 | When every variation is cooling down, refuse or ignore? | Ignore the cooldown, play normally, log the override (PLA-9, AC-17). | **Resolved** | — |
+| Q20 | Does zip bundle packaging ship? | Not in v1. Archive packaging and audio compression are separate features; audio compression is in v1, zip is deferred. | **Resolved** | — |
+| Q21 | How does preview make sound inside REAPER, given that an extension cannot inject audio into the signal path? | **The preview engine is REAPER.** Conduct → realise → render, escalating only as the event requires. See §10.4. | **Resolved** | — |
+| Q22 | Bank FX are not in REAPER's graph, so preview cannot render them exactly. What is acceptable? | Preview layers, timing, segments, jumps, scatter and parameters faithfully; reproduce bank FX only where REAPER's stock plugins map cleanly, and report every processor it cannot reproduce (EXP-18, EXP-24). | **Resolved** | — |
+| Q23 | Does scatter need FMOD-style 3D position randomisation? | **No.** 3D is out of v1; engines spatialise sounds natively, and the adapter attaches spatialisation per spawn (SCT-7). The bank carries no position data. | **Resolved** | — |
+| Q24 | Is scatter a v1.0.0 layer mode or a v1.1 addition? | **v1.0.0.** A third layer variant reusing playlist items, selection state and parameters, and the case that forces preview to be more than linear playback. | **Resolved** | — |
+| Q25 | When a parameter enables a scatter, does the spawn schedule restart, or only change density? | Only density. The schedule stays anchored to the layer's timeline start, so the phase is deterministic, re-enabling cannot fire a burst (missed intervals are dropped), and preview matches the runtime (SCT-8). | **Resolved** | — |
+| Q26 | Should v1.0.0 include automatic transitions (on_exit/window triggers, parameter conditions, priorities)? | **No; deferred to v1.1** (Appendix A). Segments and loops stay; the host calls `gotoSegment`. This keeps the runtime and preview free of condition evaluation, latching and priority resolution. | **Resolved** | — |
+
+### 10.3 Q11 — the front-end is a native C++ extension
+
+**Decision:** the REAPER front-end is a native extension, not ReaScript.
+
+The reason is audition. A designer has to hear an event before trusting it, and ReaScript cannot reach
+the audio path: it can move the cursor, fire transport actions, create items and draw UI, but it cannot
+run DSP or feed samples into REAPER's graph. Since preview is a v1 requirement (EXP-15 … EXP-24),
+the front-end must be native.
+
+**Audition does not go in the schema**, and this is a deliberate boundary:
+
+- Preview is derived state. It is a function of the bank (or project) plus a transport position and a
+  set of parameter values — all of which already exist as core fields. A `preview` block would add
+  nothing a tool cannot compute, and would force every runtime to parse and ignore it (EXP-15).
+- What the schema owes preview is *information*, not instructions: segments, loops, jumps, layer
+  timing, parameter targets, envelope domains and scatter spawn rules are exactly what a preview needs
+  to evaluate. That is why the core model had to be precise in the first place.
+- Preview capability is not uniform, which is another reason it cannot live in the format. It depends
+  on the event's shape, not on the bank.
+
+### 10.4 Q21 — preview is REAPER, conducted
+
+The correct model is **not** "a second player inside REAPER". REAPER already has a mixer, FX, item
+playback and transport. The extension's job is to make REAPER play the *right* material, and to
+generate only the material REAPER cannot represent linearly. Three modes, escalating:
+
+| Mode | REAPER does | The extension does | Needed for |
+| :--- | :--- | :--- | :--- |
+| **Conduct** | Plays tracks | Isolates the event (mute everything outside its folder), loops the segment region, switches the active playlist lane, seeks on a jump | Action events, simple timeline loops, playlists |
+| **Realise** | Plays placed items | Writes a deterministic scatter schedule as items — one per spawn, with its pan/gain/pitch — then lets transport play it | Scatter layers (EXP-23) |
+| **Render** | Plays rendered material | Renders the active segment with parameters applied, and crossfade automation where a jump needs it | Crossfaded jumps, parameters that cannot map to live controls |
+
+Escalation rules:
+
+- Start in the cheapest mode the event can express. An action event never leaves **conduct**.
+- A jump with `crossfadeSec > 0` needs **render**, because REAPER's transport cannot crossfade two
+  playheads; a hard switch can be conducted, but its edge fade still argues for a render.
+- A scatter layer needs **realise**; transport alone cannot invent spawns. This is exactly the case
+  where "just press play" fails, and it is why scatter forces the design to be honest.
+- A scatter layer needs **realise**; transport alone cannot invent spawns. This is exactly the case
+  where "just press play" fails, and it is why scatter forces the design to be honest.
+- A parameter change escalates only if its target cannot be written to a live REAPER control:
+  `gainDb` and `pan` map to track/item volume and pan; `spawnRate`, `cutoffHz` and envelope-driven
+  values require realise or render. Debounce (~150 ms) and cache by (segment, parameter-set, seed) hash.
+- Switching down is allowed at any point; the project, cursor, selection, mute state and undo are
+  restored on stop (EXP-19).
+
+Consequences for the authoring layout (EXP-20), which exists to make conduct cheap:
+
+- ONE event = one folder. Muting outside the folder is the isolation mechanism, so event membership must
+  be unambiguous.
+- Layers are child tracks, so a layer's mute and FX are independent.
+- Playlist variations are stacked lanes on the layer track, so the active variation is one lane switch,
+  and the *choice* still comes from the shared selection model — weights, cooldown and
+  `avoidImmediateRepeat` (EXP-22). Muting at random would preview a different instrument.
+- Groups are folders between layers and the event folder, so group gain/FX match the bank.
+
+**Why this is better than bake-everything:** conduct preserves REAPER's FX, monitoring and mixer, and
+costs nothing to start. Realise needs no audio rendering at all — it only moves items — so scatter can
+be re-seeded instantly. Render is reserved for the two things REAPER genuinely cannot do: overlapping
+playheads and sample-accurate parameter automation.
+
+**Residual approximations** (reported in the preview, EXP-24): bank FX that have no stock-plugin
+equivalent (Q22); no 3D placement, because preview is stereo and spatialisation belongs to the runtime
+(SCT-7); and cooldown/shuffle state, which is simulated from a fresh seed rather than shared with a
+running game (PLA-6, PLA-8).
+
+**Build implications**
+
+- CMake project against the REAPER SDK; MSVC on Windows, Clang/Xcode on macOS.
+- SWELL for UI (no ReaPack or ReaImGui dependency for designers), or ReaImGui bundled if UI velocity
+  matters more than dependency-free installation — decide in P6 (plan §12 T5).
+- Code signing and notarisation, so the download is not blocked by the OS.
+- Platforms: Windows x64 and macOS universal first; Linux optional.
+- The preview model and the exporter share one C++ model and are exercised by the conformance fixtures
+  through a process-level adapter (plan §7.1), so preview cannot drift from the format.
+
+**What does not change:** the schema, the validator and the Web Audio reference runtime. They remain
+the specification; the extension consumes them.
+
+## 11. Scope guard
+
+Anything not listed in §6 is out of scope for v1, including features that appear desirable during
+implementation. Adding one requires a requirement ID, an acceptance criterion and a schema design
+decision — in that order.
+
+## 12. Appendix A — Deferred: automatic transitions (v1.1)
+
+v1.0.0 moves between segments only when the host asks. The original design allowed the bank to decide,
+and that design is preserved here so v1.1 is additive rather than a redesign.
+
+An automatic transition would be a document-level object with:
+
+| Field | Meaning |
+| :--- | :--- |
+| `fromSegmentId`, `toSegmentId` | The edge. Equal ids mean a loop. |
+| `trigger` | `on_exit` (evaluate when the playhead reaches `fromSegment.end`) or `within_window` (evaluate every block inside `[startOffset, endOffset]` relative to the segment start). |
+| `window` | Required for `within_window`; start and end offsets inside the source segment. |
+| `condition` | `{ parameter, op, value }` compared against a numeric parameter. Omit for an unconditional fallback. |
+| `priority` | Higher wins; ties break by ascending `id` so behaviour is deterministic. |
+| `crossfadeSec` | Overlap between source and destination voices; defaults to the event's `defaultCrossfadeSec`. |
+| `targetOffset` | Entry offset inside the destination segment. |
+
+Why it was deferred:
+
+- It needs a latching, priority-resolved evaluator plus a "no eligible exit" policy, which is the
+  densest part of a runtime to specify, test and preview.
+- It interacts with every timing decision already in v1.0.0 (monotonic envelopes, layer entry, scatter
+  phase), so mistakes there would be expensive to unwind.
+- Host-driven jumps cover the common case, and many teams prefer to own the musical state machine.
+
+Migration is additive: `segments`, `startSegmentId` and `Segment.loop` stay as they are, and a v1.0.0
+bank is a valid v1.1 bank with no automatic edges. New fields are optional, and v1.1 runtimes remain
+backwards-compatible with v1.0.0 documents.
+
+Outstanding questions to carry into v1.1: window bound inclusivity; whether a transition may fire more
+than once per pass; and whether `segment.loop` remains the loop mechanism or is expressed as a
+self-edge (it should remain — loop is simpler and sample-accurate).

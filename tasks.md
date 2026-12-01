@@ -1,0 +1,171 @@
+# Sprout — Task Breakdown
+
+Companion to [spec.md](./spec.md) and [plan.md](./plan.md). One task = one reviewable change.
+
+- **ID** is stable; do not renumber.
+- **Deps** lists blocking task IDs (empty = ready to start).
+- **Done when** is a concrete, checkable outcome — usually a passing fixture.
+- Requirement IDs point into `spec.md`; `AC-n` into its acceptance criteria.
+
+Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an open question
+
+---
+
+## P0 — Foundations
+
+| | ID | Task | Deps | Requirements | Done when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [x] | T001 | Add `LICENSE` (MIT) and confirm the working project name. | — | Q13 | `LICENSE` exists; name recorded in `plan.md` §2. |
+| [x] | T002 | Rename the spec to `spec.md` and update all cross-links. | — | Q1 | Links in `plan.md` / `tasks.md` resolve. |
+| [x] | T003 | Confirm Live Update is out of v1 and ensure no document promises it. | — | Q9 | `spec.md` §3 is the only mention. |
+| [x] | T004 | Confirm the preview model (conduct → realise → render), the scatter 3D hint and scatter's v1 inclusion. | — | Q21, Q23, Q24, §10.4 | Register closed; P6 scope fixed. |
+| [x] | T005 | Write the root `README.md` (what Sprout is, the three documents, validate/play/export, licence) and scan for stale references. | T001, T002 | DOC-4 | README links resolve; no document refers to superseded drafts. |
+| [x] | T006 | Create the monorepo skeleton: `schema/`, `packages/{core,validator,player}`, `conformance/`, `tools/`, `reaper-ext/`, `docs/`. | T005 | plan §3 | `tree` matches plan §3. |
+| [x] | T007 | Set up the TypeScript workspace (pnpm + tsconfig project refs + vitest + eslint/prettier), Node LTS pinned. | T006 | D5 | `pnpm build && pnpm test` green. |
+| [x] | T008 | Add CI (GitHub Actions) with the Node matrix and a stub job for the native extension. | T007 | NFR-5 | Workflow runs the same commands verified locally; first green run lands on push. |
+| [x] | T009 | Write a one-page `CONTRIBUTING.md` covering the fixture-first workflow and requirement-ID references in PRs. | T007 | — | Reviewed by one other person. |
+| [ ] | T010 | Spike (timeboxed, 1 day): play a 3-layer bank with two crossfading voices in Web Audio; confirm the lookahead scheduler is enough or flag T1. | T007 | NFR-1, NFR-2 | Findings recorded; T1 answered. |
+
+## P1 — Schema v1.0.0
+
+| | ID | Task | Deps | Requirements | Done when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [x] | T011 | Close the register: Q24 (scatter in v1) and Q25 (density gating) with their proposed defaults, and re-read the requirements for contradictions. | T004 | §10 | No open item blocks schema authoring. |
+| [x] | T012 | Author `schema/properties.json`: every scope/property/unit/range pair from the `PROP-*` table, including `layer.spawnRate`, plus per-FX-type params. | T011 | PROP-1…PROP-3, FX-3, SD-17 | JSON loads; validator and docs both consume it. |
+| [x] | T013 | Author `schema/audio-bank.schema.json` applying design decisions SD-1…SD-18. | T011, T012 | BANK-*, §4 | `ajv compile` passes. |
+| [x] | T014 | Add `groups[]` + event master `fx[]` (SD-2) and `layer.groupId` (SD-3); remove name-based FX targeting (SD-4). | T013 | GRP-1…GRP-5, LAY-6 | Showcase bank uses the new shape. |
+| [x] | T015 | Add `extensions` at document/event/layer/FX level with vendor-slug pattern and no core dependence (SD-5). | T013 | EXT-1…EXT-5 | Example with a fake `csound` block validates and is ignored. |
+| [x] | T016 | Add `startSegmentId`; remove every preview/authoring field (SD-1) and `generatedBy` (SD-10). | T013 | EVT-3, EXP-15, BANK-3 | Showcase bank has no preview or provenance fields. |
+| [x] | T017 | Specify envelope curve maths (`smooth`, `exp`, left-point ownership) and record the Q5 outcome (`event` clock only in v1.0.0). | T013 | ENV-3, SD-9 | Two independent readers agree on the formula. |
+| [x] | T018 | Implement scatter in the schema: `Layer` three-way `oneOf`, `Scatter` `$defs`, required span, spawn-rate properties (SD-16, SD-17). | T013, T014 | SCT-1…SCT-8 | Scatter example validates; playlist/audio examples still validate. |
+| [x] | T019 | Author `schema/examples/showcase.bank.json`: two events, one action with a playlist, one timeline with a branch graph and groups/FX. | T014, T016 | AC-1 | Validates structurally. |
+| [x] | T020 | Write 12–14 minimal examples: action/random, action/cooldown, timeline loop, timeline branch, crossfade, edge fade, groups+FX, both envelope domains, scatter basic, scatter + rate parameter, extensions, mixed codecs. | T014, T016, T018 | CON-4 | Each example validates; each is < 90 lines. |
+| [x] | T021 | Write the schema authoring rules and the design-decision log in `schema/README.md`. | T013 | — | A schema change without a decision entry fails review. |
+| [x] | T022 | Freeze `schemaVersion: 1.0.0` and tag `schema-v1.0.0`. | T019, T020 | BANK-2, R1 | Tag exists; CI pins the tag. |
+
+## P2 — Validator
+
+| | ID | Task | Deps | Requirements | Done when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [ ] | T023 | `packages/core`: diagnostic type `{ code, severity, pointer, message, hint? }`, bank model types, path rules. | T007, T022 | VAL-2, BANK-1 | Unit tests for path normalisation and escaping. |
+| [ ] | T024 | Bundle resolver: locate `bank.json`, resolve relative paths, reject absolute/`..`/backslash, check case-insensitive uniqueness. | T023 | BANK-1, BANK-6 | `AC-4` passes. |
+| [ ] | T025 | Structural stage: ajv 2020-12 with all-errors mode, pointer mapping, strict/lenient property handling. | T024 | BANK-7, VAL-1 | `AC-5` passes; unknown properties rejected outside `extensions`. |
+| [ ] | T026 | Audio probe: sniff containers (WAV/Ogg/FLAC/MP3), check codec, sample rate, bit depth, channels, existence; implement gapless warnings. | T024 | BANK-4, BANK-5, BANK-10…BANK-13, VAL-6 | `AC-8`, `AC-10` pass; wrong-rate and wrong-container files fail with useful messages. |
+| [ ] | T027 | Semantic rules — IDs and parameters: uniqueness per scope, name pattern, duplicate target detection, shadowing. | T025 | BANK-9, PAR-2, PAR-3, PAR-7 | `AC-28` passes. |
+| [ ] | T028 | Semantic rules — segments: geometry, overlap, gap behaviour, `loop` flags, `startSegmentId` and jump targets. | T025 | SEG-1…SEG-7, JMP-6 | `AC-2`, `AC-3` pass. |
+| [ ] | T029 | Semantic rules — envelopes: monotonic x, domain ranges, point count, curve legality, `exp` positivity warning. | T025 | ENV-1…ENV-3 | Each violation has its own code and fixture. |
+| [ ] | T030 | Semantic rules — references: layer→group, param→owner/property, FX id uniqueness, playlist weights/cooldown, scatter pool and span. | T027, T028 | LAY-6, PROP-2, FX-5, PLA-7, PLA-8, SCT-1 | Every dangling-reference case fails with a pointer. |
+| [ ] | T031 | Semantic rules — warnings: unused parameters/groups, layer shorter than audio, unequal `concurrent` items, `spawnRate` on a non-scatter layer, scatter without a finite span, cooldown on a one-item playlist. | T028, T029 | Q7, SCT-1, SCT-8 | Warnings never fail unless `--strict-warnings`. |
+| [ ] | T032 | CLI: `sprout-validate <bundle>` with human and `--json` output, exit codes, `--strict-warnings`, `--lenient`. | T025…T031 | VAL-3 | Usable from CI and from the exporter. |
+| [ ] | T033 | `docs/validation-codes.md`: table of every code with cause, fix and REAPER remediation where applicable. | T032 | VAL-2, DOC-3 | CI fails if a code lacks a doc entry. |
+| [ ] | T034 | One failing fixture per code, generated as small bank deltas so they stay readable. | T032 | CON-4 | Diagnostic catalogue coverage is 100%. |
+
+## P3 — Reference runtime (Web Audio)
+
+| | ID | Task | Deps | Requirements | Done when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [ ] | T035 | `bank/load.ts`: fetch, validate via the validator package, build indices, reject on error. | T032 | BANK-5, NFR-6 | Showcase loads; a broken bundle fails with the validator's message. |
+| [ ] | T036 | `audio/buffers.ts`: decode WAV and compressed codecs, LRU cache, mono/stereo, declared codec capability, container sniffing. | T035 | BANK-10…BANK-13, NFR-3 | `AC-7`, `AC-9` pass; no decode inside the scheduler tick. |
+| [ ] | T037 | `playlist/select.ts`: seeded PRNG, weighted draw, weighted Fisher–Yates shuffle, round-robin cursor, per `(eventId, layerId)` state, `avoidImmediateRepeat`, cooldown filtering with overrun logging, `concurrent`. | T035 | PLA-1…PLA-10 | `AC-11`…`AC-13`, `AC-16`, `AC-17` pass. |
+| [ ] | T038 | `playlist/scatter.ts`: interval + jitter schedule, fixed draw order, item/pan/gain/pitch per spawn, `maxConcurrent`, `maxSpawnCount`, span clipping and tails, `spawnRate` changes at the next interval. | T037 | SCT-1…SCT-8 | `AC-41`…`AC-45` pass. |
+| [ ] | T039 | `graph/voice.ts`: build source→layer gain→group bus→FX→event gain/pan→out for a whole event instance, including scatter sources. | T035, T036 | GRP-3, LAY-1…LAY-4, SCT-6 | 3-layer demo mixes correctly. |
+| [ ] | T040 | `graph/fx.ts`: implement the v1 support table, expose `supportedFxTypes()`, strict/lenient unknown-type behaviour. | T039 | FX-1…FX-4, AC-31 | Biquad and compressor chains audibly and measurably work. |
+| [ ] | T041 | `graph/params.ts`: bindings, smoothing (`setTargetAtTime` 10 ms), clamping, unknown-name diagnostics, duplicate-target guard. | T039 | PAR-5, PAR-9, PAR-10 | `AC-26` passes. |
+| [ ] | T042 | Envelope compiler + evaluator: three domains, four curves, hold-outside-range, monotonic elapsed time, `scope` hook reserved for v1.1. | T041 | ENV-1…ENV-6 | `AC-27` passes; unit tests per curve. |
+| [ ] | T043 | `timeline/transport.ts`: segment playhead with the exact ordering rules in plan §6.3 — linear progression, loop seek, host jump. | T039, T041 | SEG-*, JMP-*, EVT-10…EVT-12 | `AC-18`…`AC-21`, `AC-25` pass. |
+| [ ] | T044 | Jump crossfade + edge fades: destination voice at the segment start, equal-power ramps, edge-fade suspension during overlap, `crossfadeSec = 0` hard switch that cannot click. | T043 | EVT-11, EVT-12, JMP-2 | `AC-21`, `AC-22` pass with a discontinuity detector. |
+| [ ] | T045 | Mid-timeline entry: layers start offset into their file, ended layers skipped, future layers scheduled, scatter for the remaining span (LAY-3, SCT-3). | T043 | LAY-3, SCT-3, AC-24, AC-42 | `AC-24`, `AC-42` pass. |
+| [ ] | T046 | Voice management: `maxVoices`, all four steal policies, rejection return value, voice-stolen observation. | T039 | EVT-6, AC-14, AC-15 | Both steal fixtures pass. |
+| [ ] | T047 | Public runtime API + stop with fade + idempotency + capability query (codecs, FX types). | T043 | EVT-8, EVT-9 | API documented with a runnable snippet. |
+| [ ] | T048 | `observe.ts` + `headless.ts`: observation log including spawn records, scripted schedule on a virtual clock, debug graph dump. | T047 | CON-2, CON-3, NFR-8 | The showcase runs headless in Node with no audio device. |
+| [ ] | T049 | Browser demo page: load a bundle, trigger events, parameter sliders, live transport display, codec indicator, scatter-rate control. | T047 | G1, AC-33 | A designer can drive the demo without reading code. |
+| [ ] | T050 | Performance pass: 64 voices × 8 layers stress test with mixed WAV/Vorbis sources and a high-rate scatter, buffer reuse, no allocations in the tick. | T048 | NFR-4 | Stress test runs without xruns on a 4-year-old laptop. |
+
+## P4 — Conformance suite
+
+| | ID | Task | Deps | Requirements | Done when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [ ] | T051 | `tools/make-fixtures`: synthesise deterministic assets (sine sweeps, noise bursts, impulses) as WAV and Ogg Vorbis at 48 kHz. | T007 | CON-1, plan §7.3 | Regenerating yields byte-identical files. |
+| [ ] | T052 | Define the `BankAdapter` interface, the JSON-lines protocol for out-of-process adapters, and the `script.json` / `expected.json` formats; document them for third parties. | T048 | CON-2, CON-3 | A stub adapter (TS and a shell-backed one) passes a trivial fixture. |
+| [ ] | T053 | Fixtures for action events: variation modes, weights, randomisation ranges, voice stealing, cooldown exclusion and cooldown overrun. | T037, T051 | CON-4, AC-11…AC-17 | Fixtures pass on the reference runtime. |
+| [ ] | T054 | Fixtures for scatter: seed stability, span clipping, mid-span entry, concurrency cap, rate sweep, pan spread, spawn-log equality. | T038, T051 | CON-4, AC-41…AC-45 | All pass; spawn logs are reviewed by hand. |
+| [ ] | T055 | Fixtures for timeline events: linear progression, loop seek, jump crossfade, hard-switch click check, loop into a non-looping tail, unknown-segment jump. | T044, T045, T051 | CON-4, AC-18…AC-25 | All pass; expected logs reviewed by hand. |
+| [ ] | T056 | Fixtures for parameters/envelopes/FX/audio: both envelope domains, loop continuity, duplicate target, filter sweep spectral check, group routing energy check, compressed asset playback and gapless loop. | T042, T040, T051 | CON-4, AC-7, AC-8, AC-26…AC-31 | All pass. |
+| [ ] | T057 | Runner: execute a fixture directory against any adapter, diff logs with a readable diff, exit non-zero. | T052, T053 | CON-2 | `pnpm conformance` green. |
+| [ ] | T058 | Wire fixtures + runner into CI, including validating every example and every fixture bundle. | T057 | VAL-4, CON-4 | CI blocks a PR that breaks a fixture. |
+| [ ] | T059 | Reproducibility test: generate a bundle from a fixed source tree twice and compare every byte, audio included. | T058 | AC-6, EXP-8 | Test exists and is wired to the exporter when P6 lands. |
+
+## P5 — Documentation
+
+| | ID | Task | Deps | Requirements | Done when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [ ] | T060 | `docs/designer-guide.md`: bank/event/layer, both event types, variation modes and cooldown, scatter, segments/loops/jumps, groups/FX, parameter sliders, preview modes, field cheat sheet, and the v1 boundary. | T022 | DOC-1, DOC-4 | A non-programmer exports and plays the demo using only this guide. |
+| [ ] | T061 | `docs/implementer-guide.md`: playback contract keyed by requirement ID, minimum viable runtime checklist, codec/FX capability declaration, per-spawn spatialisation guidance, extension guidance. | T048 | DOC-2, EXT-3, SCT-7 | A third-party adapter author can start without reading source. |
+| [ ] | T062 | Generate the property/FX parameter reference tables from `properties.json` so docs cannot drift. | T012, T060 | R8, PROP-1 | CI regenerates and diffs the tables. |
+| [ ] | T063 | Finish the root `README.md` with a working quick start: validate a sample bank, run the player, export from REAPER. | T060 | DOC-4 | Quick start verified on a clean machine. |
+
+## P6 — REAPER front-end (native extension)
+
+| | ID | Task | Deps | Requirements | Done when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [ ] | T064 | Native scaffold: CMake against the pinned REAPER SDK, main menu, docked SWELL window, platform capability probes, CI build matrix (MSVC x64 + macOS universal). | T004 | EXP-1, plan §8.1 | Extension loads on both platforms and opens the dock. |
+| [ ] | T065 | Shared C++ model in `src/model/`: bank loading, segments, loops, jumps, parameter and envelope evaluation, playlist selection, scatter scheduling. Unit-tested, no REAPER types. | T064 | EXP-17, JMP-2, PLA-9, SCT-2 | Model unit tests mirror the reference-runtime fixtures. |
+| [ ] | T066 | Authoring layout: event folder, group folders, layer child tracks, one variation per stacked lane, scatter pool items (SD-18). | T064 | EXP-20 | A project built by hand matches the layout the exporter expects. |
+| [ ] | T067 | Event creation: insert folder track, styling (colour + icon/text), cursor to sample 0, `P_EXT` ID/type, UUIDv7 IDs. | T064 | EXP-2, EXP-3, BANK-9 | Action and timeline events are distinguishable without colour. |
+| [ ] | T068 | Canonical metadata keys + serialise/deserialise round-trip with validation on load (report, never silently repair). | T067 | EXP-5 | A hand-edited bad key reports the exact problem. |
+| [ ] | T069 | Region→segment mapping and the segment inspector (start segment, loop flags, cooldown, live validation). | T068 | EXP-4, PLA-8, SEG-5 | A designer builds the showcase graph without touching JSON. |
+| [ ] | T070 | Layer/variation detection from tracks and stacked lanes; scatter pool detection; stable slug assignment with collision check. | T066, T068 | LAY-1, EXP-9 | Renaming a track does not change exported IDs or filenames. |
+| [ ] | T071 | Render pipeline: fixed settings, temp dir, bake REAPER FX, dedupe identical sources, encode without tail padding, verify headers. Shared by export and preview. | T070 | EXP-6, EXP-10, EXP-11, BANK-11 | Bundle contains only referenced assets at 48 kHz and loops without padding. |
+| [ ] | T072 | Export dialog: destination directory, audio format (WAV default, compressed optional), overwrite policy with explicit confirmation, unrelated files never deleted. | T070 | EXP-6, EXP-13, AC-36 | Declining to replace writes and deletes nothing. |
+| [ ] | T073 | Export gate: run the validator on the staged bundle, map codes to REAPER entities, atomic swap, previous bundle preserved on failure. | T071, T032 | EXP-7, EXP-12, AC-32 | `AC-32` reproduced by hand: bad region blocks export. |
+| [ ] | T074 | Export report: tool version, destination, format, counts, voice budget, size, duplicate savings, warnings. | T073 | EXP-14 | Report is readable by a non-programmer. |
+| [ ] | T075 | Preview conduct — isolation and looping: mute outside the event folder, save/restore mute state, loop the segment region, seek on jumps. | T066, T068 | EXP-21, AC-46 | `AC-46` passes; prior mute state restored. |
+| [ ] | T076 | Preview conduct — variation switching: drive the active playlist lane from the shared selection model (weights, cooldown, avoid-repeat), not uniform muting. | T065, T075 | EXP-22, AC-47 | `AC-47` passes. |
+| [ ] | T077 | Preview realise — scatter: generate the spawn schedule from the shared model and seed, place one item per spawn with pan/gain/pitch, realise nothing at `spawnRate` 0, re-realise on seed or rate change. | T065, T075 | EXP-23, SCT-8, AC-48, AC-49 | `AC-48`, `AC-49` pass; realised items match the runtime spawn log. |
+| [ ] | T078 | Preview render — jumps and parameters: render segments for crossfaded jumps and non-mappable parameter targets; cache by (segment, parameter-set, seed); report approximations. | T071, T075 | EXP-24, EXP-17 | A crossfaded jump previews without a click; the report lists approximations. |
+| [ ] | T079 | Preview conformance: JSON-lines protocol adapter around the C++ model; run the P4 fixtures against it in CI. | T078, T057 | EXP-17, CON-2, CON-3 | Preview and reference runtime produce identical logs on every fixture. |
+| [ ] | T080 | Round-trip acceptance: export twice, validate, load in the player, compare the segment and jump sequence with the expected observation log and with the preview. | T074, T078, T049 | AC-33, AC-34, AC-35 | All three demonstrated on one project. |
+| [ ] | T081 | Designer trial: one external non-programmer authors, previews and exports a real sound set including a scatter layer; log every confusion and fix the top five. | T080, T060 | G1 | Trial notes committed; blocking confusions resolved. |
+
+## P7 — CsoundUnity adapter (post-v1 gate)
+
+| | ID | Task | Deps | Requirements | Done when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [ ] | T082 | Implement `BankAdapter` in C# around CsoundUnity channels and voice pooling, including codec decoding and scatter spawns. | T057 | CON-3, EVT-5, BANK-10, SCT-* | Stub conformance run reports meaningful pass/fail. |
+| [ ] | T083 | Define the `csound` extension block: `.csd` path, channel mapping, instrument names; ensure no core dependence. | T082 | EXT-1…EXT-5 | A bank with the block plays identically with it removed (verify). |
+| [ ] | T084 | Pass all P4 fixtures in Unity; publish the adapter package on a tag. | T083 | G2, T7 | Fixture report attached to the release. |
+
+---
+
+## Suggested execution order
+
+```
+P0 ──▶ P1 ──▶ P2 ──┬──▶ P3 ──▶ P4 ──▶ P5
+                   │        └──────────▶ P6 ──▶ P7
+                   └──▶ (T032 CLI unblocks the exporter gate early)
+```
+
+Parallel opportunities once P2 is green:
+
+- **Schema/docs lane:** T017, T021, T060, T062 (T062 waits on T012 only).
+- **Runtime lane:** T035–T050 (T037 select, T038 scatter, T040 FX and T036 codecs are independent of
+  the transport).
+- **Native lane:** T064–T077 can start in parallel with P3, because the shared C++ model (T065) mirrors
+  fixtures that already exist by then; only T078 depends on the preview render path.
+- **Fixtures lane:** T051 asset synthesis can start as soon as the workspace exists; T052 protocol can
+  be written against T048's design before the implementation lands.
+
+## Blocking risks to watch in the task list
+
+| Task | Watch for |
+| :--- | :--- |
+| T004 / T011 | Scatter's v1 status (Q24) and the gating semantic (Q25) decide whether T018, T038, T054 and T077 happen at all, and how `spawnRate` is applied. Confirm before P1 freezes. |
+| T013 | Scope creep into "nice" fields (spatialisation, sends, zip) breaks D1 and invalidates fixtures. Use the SD table in plan §4 as the gate. |
+| T018 | A third `oneOf` variant is the easiest place to break existing examples. Keep the audio/playlist examples in the test set. |
+| T026 | Codec and gapless checks are easy to fake with extension sniffing. Sniff containers, and test with a deliberately mislabelled file. |
+| T038 | Scatter determinism lives or dies on draw order and interval maths. Write AC-41 before the scheduler. |
+| T044 | Crossfade plus edge fade is the most likely place for an audible defect fixtures miss; the click detector is not optional. |
+| T065 | The shared C++ model is the only thing preventing preview/export drift. If it starts importing REAPER types, the whole strategy collapses. |
+| T066 | The authoring layout is load-bearing for preview isolation and lane switching; changing it later changes every project. |
+| T071 | Encoder availability differs by platform; never make the designer install a codec tool mid-export. |
+| T077 | Realising a dense scatter can create thousands of items. Cap the window and warn before realising. |

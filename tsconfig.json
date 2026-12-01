@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/core" },
+    { "path": "packages/validator" },
+    { "path": "packages/player" },
+    { "path": "conformance/runner" },
+    { "path": "tools/make-fixtures" }
+  ]
+}

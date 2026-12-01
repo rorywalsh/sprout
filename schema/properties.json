@@ -1,0 +1,195 @@
+{
+  "$comment": "Normative property vocabulary for spec.md §6.7. A parameter may only target a (scope, property) pair listed here. Any addition must also update $defs/PropertyRef in audio-bank.schema.json; packages/validator/src/schema.test.ts enforces that the two lists agree.",
+  "version": "1.0.0",
+  "scopes": {
+    "bank": {
+      "ownerIds": [],
+      "properties": {
+        "reverbSend": {
+          "unit": "normalized",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How much of the event output is sent to the runtime's reverb, if it has one."
+        }
+      }
+    },
+    "event": {
+      "ownerIds": [],
+      "properties": {
+        "gainDb": {
+          "unit": "dB",
+          "minimum": -96,
+          "maximum": 24,
+          "description": "Event output level in decibels."
+        },
+        "pan": {
+          "unit": "normalized",
+          "minimum": -1,
+          "maximum": 1,
+          "description": "Event stereo balance, -1 hard left to +1 hard right."
+        },
+        "pitchSemitones": {
+          "unit": "semitones",
+          "minimum": -48,
+          "maximum": 48,
+          "description": "Event pitch offset in semitones."
+        }
+      }
+    },
+    "layer": {
+      "ownerIds": ["layerId"],
+      "properties": {
+        "gainDb": {
+          "unit": "dB",
+          "minimum": -96,
+          "maximum": 24,
+          "description": "Layer level in decibels."
+        },
+        "pan": {
+          "unit": "normalized",
+          "minimum": -1,
+          "maximum": 1,
+          "description": "Layer stereo balance, -1 hard left to +1 hard right."
+        },
+        "pitchSemitones": {
+          "unit": "semitones",
+          "minimum": -48,
+          "maximum": 48,
+          "description": "Layer pitch offset in semitones."
+        },
+        "spawnRate": {
+          "unit": "spawns/second",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "Spawns per second for a scatter layer; 0 silences it."
+        }
+      }
+    },
+    "group": {
+      "ownerIds": ["groupId"],
+      "properties": {
+        "gainDb": {
+          "unit": "dB",
+          "minimum": -96,
+          "maximum": 24,
+          "description": "Group bus level in decibels."
+        },
+        "pan": {
+          "unit": "normalized",
+          "minimum": -1,
+          "maximum": 1,
+          "description": "Group bus stereo balance, -1 hard left to +1 hard right."
+        }
+      }
+    },
+    "fx": {
+      "ownerIds": ["groupId", "fxId"],
+      "properties": {
+        "gainDb": {
+          "unit": "dB",
+          "minimum": -24,
+          "maximum": 24,
+          "description": "Processor gain for gain, peaking and shelf types."
+        },
+        "cutoffHz": {
+          "unit": "Hz",
+          "minimum": 20,
+          "maximum": 24000,
+          "description": "Filter cutoff or centre frequency in hertz."
+        },
+        "q": {
+          "unit": "ratio",
+          "minimum": 0.05,
+          "maximum": 20,
+          "description": "Filter resonance."
+        },
+        "thresholdDb": {
+          "unit": "dB",
+          "minimum": -96,
+          "maximum": 0,
+          "description": "Compressor threshold in decibels relative to full scale."
+        },
+        "ratio": {
+          "unit": "ratio",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Compressor ratio, 1:1 to 20:1."
+        },
+        "attackMs": {
+          "unit": "ms",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Compressor attack time in milliseconds."
+        },
+        "releaseMs": {
+          "unit": "ms",
+          "minimum": 0,
+          "maximum": 5000,
+          "description": "Compressor release time in milliseconds."
+        },
+        "kneeDb": {
+          "unit": "dB",
+          "minimum": 0,
+          "maximum": 40,
+          "description": "Compressor knee width in decibels."
+        },
+        "timeMs": {
+          "unit": "ms",
+          "minimum": 0,
+          "maximum": 5000,
+          "description": "Delay time in milliseconds."
+        },
+        "feedback": {
+          "unit": "normalized",
+          "minimum": 0,
+          "maximum": 0.99,
+          "description": "Delay feedback amount, below 1 to stay stable."
+        },
+        "mix": {
+          "unit": "normalized",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Dry/wet mix for time-based processors."
+        }
+      }
+    }
+  },
+  "fxTypes": {
+    "gain": {
+      "params": ["gainDb"],
+      "requiredParams": ["gainDb"]
+    },
+    "lowpass": {
+      "params": ["cutoffHz", "q"],
+      "requiredParams": ["cutoffHz"]
+    },
+    "highpass": {
+      "params": ["cutoffHz", "q"],
+      "requiredParams": ["cutoffHz"]
+    },
+    "bandpass": {
+      "params": ["cutoffHz", "q"],
+      "requiredParams": ["cutoffHz"]
+    },
+    "peaking": {
+      "params": ["cutoffHz", "q", "gainDb"],
+      "requiredParams": ["cutoffHz", "gainDb"]
+    },
+    "lowshelf": {
+      "params": ["cutoffHz", "q", "gainDb"],
+      "requiredParams": ["cutoffHz", "gainDb"]
+    },
+    "highshelf": {
+      "params": ["cutoffHz", "q", "gainDb"],
+      "requiredParams": ["cutoffHz", "gainDb"]
+    },
+    "compressor": {
+      "params": ["thresholdDb", "ratio", "attackMs", "releaseMs", "kneeDb"],
+      "requiredParams": ["thresholdDb", "ratio"]
+    },
+    "delay": {
+      "params": ["timeMs", "feedback", "mix"],
+      "requiredParams": ["timeMs"]
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_timeline_edge_fade",
+  "name": "Timeline / hard switch",
+  "events": [
+    {
+      "id": "evt_states",
+      "name": "States",
+      "type": "timeline",
+      "duration": 8,
+      "startSegmentId": "seg_a",
+      "defaultCrossfadeSec": 0,
+      "edgeFadeSec": 0.02,
+      "segments": [
+        { "id": "seg_a", "name": "A", "start": 0, "end": 4, "loop": true },
+        { "id": "seg_b", "name": "B", "start": 4, "end": 8, "loop": true }
+      ],
+      "layers": [{ "id": "lyr_state", "startTime": 0, "duration": 8, "audio": "audio/states.wav" }]
+    }
+  ]
+}

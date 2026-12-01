@@ -1,0 +1,26 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_action_concurrent",
+  "name": "Action / concurrent",
+  "events": [
+    {
+      "id": "evt_impact_layer",
+      "name": "Layered impact",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr_impact_stack",
+          "playlist": {
+            "mode": "concurrent",
+            "items": [
+              { "id": "var_hit", "audio": "audio/hit.wav" },
+              { "id": "var_debris", "audio": "audio/debris.wav" },
+              { "id": "var_tail", "audio": "audio/tail.wav" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

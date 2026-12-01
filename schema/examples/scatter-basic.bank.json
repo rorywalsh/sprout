@@ -1,0 +1,36 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_scatter_basic",
+  "name": "Scatter / basic",
+  "events": [
+    {
+      "id": "evt_rain",
+      "name": "Rain",
+      "type": "timeline",
+      "duration": 8,
+      "startSegmentId": "seg_rain",
+      "segments": [{ "id": "seg_rain", "name": "Rain", "start": 0, "end": 8, "loop": true }],
+      "layers": [
+        {
+          "id": "lyr_drops",
+          "startTime": 0,
+          "duration": 8,
+          "scatter": {
+            "items": [
+              { "id": "var_drop_a", "audio": "audio/drop_a.ogg" },
+              { "id": "var_drop_b", "audio": "audio/drop_b.ogg" },
+              { "id": "var_drop_c", "audio": "audio/drop_c.ogg", "weight": 0.5 }
+            ],
+            "spawnRate": 6,
+            "spawnRateRandom": 0.4,
+            "maxConcurrent": 8,
+            "panSpread": 0.7,
+            "gainRandomDb": 5,
+            "pitchRandomSemitones": 2
+          }
+        }
+      ]
+    }
+  ]
+}

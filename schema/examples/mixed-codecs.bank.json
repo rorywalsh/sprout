@@ -1,0 +1,27 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_mixed_codecs",
+  "name": "Mixed codecs",
+  "events": [
+    {
+      "id": "evt_steps",
+      "name": "Steps",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr_steps",
+          "playlist": {
+            "mode": "random",
+            "items": [
+              { "id": "var_wav", "audio": "audio/step_01.wav" },
+              { "id": "var_ogg", "audio": "audio/step_02.ogg" },
+              { "id": "var_opus", "audio": "audio/step_03.opus" },
+              { "id": "var_flac", "audio": "audio/step_04.flac" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

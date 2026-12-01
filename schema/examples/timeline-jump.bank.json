@@ -1,0 +1,21 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_timeline_jump",
+  "name": "Timeline / host jump",
+  "events": [
+    {
+      "id": "evt_car",
+      "name": "Car",
+      "type": "timeline",
+      "duration": 12,
+      "startSegmentId": "seg_idle",
+      "defaultCrossfadeSec": 0.4,
+      "segments": [
+        { "id": "seg_idle", "name": "Idle", "start": 0, "end": 4, "loop": true },
+        { "id": "seg_drive", "name": "Drive", "start": 4, "end": 12, "loop": true }
+      ],
+      "layers": [{ "id": "lyr_car", "startTime": 0, "duration": 12, "audio": "audio/car_bed.wav" }]
+    }
+  ]
+}

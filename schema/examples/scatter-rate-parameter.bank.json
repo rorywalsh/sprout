@@ -1,0 +1,48 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_scatter_rate_parameter",
+  "name": "Scatter / rate parameter",
+  "events": [
+    {
+      "id": "evt_rain",
+      "name": "Rain",
+      "type": "timeline",
+      "duration": 8,
+      "startSegmentId": "seg_rain",
+      "segments": [{ "id": "seg_rain", "name": "Rain", "start": 0, "end": 8, "loop": true }],
+      "layers": [
+        {
+          "id": "lyr_drops",
+          "startTime": 0,
+          "duration": 8,
+          "scatter": {
+            "items": [{ "id": "var_drop", "audio": "audio/drop.ogg" }],
+            "spawnRate": 2,
+            "maxConcurrent": 6
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "id": "param_intensity",
+          "name": "intensity",
+          "defaultValue": 0,
+          "min": 0,
+          "max": 1,
+          "unit": "normalized",
+          "target": { "scope": "layer", "layerId": "lyr_drops", "property": "spawnRate" },
+          "envelope": {
+            "enabled": true,
+            "domain": "parameter",
+            "points": [
+              { "x": 0, "value": 0 },
+              { "x": 0.5, "value": 4 },
+              { "x": 1, "value": 16, "curve": "smooth" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

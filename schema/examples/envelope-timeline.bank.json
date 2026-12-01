@@ -1,0 +1,58 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_envelope_timeline",
+  "name": "Envelope / timeline domain",
+  "events": [
+    {
+      "id": "evt_sweep",
+      "name": "Filter sweep",
+      "type": "timeline",
+      "duration": 12,
+      "startSegmentId": "seg_all",
+      "segments": [{ "id": "seg_all", "name": "All", "start": 0, "end": 12, "loop": false }],
+      "groups": [
+        {
+          "id": "grp_bed",
+          "name": "Bed",
+          "fx": [{ "id": "fx_lpf", "type": "lowpass", "params": { "cutoffHz": 450 } }]
+        }
+      ],
+      "layers": [
+        {
+          "id": "lyr_bed",
+          "startTime": 0,
+          "duration": 12,
+          "groupId": "grp_bed",
+          "audio": "audio/sweep.wav"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "param_cutoff",
+          "name": "cutoff",
+          "defaultValue": 450,
+          "min": 120,
+          "max": 16000,
+          "unit": "hz",
+          "target": {
+            "scope": "fx",
+            "groupId": "grp_bed",
+            "fxId": "fx_lpf",
+            "property": "cutoffHz"
+          },
+          "envelope": {
+            "enabled": true,
+            "domain": "timeline_seconds",
+            "points": [
+              { "x": 0, "value": 450 },
+              { "x": 4, "value": 1800 },
+              { "x": 8, "value": 6400, "curve": "exp" },
+              { "x": 12, "value": 14000 }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

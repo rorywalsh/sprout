@@ -1,0 +1,27 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_timeline_loop",
+  "name": "Timeline / loop",
+  "events": [
+    {
+      "id": "evt_engine",
+      "name": "Engine bed",
+      "type": "timeline",
+      "duration": 8,
+      "startSegmentId": "seg_idle",
+      "segments": [
+        { "id": "seg_idle", "name": "Idle", "start": 0, "end": 4, "loop": true },
+        { "id": "seg_tail", "name": "Tail", "start": 4, "end": 8, "loop": false }
+      ],
+      "layers": [
+        {
+          "id": "lyr_engine",
+          "startTime": 0,
+          "duration": 8,
+          "audio": "audio/engine_loop.wav"
+        }
+      ]
+    }
+  ]
+}

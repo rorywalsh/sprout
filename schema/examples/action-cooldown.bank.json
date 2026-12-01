@@ -1,0 +1,27 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_action_cooldown",
+  "name": "Action / cooldown",
+  "events": [
+    {
+      "id": "evt_footstep",
+      "name": "Footstep",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr_step",
+          "playlist": {
+            "mode": "shuffle",
+            "cooldownSec": 0.2,
+            "items": [
+              { "id": "var_step_a", "audio": "audio/step_a.wav" },
+              { "id": "var_step_b", "audio": "audio/step_b.wav", "cooldownSec": 0.5 },
+              { "id": "var_step_c", "audio": "audio/step_c.wav" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

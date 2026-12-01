@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_invalid",
+  "name": "Invalid",
+  "events": [
+    {
+      "id": "evt",
+      "name": "Event",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "audio": "audio/tone.wav"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "p",
+          "name": "level",
+          "defaultValue": 2,
+          "min": 0,
+          "max": 1,
+          "target": {
+            "scope": "layer",
+            "layerId": "lyr",
+            "property": "gainDb"
+          }
+        }
+      ]
+    }
+  ]
+}

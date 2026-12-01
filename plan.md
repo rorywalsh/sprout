@@ -320,9 +320,13 @@ A runtime under test implements a narrow interface, so the suite is not Web-Audi
 
 ```ts
 interface BankAdapter {
-  load(bundle: BundleHandle, opts: { seed: number }): Promise<void>;
+  load(bank: Bank, opts: { seed: number; bundle: string }): Promise<void>;
   trigger(eventId: string, at: number): void;       // seconds on the test clock
-  startTimeline(eventId: string, at: number): void;
+  startTimeline(                       // instanceId is the script alias
+    eventId: string,
+    at: number,
+    instanceId: string,
+  ): void;
   stop(instanceId: string, at: number): void;
   gotoSegment(
     instanceId: string,
@@ -331,6 +335,7 @@ interface BankAdapter {
     opts?: { crossfadeSec?: number },
   ): void;
   setParameter(name: string, value: number, at: number): void;
+  advance(to: number): void;                         // move the clock without another operation
   capabilities(): { codecs: string[]; fxTypes: string[] };
   takeLog(): Observation[]; // ordered: segment entries, jumps, voice starts/stops, variation picks, spawns
 }

@@ -19,30 +19,44 @@ adapter.
 ## Status
 
 Working: the v1.0.0 schema (tag `schema-v1.0.0`), the validator, the Web Audio reference runtime,
-the fixtures and the player demo. Not yet: the native REAPER extension, the conformance runner
-protocol and the CsoundUnity adapter. `tasks.md` is the source of truth for what exists **and what
-is next** (follow the first unchecked task); `plan.md` §10 gives the milestone exit criteria.
+the player demo, and the conformance runner with its adapter protocol. Not yet: the native REAPER
+extension, the full fixture catalogue and the CsoundUnity adapter. `tasks.md` is the source of truth
+for what exists **and what is next** (follow the first unchecked task); `plan.md` §10 gives the
+milestone exit criteria.
 
 ## Requirements
 
-- Node 24 (see `.nvmrc`).
-- pnpm 9, through corepack. Run `corepack enable pnpm` once, or prefix commands with `corepack`
-  (`corepack pnpm install`). A global pnpm install is not required.
+- Node 24 (see `.nvmrc`). Node 25 and later also work, but no longer bundle Corepack — see below.
+- pnpm 9.15.0, pinned by the `packageManager` field in `package.json`. A global pnpm install is not
+  required: Corepack downloads the pinned version on demand.
+
+Node 24 and earlier ship with Corepack, so `corepack` is already on your `PATH`. Node 25 and later
+do not, so install it once with npm first:
+
+```sh
+npm install -g corepack   # Node 25+ only; Node 24 already includes it
+corepack enable pnpm
+```
+
+The examples below assume `pnpm` is available after that step. If you would rather not use Corepack,
+substitute `npx pnpm@9.15.0` for `pnpm` in any command.
 
 ## Getting started
 
 ```sh
 git clone https://github.com/rorywalsh/sprout.git
 cd sprout
-corepack pnpm install
-corepack pnpm build
-corepack pnpm test
+npm install -g corepack   # Node 25+ only; Node 24 already includes it
+corepack enable pnpm
+pnpm install
+pnpm build
+pnpm test
 ```
 
 Then try the player:
 
 ```sh
-corepack pnpm demo
+pnpm demo
 ```
 
 Open `http://localhost:5173/`, choose a fixture, press **Load**, then **Trigger** (action events) or
@@ -52,17 +66,23 @@ Open `http://localhost:5173/`, choose a fixture, press **Load**, then **Trigger*
 Useful checks:
 
 ```sh
-corepack pnpm lint
-corepack pnpm format:check
-corepack pnpm validate conformance/fixtures/action-footsteps
-corepack pnpm conformance
+pnpm lint
+pnpm format:check
+pnpm validate conformance/fixtures/action-footsteps
+pnpm fixtures:validate
+pnpm docs:check
+pnpm conformance
+pnpm stress
 ```
+
+`pnpm stress` renders 64 voices × 8 mixed WAV/Vorbis layers with a high-rate scatter layer in an
+offline context and checks the graph does not grow during scheduler ticks.
 
 ## Validate a bundle
 
 ```sh
-corepack pnpm validate path/to/bundle          # directory containing bank.json
-corepack pnpm validate path/to/bundle --json   # machine-readable diagnostics
+pnpm validate path/to/bundle          # directory containing bank.json
+pnpm validate path/to/bundle --json   # machine-readable diagnostics
 ```
 
 Validation covers structure, paths, audio and semantics — IDs, parameter targets, segment
@@ -73,7 +93,7 @@ geometry, envelopes, references and authoring warnings. Per-code failing fixture
 The showcase example is dense, so there is an offline tree viewer:
 
 ```sh
-corepack pnpm viewer
+pnpm viewer
 ```
 
 That regenerates `tools/viewer/showcase.js` and `tools/viewer/schema.js` and prints the path to
@@ -94,7 +114,7 @@ document is stale.
 | `conformance/`           | Fixture bundles, expected observations and the runner          |
 | `tools/make-fixtures/`   | Deterministic test-audio synthesis                             |
 | `reaper-ext/`            | Native C++ REAPER extension (authoring, preview, export)       |
-| `docs/`                  | Designer guide, implementer guide and validation codes         |
+| `docs/`                  | Designer guide, implementer guide, property reference and codes |
 
 ## Licence
 

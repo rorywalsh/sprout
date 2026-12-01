@@ -81,6 +81,56 @@ describe('headless runtime', () => {
     expect(variations).toHaveLength(3)
   })
 
+  it('steals the oldest voice and logs it', () => {
+    const stealBank: Bank = structuredClone(actionBank)
+    stealBank.events[0]!.maxVoices = 2
+    stealBank.events[0]!.stealPolicy = 'oldest'
+
+    const runtime = createHeadlessRuntime(stealBank, { seed: 3 })
+    runtime.trigger('evt_step', 0)
+    runtime.trigger('evt_step', 0.1)
+
+    expect(runtime.trigger('evt_step', 0.2)).toBe(true)
+    expect(runtime.log.entries.find((entry) => entry.type === 'voice_stolen')).toMatchObject({
+      victimInstanceId: 'act_1',
+      policy: 'oldest',
+      instanceId: 'act_3',
+    })
+  })
+
+  it.each([
+    { policy: 'newest', victim: 'act_2' },
+    { policy: 'quietest', victim: 'act_1' },
+  ] as const)('honours the $policy steal policy', ({ policy, victim }) => {
+    const stealBank: Bank = structuredClone(actionBank)
+    stealBank.events[0]!.maxVoices = 2
+    stealBank.events[0]!.stealPolicy = policy
+
+    const runtime = createHeadlessRuntime(stealBank, { seed: 3 })
+    runtime.trigger('evt_step', 0)
+    runtime.trigger('evt_step', 0.1)
+    runtime.trigger('evt_step', 0.2)
+
+    expect(runtime.log.entries.find((entry) => entry.type === 'voice_stolen')).toMatchObject({
+      policy,
+      victimInstanceId: victim,
+    })
+  })
+
+  it('rejects at the voice limit without changing sounding voices', () => {
+    const rejectBank: Bank = structuredClone(actionBank)
+    rejectBank.events[0]!.maxVoices = 2
+    rejectBank.events[0]!.stealPolicy = 'reject'
+
+    const runtime = createHeadlessRuntime(rejectBank, { seed: 3 })
+    runtime.trigger('evt_step', 0)
+    runtime.trigger('evt_step', 0.1)
+
+    expect(runtime.trigger('evt_step', 0.2)).toBe(false)
+    expect(runtime.log.entries.filter((entry) => entry.type === 'voice_start')).toHaveLength(2)
+    expect(runtime.log.entries.some((entry) => entry.type === 'voice_stolen')).toBe(false)
+  })
+
   it('moves a timeline through segments and jumps', () => {
     const runtime = createHeadlessRuntime(timelineBank, { seed: 1 })
     const id = runtime.startTimeline('evt_bed', 0)

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_action_steal_reject",
+  "name": "Action / steal reject",
+  "events": [
+    {
+      "id": "evt_play",
+      "name": "Play",
+      "type": "action",
+      "maxVoices": 2,
+      "stealPolicy": "reject",
+      "layers": [
+        {
+          "id": "lyr",
+          "audio": "audio/tone.ogg"
+        }
+      ]
+    }
+  ]
+}

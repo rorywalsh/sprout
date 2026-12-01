@@ -1,0 +1,106 @@
+{
+  "seed": 3,
+  "duration": 19,
+  "steps": [
+    {
+      "at": 0.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 1.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 2.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 3.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 4.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 5.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 6.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 7.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 8.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 9.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 10.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 11.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 12.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 13.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 14.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 15.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 16.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 17.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 18.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 19.0,
+      "op": "trigger",
+      "event": "evt_play"
+    }
+  ]
+}

@@ -41,6 +41,9 @@ importers:
       '@sprout/player':
         specifier: workspace:*
         version: link:../../packages/player
+      '@sprout/validator':
+        specifier: workspace:*
+        version: link:../../packages/validator
 
   packages/core: {}
 
@@ -52,6 +55,10 @@ importers:
       '@sprout/validator':
         specifier: workspace:*
         version: link:../validator
+    devDependencies:
+      node-web-audio-api:
+        specifier: 2.3.0
+        version: 2.3.0
 
   packages/validator:
     dependencies:
@@ -65,7 +72,11 @@ importers:
         specifier: ^3.0.1
         version: 3.0.1(ajv@8.20.0)
 
-  tools/make-fixtures: {}
+  tools/make-fixtures:
+    dependencies:
+      wasm-media-encoders:
+        specifier: 0.7.0
+        version: 0.7.0
 
 packages:
 
@@ -401,6 +412,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@swc/helpers@0.5.24':
+    resolution: {integrity: sha512-6tcXo4kA8HgGO7AVmawB57RYi/piBPYVHVcO6dXjX+SZw8GoHmi262sp4v2Ha2kNP9Cx84qei27yT+fjS1lxgg==}
+
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
@@ -554,6 +568,9 @@ packages:
   cac@6.7.14:
     resolution: {integrity: sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ==}
     engines: {node: '>=8'}
+
+  caller@1.1.0:
+    resolution: {integrity: sha512-n+21IZC3j06YpCWaxmUy5AnVqhmCIM2bQtqQyy00HJlmStRt6kwDX5F9Z97pqwAB+G/tgSz6q/kUBbNyQzIubw==}
 
   callsites@3.1.0:
     resolution: {integrity: sha512-P8BjAsXvZS+VIDUI11hHCQEv74YT67YUi5JJFNWIqL235sBmjX4+qx9Muvls5ivyNENctx46xQLQ3aTuE7ssaQ==}
@@ -805,6 +822,10 @@ packages:
   natural-compare@1.4.0:
     resolution: {integrity: sha512-OWND8ei3VtNC9h7V60qff3SVobHr996CTwgxubgyQYEpg290h9J0buyECNNJexkFm5sOajh5G116RYA1c8ZMSw==}
 
+  node-web-audio-api@2.3.0:
+    resolution: {integrity: sha512-pMt4Lozrg2jSiAdWpttAIFey2SH0W+dFr2o8yWWF2FjUbpc1NLyyax2W815re6vL/rfbDc9J1Y4XiLEr7144LQ==}
+    engines: {node: '>= 22'}
+
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
     engines: {node: '>= 0.8.0'}
@@ -1017,6 +1038,14 @@ packages:
         optional: true
       jsdom:
         optional: true
+
+  wasm-media-encoders@0.7.0:
+    resolution: {integrity: sha512-Sp4wUasgxOK/IFfNhpon6LQQgYGwtpxyV4isjGIe1rvhnJL3w2KYr4f+CdqDNtGPDcgCDRY+uBanVfSx6Si0WQ==}
+    engines: {node: '>= 10'}
+
+  webidl-conversions@8.0.1:
+    resolution: {integrity: sha512-BMhLD/Sw+GbJC21C/UgyaZX41nPt8bUTg+jWyDeg7e7YN4xOM05YPSIXceACnXVtqyEw/LMClUQMtMZ+PGGpqQ==}
+    engines: {node: '>=20'}
 
   which@2.0.2:
     resolution: {integrity: sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==}
@@ -1251,6 +1280,8 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.69.2':
     optional: true
 
+  '@swc/helpers@0.5.24': {}
+
   '@types/estree@1.0.11': {}
 
   '@types/json-schema@7.0.15': {}
@@ -1440,6 +1471,8 @@ snapshots:
       balanced-match: 4.0.4
 
   cac@6.7.14: {}
+
+  caller@1.1.0: {}
 
   callsites@3.1.0: {}
 
@@ -1692,6 +1725,11 @@ snapshots:
 
   natural-compare@1.4.0: {}
 
+  node-web-audio-api@2.3.0:
+    dependencies:
+      caller: 1.1.0
+      webidl-conversions: 8.0.1
+
   optionator@0.9.4:
     dependencies:
       deep-is: 0.1.4
@@ -1899,6 +1937,12 @@ snapshots:
       - sugarss
       - supports-color
       - terser
+
+  wasm-media-encoders@0.7.0:
+    dependencies:
+      '@swc/helpers': 0.5.24
+
+  webidl-conversions@8.0.1: {}
 
   which@2.0.2:
     dependencies:

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_scatter_pan_spread",
+  "name": "Scatter / pan spread",
+  "events": [
+    {
+      "id": "evt_scatter",
+      "name": "Scatter",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "startTime": 0,
+          "duration": 5.1,
+          "scatter": {
+            "items": [
+              {
+                "id": "a",
+                "audio": "audio/tone.ogg"
+              }
+            ],
+            "spawnRate": 20,
+            "spawnRateRandom": 0,
+            "panSpread": 0.5,
+            "maxConcurrent": 300,
+            "maxSpawnCount": 100
+          }
+        }
+      ]
+    }
+  ]
+}

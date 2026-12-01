@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_invalid",
+  "name": "Invalid",
+  "events": [
+    {
+      "id": "evt",
+      "name": "Event",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "audio": "audio/tone.wav"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "p",
+          "name": "level",
+          "defaultValue": 0,
+          "min": -96,
+          "max": 24,
+          "target": {
+            "scope": "event",
+            "property": "cutoffHz"
+          }
+        }
+      ]
+    }
+  ]
+}

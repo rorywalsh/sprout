@@ -1,24 +1,77 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
+import { createJsonLinesAdapter } from './jsonl.js'
 import { runFixture } from './index.js'
 
+const usage = `Usage: sprout-conformance [fixtures] [--update] [--adapter <command>]
+
+  fixtures           Directory of fixture cases (default: conformance/fixtures)
+  --update           Regenerate expected.json from the reference runtime
+  --adapter <cmd>    Run every fixture against an external JSON-lines adapter`
+
 const args = process.argv.slice(2)
-const update = args.includes('--update')
-const root = args.find((argument) => !argument.startsWith('--')) ?? 'conformance/fixtures'
+let update = false
+let root = 'conformance/fixtures'
+let adapterCommand: string | undefined
+
+for (let index = 0; index < args.length; index += 1) {
+  const argument = args[index]!
+
+  if (argument === '--update') {
+    update = true
+  } else if (argument === '--adapter') {
+    adapterCommand = args[index + 1]
+    if (adapterCommand === undefined) {
+      console.error('--adapter needs a command.\n')
+      console.error(usage)
+      process.exit(2)
+    }
+    index += 1
+  } else if (argument === '--help' || argument === '-h') {
+    console.log(usage)
+    process.exit(0)
+  } else if (argument.startsWith('--')) {
+    console.error(`Unknown option ${argument}.\n`)
+    console.error(usage)
+    process.exit(2)
+  } else {
+    root = argument
+  }
+}
+
+if (update && adapterCommand !== undefined) {
+  console.error(
+    '--update regenerates from the reference runtime and cannot be combined with --adapter.',
+  )
+  process.exit(2)
+}
+
+const adapter =
+  adapterCommand === undefined
+    ? undefined
+    : () => createJsonLinesAdapter({ command: adapterCommand })
 
 let count = 0
 let failures = 0
 
-for (const entry of readdirSync(root)) {
-  const directory = join(root, entry)
-  if (!statSync(directory).isDirectory()) continue
-  if (!existsSync(join(directory, 'script.json'))) continue
+const isFixture = (directory: string): boolean =>
+  existsSync(join(directory, 'script.json')) && statSync(directory).isDirectory()
 
+const directories = isFixture(root)
+  ? [root]
+  : readdirSync(root)
+      .map((entry) => join(root, entry))
+      .filter((directory) => statSync(directory).isDirectory() && isFixture(directory))
+
+for (const directory of directories) {
   count += 1
 
   try {
-    const result = runFixture(directory, { update })
+    const result = await runFixture(directory, {
+      update,
+      ...(adapter === undefined ? {} : { adapter }),
+    })
 
     if (result.ok) {
       console.log(`ok   ${result.id} (${result.actual.length} observation(s))`)
@@ -30,7 +83,7 @@ for (const entry of readdirSync(root)) {
     for (const line of result.differences) console.error(`     ${line}`)
   } catch (error) {
     failures += 1
-    console.error(`ERROR ${entry}: ${(error as Error).message}`)
+    console.error(`ERROR ${basename(directory)}: ${(error as Error).message}`)
   }
 }
 
@@ -39,5 +92,9 @@ if (count === 0) {
   process.exit(1)
 }
 
-console.log(`\n${count - failures}/${count} fixture(s) passed.`)
-process.exit(failures > 0 ? 1 : 0)
+if (failures > 0) {
+  console.error(`\n${failures} of ${count} fixture(s) failed.`)
+  process.exit(1)
+}
+
+console.log(`\n${count}/${count} fixture(s) passed.`)

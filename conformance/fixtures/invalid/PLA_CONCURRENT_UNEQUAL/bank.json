@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_invalid",
+  "name": "Invalid",
+  "events": [
+    {
+      "id": "evt",
+      "name": "Event",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "playlist": {
+            "mode": "concurrent",
+            "items": [
+              {
+                "id": "short",
+                "audio": "audio/short.wav"
+              },
+              {
+                "id": "long",
+                "audio": "audio/long.ogg"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

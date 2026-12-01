@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_invalid",
+  "events": [
+    {
+      "id": "evt",
+      "name": "Event",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "audio": "audio/tone.wav"
+        }
+      ]
+    }
+  ]
+}

@@ -9,6 +9,9 @@ Companion to [spec.md](./spec.md) and [plan.md](./plan.md). One task = one revie
 
 Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an open question
 
+Last reconciled 2026-12-01 against the tree: `[x]` means implemented and verified; `[~]` means the
+deliverable exists but a done-when criterion is still missing (see the task's **Done when** column).
+
 ---
 
 ## P0 — Foundations
@@ -24,7 +27,7 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an 
 | [x] | T007 | Set up the TypeScript workspace (pnpm + tsconfig project refs + vitest + eslint/prettier), Node LTS pinned. | T006 | D5 | `pnpm build && pnpm test` green. |
 | [x] | T008 | Add CI (GitHub Actions) with the Node matrix and a stub job for the native extension. | T007 | NFR-5 | Workflow runs the same commands verified locally; first green run lands on push. |
 | [x] | T009 | Write a one-page `CONTRIBUTING.md` covering the fixture-first workflow and requirement-ID references in PRs. | T007 | — | Reviewed by one other person. |
-| [ ] | T010 | Spike (timeboxed, 1 day): play a 3-layer bank with two crossfading voices in Web Audio; confirm the lookahead scheduler is enough or flag T1. | T007 | NFR-1, NFR-2 | Findings recorded; T1 answered. |
+| [x] | T010 | Spike (timeboxed, 1 day): play a 3-layer bank with two crossfading voices in Web Audio; confirm the lookahead scheduler is enough or flag T1. | T007 | NFR-1, NFR-2 | Findings recorded; T1 answered. |
 
 ## P1 — Schema v1.0.0
 
@@ -56,9 +59,9 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an 
 | [x] | T029 | Semantic rules — envelopes: monotonic x, domain ranges, point count, curve legality, `exp` positivity warning. | T025 | ENV-1…ENV-3 | Each violation has its own code and fixture. |
 | [x] | T030 | Semantic rules — references: layer→group, param→owner/property, FX id uniqueness, playlist weights/cooldown, scatter pool and span. | T027, T028 | LAY-6, PROP-2, FX-5, PLA-7, PLA-8, SCT-1 | Every dangling-reference case fails with a pointer. |
 | [x] | T031 | Semantic rules — warnings: unused parameters/groups, `spawnRate` on a non-scatter layer, cooldown on a one-item playlist, `exp` with non-positive endpoints, ambiguous bank targets. | T028, T029 | Q7, SCT-8, ENV-3 | Warnings never fail unless `--strict-warnings`. |
-| [ ] | T032 | CLI: `sprout-validate <bundle>` with human and `--json` output, exit codes, `--strict-warnings`, `--lenient`. | T025…T031 | VAL-3 | Usable from CI and from the exporter. |
-| [ ] | T033 | `docs/validation-codes.md`: table of every code with cause, fix and REAPER remediation where applicable. | T032 | VAL-2, DOC-3 | CI fails if a code lacks a doc entry. |
-| [ ] | T034 | One failing fixture per code, generated as small bank deltas so they stay readable. | T032 | CON-4 | Diagnostic catalogue coverage is 100%. |
+| [x] | T032 | CLI: `sprout-validate <bundle>` with human and `--json` output, exit codes, `--strict-warnings`, `--lenient`. | T025…T031 | VAL-3 | Usable from CI and from the exporter. |
+| [~] | T033 | `docs/validation-codes.md`: table of every code with cause, fix and REAPER remediation where applicable. | T032 | VAL-2, DOC-3 | CI fails if a code lacks a doc entry. |
+| [x] | T034 | One failing fixture per code, generated as small bank deltas so they stay readable. | T032 | CON-4 | Diagnostic catalogue coverage is 100%. |
 
 ## P3 — Reference runtime (Web Audio)
 
@@ -67,7 +70,7 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an 
 | [x] | T035 | `bank/load.ts`: fetch, validate via the validator package, build indices, reject on error. | T032 | BANK-5, NFR-6 | Showcase loads; a broken bundle fails with the validator's message. |
 | [x] | T036 | `audio/buffers.ts`: decode WAV and compressed codecs, LRU cache, mono/stereo, declared codec capability, container sniffing. | T035 | BANK-10…BANK-13, NFR-3 | `AC-7`, `AC-9` pass; no decode inside the scheduler tick. |
 | [x] | T037 | `playlist/select.ts`: seeded PRNG, weighted draw, weighted Fisher–Yates shuffle, round-robin cursor, per `(eventId, layerId)` state, `avoidImmediateRepeat`, cooldown filtering with overrun logging, `concurrent`. | T035 | PLA-1…PLA-10 | `AC-11`…`AC-13`, `AC-16`, `AC-17` pass. |
-| [ ] | T038 | `playlist/scatter.ts`: interval + jitter schedule, fixed draw order, item/pan/gain/pitch per spawn, `maxConcurrent`, `maxSpawnCount`, span clipping and tails, `spawnRate` changes at the next interval. | T037 | SCT-1…SCT-8 | `AC-41`…`AC-45` pass. |
+| [x] | T038 | `playlist/scatter.ts`: interval + jitter schedule, fixed draw order, item/pan/gain/pitch per spawn, `maxConcurrent`, `maxSpawnCount`, span clipping and tails, `spawnRate` changes at the next interval. | T037 | SCT-1…SCT-8 | `AC-41`…`AC-45` pass. |
 | [x] | T039 | `graph/voice.ts`: build source→layer gain→group bus→FX→event gain/pan→out for a whole event instance, including scatter sources. | T035, T036 | GRP-3, LAY-1…LAY-4, SCT-6 | 3-layer demo mixes correctly. |
 | [x] | T040 | `graph/fx.ts`: implement the v1 support table, expose `supportedFxTypes()`, strict/lenient unknown-type behaviour. | T039 | FX-1…FX-4, AC-31 | Biquad and compressor chains audibly and measurably work. |
 | [x] | T041 | `graph/params.ts`: bindings, smoothing (`setTargetAtTime` 10 ms), clamping, unknown-name diagnostics, duplicate-target guard. | T039 | PAR-5, PAR-9, PAR-10 | `AC-26` passes. |
@@ -75,43 +78,43 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an 
 | [x] | T043 | `timeline/transport.ts`: segment playhead with the exact ordering rules in plan §6.3 — linear progression, loop seek, host jump. | T039, T041 | SEG-*, JMP-*, EVT-10…EVT-12 | `AC-18`…`AC-21`, `AC-25` pass. |
 | [x] | T044 | Jump crossfade + edge fades: destination voice at the segment start, equal-power ramps, edge-fade suspension during overlap, `crossfadeSec = 0` hard switch that cannot click. | T043 | EVT-11, EVT-12, JMP-2 | `AC-21`, `AC-22` pass with a discontinuity detector. |
 | [x] | T045 | Mid-timeline entry: layers start offset into their file, ended layers skipped, future layers scheduled, scatter for the remaining span (LAY-3, SCT-3). | T043 | LAY-3, SCT-3, AC-24, AC-42 | `AC-24`, `AC-42` pass. |
-| [ ] | T046 | Voice management: `maxVoices`, all four steal policies, rejection return value, voice-stolen observation. | T039 | EVT-6, AC-14, AC-15 | Both steal fixtures pass. |
-| [ ] | T047 | Public runtime API + stop with fade + idempotency + capability query (codecs, FX types). | T043 | EVT-8, EVT-9 | API documented with a runnable snippet. |
-| [ ] | T048 | `observe.ts` + `headless.ts`: observation log including spawn records, scripted schedule on a virtual clock, debug graph dump. | T047 | CON-2, CON-3, NFR-8 | The showcase runs headless in Node with no audio device. |
-| [ ] | T049 | Browser demo page: load a bundle, trigger events, parameter sliders, live transport display, codec indicator, scatter-rate control. | T047 | G1, AC-33 | A designer can drive the demo without reading code. |
-| [ ] | T050 | Performance pass: 64 voices × 8 layers stress test with mixed WAV/Vorbis sources and a high-rate scatter, buffer reuse, no allocations in the tick. | T048 | NFR-4 | Stress test runs without xruns on a 4-year-old laptop. |
+| [x] | T046 | Voice management: `maxVoices`, all four steal policies, rejection return value, voice-stolen observation. | T039 | EVT-6, AC-14, AC-15 | Both steal fixtures pass. |
+| [x] | T047 | Public runtime API + stop with fade + idempotency + capability query (codecs, FX types). | T043 | EVT-8, EVT-9 | API documented with a runnable snippet. |
+| [x] | T048 | `observe.ts` + `headless.ts`: observation log including spawn records, scripted schedule on a virtual clock, debug graph dump. | T047 | CON-2, CON-3, NFR-8 | The showcase runs headless in Node with no audio device. |
+| [x] | T049 | Browser demo page: load a bundle, trigger events, parameter sliders, live transport display, codec indicator, scatter-rate control. | T047 | G1, AC-33 | A designer can drive the demo without reading code. |
+| [x] | T050 | Performance pass: 64 voices × 8 layers stress test with mixed WAV/Vorbis sources and a high-rate scatter, buffer reuse, no allocations in the tick. | T048 | NFR-4 | Stress test runs without xruns on a 4-year-old laptop. |
 
 ## P4 — Conformance suite
 
 | | ID | Task | Deps | Requirements | Done when |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [ ] | T051 | `tools/make-fixtures`: synthesise deterministic assets (sine sweeps, noise bursts, impulses) as WAV and Ogg Vorbis at 48 kHz. | T007 | CON-1, plan §7.3 | Regenerating yields byte-identical files. |
-| [ ] | T052 | Define the `BankAdapter` interface, the JSON-lines protocol for out-of-process adapters, and the `script.json` / `expected.json` formats; document them for third parties. | T048 | CON-2, CON-3 | A stub adapter (TS and a shell-backed one) passes a trivial fixture. |
-| [ ] | T053 | Fixtures for action events: variation modes, weights, randomisation ranges, voice stealing, cooldown exclusion and cooldown overrun. | T037, T051 | CON-4, AC-11…AC-17 | Fixtures pass on the reference runtime. |
-| [ ] | T054 | Fixtures for scatter: seed stability, span clipping, mid-span entry, concurrency cap, rate sweep, pan spread, spawn-log equality. | T038, T051 | CON-4, AC-41…AC-45 | All pass; spawn logs are reviewed by hand. |
-| [ ] | T055 | Fixtures for timeline events: linear progression, loop seek, jump crossfade, hard-switch click check, loop into a non-looping tail, unknown-segment jump. | T044, T045, T051 | CON-4, AC-18…AC-25 | All pass; expected logs reviewed by hand. |
-| [ ] | T056 | Fixtures for parameters/envelopes/FX/audio: both envelope domains, loop continuity, duplicate target, filter sweep spectral check, group routing energy check, compressed asset playback and gapless loop. | T042, T040, T051 | CON-4, AC-7, AC-8, AC-26…AC-31 | All pass. |
+| [x] | T051 | `tools/make-fixtures`: synthesise deterministic assets (sine sweeps, noise bursts, impulses) as WAV and Ogg Vorbis at 48 kHz. | T007 | CON-1, plan §7.3 | Regenerating yields byte-identical files. |
+| [x] | T052 | Define the `BankAdapter` interface, the JSON-lines protocol for out-of-process adapters, and the `script.json` / `expected.json` formats; document them for third parties. | T048 | CON-2, CON-3 | A stub adapter (TS and a shell-backed one) passes a trivial fixture. |
+| [x] | T053 | Fixtures for action events: variation modes, weights, randomisation ranges, voice stealing, cooldown exclusion and cooldown overrun. | T037, T051 | CON-4, AC-11…AC-17 | Fixtures pass on the reference runtime. |
+| [x] | T054 | Fixtures for scatter: seed stability, span clipping, mid-span entry, concurrency cap, rate sweep, pan spread, spawn-log equality. | T038, T051 | CON-4, AC-41…AC-45 | All pass; spawn logs are reviewed by hand. |
+| [x] | T055 | Fixtures for timeline events: linear progression, loop seek, jump crossfade, hard-switch click check, loop into a non-looping tail, unknown-segment jump. | T044, T045, T051 | CON-4, AC-18…AC-25 | All pass; expected logs reviewed by hand. |
+| [x] | T056 | Fixtures for parameters/envelopes/FX/audio: both envelope domains, loop continuity, duplicate target, filter sweep spectral check, group routing energy check, compressed asset playback and gapless loop. | T042, T040, T051 | CON-4, AC-7, AC-8, AC-26…AC-31 | All pass. |
 | [x] | T057 | Runner: execute a fixture directory against any adapter, diff logs with a readable diff, exit non-zero. | T052, T053 | CON-2 | `pnpm conformance` green. |
-| [ ] | T058 | Wire fixtures + runner into CI, including validating every example and every fixture bundle. | T057 | VAL-4, CON-4 | CI blocks a PR that breaks a fixture. |
+| [x] | T058 | Wire fixtures + runner into CI, including validating every example and every fixture bundle. | T057 | VAL-4, CON-4 | CI blocks a PR that breaks a fixture. |
 | [ ] | T059 | Reproducibility test: generate a bundle from a fixed source tree twice and compare every byte, audio included. | T058 | AC-6, EXP-8 | Test exists and is wired to the exporter when P6 lands. |
-| [ ] | T090 | Audio-duration warnings, follow-up to T026/T031: layer shorter than its source, unequal `concurrent` items. Needs source durations (WAV byte rate, Ogg granule). | T026, T031 | Q7, LAY-7 | Warnings name both lengths. |
+| [x] | T090 | Audio-duration warnings, follow-up to T026/T031: layer shorter than its source, unequal `concurrent` items. Needs source durations (WAV byte rate, Ogg granule). | T026, T031 | Q7, LAY-7 | Warnings name both lengths. |
 
 ## P5 — Documentation
 
 | | ID | Task | Deps | Requirements | Done when |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [ ] | T060 | `docs/designer-guide.md`: bank/event/layer, both event types, variation modes and cooldown, scatter, segments/loops/jumps, groups/FX, parameter sliders, preview modes, field cheat sheet, and the v1 boundary. | T022 | DOC-1, DOC-4 | A non-programmer exports and plays the demo using only this guide. |
-| [ ] | T061 | `docs/implementer-guide.md`: playback contract keyed by requirement ID, minimum viable runtime checklist, codec/FX capability declaration, per-spawn spatialisation guidance, extension guidance. | T048 | DOC-2, EXT-3, SCT-7 | A third-party adapter author can start without reading source. |
-| [ ] | T062 | Generate the property/FX parameter reference tables from `properties.json` so docs cannot drift. | T012, T060 | R8, PROP-1 | CI regenerates and diffs the tables. |
-| [ ] | T063 | Finish the root `README.md` with a working quick start: validate a sample bank, run the player, export from REAPER. | T060 | DOC-4 | Quick start verified on a clean machine. |
+| [~] | T060 | `docs/designer-guide.md`: bank/event/layer, both event types, variation modes and cooldown, scatter, segments/loops/jumps, groups/FX, parameter sliders, preview modes, field cheat sheet, and the v1 boundary. | T022 | DOC-1, DOC-4 | A non-programmer exports and plays the demo using only this guide. |
+| [x] | T061 | `docs/implementer-guide.md`: playback contract keyed by requirement ID, minimum viable runtime checklist, codec/FX capability declaration, per-spawn spatialisation guidance, extension guidance. | T048 | DOC-2, EXT-3, SCT-7 | A third-party adapter author can start without reading source. |
+| [x] | T062 | Generate the property/FX parameter reference tables from `properties.json` so docs cannot drift. | T012, T060 | R8, PROP-1 | CI regenerates and diffs the tables. |
+| [~] | T063 | Finish the root `README.md` with a working quick start: validate a sample bank, run the player, export from REAPER. | T060 | DOC-4 | Quick start verified on a clean machine. |
 
 ## P6 — REAPER front-end (native extension)
 
 | | ID | Task | Deps | Requirements | Done when |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [ ] | T064 | Native scaffold: CMake against the pinned REAPER SDK, main menu, docked SWELL window, platform capability probes, CI build matrix (MSVC x64 + macOS universal). | T004 | EXP-1, plan §8.1 | Extension loads on both platforms and opens the dock. |
-| [ ] | T065 | Shared C++ model in `src/model/`: bank loading, segments, loops, jumps, parameter and envelope evaluation, playlist selection, scatter scheduling. Unit-tested, no REAPER types. | T064 | EXP-17, JMP-2, PLA-9, SCT-2 | Model unit tests mirror the reference-runtime fixtures. |
-| [ ] | T066 | Authoring layout: bank folders at the top level, event folders inside exactly one bank, group folders, layer child tracks, one variation per stacked lane, scatter pool items (SD-18). | T064 | EXP-20, EXP-25 | A project built by hand matches the layout the exporter expects. |
+| [x] | T064 | Native scaffold: CMake against the pinned REAPER SDK, main menu, docked SWELL window, platform capability probes, CI build matrix (MSVC x64 + macOS universal). | T004 | EXP-1, plan §8.1 | Extension loads on both platforms and opens the dock. |
+| [x] | T065 | Shared C++ model in `src/model/`: bank loading, segments, loops, jumps, parameter and envelope evaluation, playlist selection, scatter scheduling. Unit-tested, no REAPER types. | T064 | EXP-17, JMP-2, PLA-9, SCT-2 | Model unit tests mirror the reference-runtime fixtures. |
+| [x] | T066 | Authoring layout: bank folders at the top level, event folders inside exactly one bank, group folders, layer child tracks, one variation per stacked lane, scatter pool items (SD-18). | T064 | EXP-20, EXP-25 | A project built by hand matches the layout the exporter expects. |
 | [ ] | T067 | Bank and event creation: create a bank folder with `P_EXT` ID/name, then create events inside the selected bank with styling (colour + icon/text), cursor to sample 0 and UUIDv7 IDs. | T064 | EXP-1, EXP-2, EXP-3, EXP-25, BANK-9 | Action and timeline events are distinguishable without colour; a created bank appears in the tree. |
 | [ ] | T068 | Canonical metadata keys (bank ID/name and parameters, event ID/type, segment IDs/loops) with serialise/deserialise round-trip and validation on load (report, never silently repair). | T067 | EXP-5, EXP-26 | A hand-edited bad key reports the exact problem. |
 | [ ] | T069 | Region→segment mapping and the segment inspector (start segment, loop flags, cooldown, live validation). | T068 | EXP-4, PLA-8, SEG-5 | A designer builds the showcase graph without touching JSON. |

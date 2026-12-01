@@ -1,0 +1,35 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_action_weights",
+  "name": "Action / weights",
+  "events": [
+    {
+      "id": "evt_play",
+      "name": "Play",
+      "type": "action",
+      "maxVoices": 64,
+      "layers": [
+        {
+          "id": "lyr",
+          "playlist": {
+            "mode": "random",
+            "avoidImmediateRepeat": false,
+            "items": [
+              {
+                "id": "a",
+                "audio": "audio/tone.ogg",
+                "weight": 1
+              },
+              {
+                "id": "b",
+                "audio": "audio/tone.ogg",
+                "weight": 3
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

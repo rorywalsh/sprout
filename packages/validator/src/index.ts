@@ -1,11 +1,11 @@
 import type { Bank, Diagnostic } from '@sprout/core'
 
 import { checkAudioPaths, collectAudioReferences } from './audio-paths.js'
-import { validateAudio } from './audio.js'
+import { collectAudioDurations, validateAudio } from './audio.js'
 import { loadBundle } from './bundle.js'
 import { validateSemantics } from './semantic.js'
 import { validateStructure } from './structural.js'
-import { validateWarnings } from './warnings.js'
+import { validateDurationWarnings, validateWarnings } from './warnings.js'
 
 export interface ValidationOptions {
   /** Ignore unknown-property failures; see `StructuralOptions.lenient`. */
@@ -36,8 +36,9 @@ export function validate(target: string, options: ValidationOptions = {}): Valid
 
   const bank = loaded.bundle.document as Bank
   const references = collectAudioReferences(bank)
+  const durations = collectAudioDurations(loaded.bundle.directory, references)
   const semantics = validateSemantics(bank)
-  const warnings = validateWarnings(bank)
+  const warnings = [...validateWarnings(bank), ...validateDurationWarnings(bank, durations)]
   const paths = checkAudioPaths(references)
   const audio = validateAudio(loaded.bundle.directory, references)
   const diagnostics = [...semantics, ...warnings, ...paths, ...audio]

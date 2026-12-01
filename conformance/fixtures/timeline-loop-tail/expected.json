@@ -1,0 +1,32 @@
+[
+  {
+    "type": "segment_enter",
+    "at": 0,
+    "segmentId": "a"
+  },
+  {
+    "type": "segment_loop",
+    "at": 4.5,
+    "segmentId": "a"
+  },
+  {
+    "type": "jump",
+    "at": 5,
+    "from": "a",
+    "to": "b"
+  },
+  {
+    "type": "segment_enter",
+    "at": 5,
+    "segmentId": "b"
+  },
+  {
+    "type": "segment_exit",
+    "at": 9,
+    "segmentId": "b"
+  },
+  {
+    "type": "timeline_end",
+    "at": 9
+  }
+]

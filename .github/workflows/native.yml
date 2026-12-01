@@ -1,0 +1,68 @@
+name: native
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            artifact: reaper_sprout.dylib
+            configure: >-
+              -DCMAKE_BUILD_TYPE=Release
+              -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          - os: windows-latest
+            artifact: reaper_sprout.dll
+            configure: -A x64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/native/_deps
+            build/native/reaper-sdk
+          key: reaper-native-${{ runner.os }}-${{ hashFiles('reaper-ext/cmake/FetchDependencies.cmake') }}
+
+      - name: Configure
+        run: cmake -S reaper-ext -B build/native ${{ matrix.configure }}
+
+      - name: Build
+        run: cmake --build build/native --config Release
+
+      - name: Model tests
+        run: ctest --test-dir build/native -C Release --output-on-failure
+
+      - name: Verify entry point (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          file build/native/reaper_sprout.dylib
+          lipo -info build/native/reaper_sprout.dylib
+          nm -gU build/native/reaper_sprout.dylib | grep ReaperPluginEntry
+
+      - name: Verify entry point (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dll = "build/native/Release/reaper_sprout.dll"
+          if (-not (Test-Path $dll)) { throw "Missing $dll" }
+          dumpbin /exports $dll | Select-String ReaperPluginEntry
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reaper-sprout-${{ runner.os }}
+          path: |
+            build/native/reaper_sprout.dylib
+            build/native/Release/reaper_sprout.dll
+          if-no-files-found: error

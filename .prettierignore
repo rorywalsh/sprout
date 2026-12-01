@@ -6,3 +6,6 @@ tools/viewer/showcase.js
 tools/viewer/schema.js
 # Intentionally invalid, used to test BUNDLE_INVALID_JSON.
 packages/validator/test/bundles/broken-json/
+conformance/fixtures/invalid/BUNDLE_INVALID_JSON/
+conformance/fixtures/invalid/BUNDLE_UNREADABLE/
+conformance/fixtures/invalid/BUNDLE_UNREADABLE/**

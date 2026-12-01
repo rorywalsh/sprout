@@ -1,0 +1,192 @@
+[
+  {
+    "type": "variation",
+    "at": 0,
+    "layerId": "lyr",
+    "itemId": "a"
+  },
+  {
+    "type": "voice_start",
+    "at": 0,
+    "eventId": "evt_play",
+    "instanceId": "act_1",
+    "layerId": "lyr",
+    "itemId": "a",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "variation",
+    "at": 0.1,
+    "layerId": "lyr",
+    "itemId": "b"
+  },
+  {
+    "type": "voice_start",
+    "at": 0.1,
+    "eventId": "evt_play",
+    "instanceId": "act_2",
+    "layerId": "lyr",
+    "itemId": "b",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "variation",
+    "at": 0.2,
+    "layerId": "lyr",
+    "itemId": "c"
+  },
+  {
+    "type": "voice_start",
+    "at": 0.2,
+    "eventId": "evt_play",
+    "instanceId": "act_3",
+    "layerId": "lyr",
+    "itemId": "c",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "variation",
+    "at": 0.3,
+    "layerId": "lyr",
+    "itemId": "d"
+  },
+  {
+    "type": "voice_start",
+    "at": 0.3,
+    "eventId": "evt_play",
+    "instanceId": "act_4",
+    "layerId": "lyr",
+    "itemId": "d",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "cooldown_override",
+    "at": 0.4,
+    "layerId": "lyr"
+  },
+  {
+    "type": "variation",
+    "at": 0.4,
+    "layerId": "lyr",
+    "itemId": "a"
+  },
+  {
+    "type": "voice_start",
+    "at": 0.4,
+    "eventId": "evt_play",
+    "instanceId": "act_5",
+    "layerId": "lyr",
+    "itemId": "a",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "cooldown_override",
+    "at": 0.5,
+    "layerId": "lyr"
+  },
+  {
+    "type": "variation",
+    "at": 0.5,
+    "layerId": "lyr",
+    "itemId": "b"
+  },
+  {
+    "type": "voice_start",
+    "at": 0.5,
+    "eventId": "evt_play",
+    "instanceId": "act_6",
+    "layerId": "lyr",
+    "itemId": "b",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "cooldown_override",
+    "at": 0.6,
+    "layerId": "lyr"
+  },
+  {
+    "type": "variation",
+    "at": 0.6,
+    "layerId": "lyr",
+    "itemId": "c"
+  },
+  {
+    "type": "voice_start",
+    "at": 0.6,
+    "eventId": "evt_play",
+    "instanceId": "act_7",
+    "layerId": "lyr",
+    "itemId": "c",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "cooldown_override",
+    "at": 0.7,
+    "layerId": "lyr"
+  },
+  {
+    "type": "variation",
+    "at": 0.7,
+    "layerId": "lyr",
+    "itemId": "d"
+  },
+  {
+    "type": "voice_start",
+    "at": 0.7,
+    "eventId": "evt_play",
+    "instanceId": "act_8",
+    "layerId": "lyr",
+    "itemId": "d",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "cooldown_override",
+    "at": 0.8,
+    "layerId": "lyr"
+  },
+  {
+    "type": "variation",
+    "at": 0.8,
+    "layerId": "lyr",
+    "itemId": "a"
+  },
+  {
+    "type": "voice_start",
+    "at": 0.8,
+    "eventId": "evt_play",
+    "instanceId": "act_9",
+    "layerId": "lyr",
+    "itemId": "a",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "cooldown_override",
+    "at": 0.9,
+    "layerId": "lyr"
+  },
+  {
+    "type": "variation",
+    "at": 0.9,
+    "layerId": "lyr",
+    "itemId": "b"
+  },
+  {
+    "type": "voice_start",
+    "at": 0.9,
+    "eventId": "evt_play",
+    "instanceId": "act_10",
+    "layerId": "lyr",
+    "itemId": "b",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  }
+]

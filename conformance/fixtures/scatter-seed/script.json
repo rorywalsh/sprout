@@ -1,0 +1,11 @@
+{
+  "seed": 42,
+  "duration": 2,
+  "steps": [
+    {
+      "at": 0,
+      "op": "trigger",
+      "event": "evt_scatter"
+    }
+  ]
+}

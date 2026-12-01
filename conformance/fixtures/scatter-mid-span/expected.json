@@ -1,0 +1,142 @@
+[
+  {
+    "type": "segment_enter",
+    "at": 6.5,
+    "segmentId": "seg_late"
+  },
+  {
+    "type": "spawn",
+    "at": 6.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.7,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.9,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.1,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.3,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.5,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.7,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.9,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "segment_exit",
+    "at": 8,
+    "segmentId": "seg_late"
+  },
+  {
+    "type": "timeline_end",
+    "at": 8
+  }
+]

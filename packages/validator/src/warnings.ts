@@ -118,3 +118,79 @@ export function validateWarnings(bank: Bank): Diagnostic[] {
 
   return diagnostics
 }
+
+const seconds = (value: number): string => `${value.toFixed(2)} s`
+
+/**
+ * Duration warnings that need the probed audio files: a layer shorter than its
+ * source (LAY-7) and concurrent items with different lengths (Q7).
+ */
+export function validateDurationWarnings(
+  bank: Bank,
+  durations: ReadonlyMap<string, number>,
+): Diagnostic[] {
+  const diagnostics: Diagnostic[] = []
+
+  bank.events.forEach((event, eventIndex) => {
+    event.layers.forEach((layer, layerIndex) => {
+      const pointer = toJsonPointer(['events', eventIndex, 'layers', layerIndex])
+      const sources =
+        layer.audio !== undefined
+          ? [layer.audio]
+          : (layer.playlist?.items.map((item) => item.audio) ??
+            layer.scatter?.items.map((item) => item.audio) ??
+            [])
+
+      if (layer.duration !== undefined && layer.duration > 0) {
+        let longest: { path: string; duration: number } | undefined
+
+        for (const path of sources) {
+          const duration = durations.get(path)
+          if (duration !== undefined && (longest === undefined || duration > longest.duration)) {
+            longest = { path, duration }
+          }
+        }
+
+        if (longest !== undefined && longest.duration > layer.duration + 0.001) {
+          diagnostics.push(
+            warning(
+              'LAY_DURATION_TRUNCATED',
+              `${pointer}/duration`,
+              `Layer "${layer.id}" lasts ${seconds(layer.duration)} but "${longest.path}" is ${seconds(longest.duration)}; the audio will be truncated (LAY-7).`,
+              'Shorten the source, extend layer.duration, or remove the duration to play the full file.',
+            ),
+          )
+        }
+      }
+
+      const playlist = layer.playlist
+      if (playlist?.mode !== 'concurrent' || playlist.items.length < 2) return
+
+      const measured = playlist.items
+        .map((item) => ({ id: item.id, duration: durations.get(item.audio) ?? 0 }))
+        .filter((item) => item.duration > 0)
+
+      if (measured.length < 2) return
+
+      const shortest = measured.reduce((left, right) =>
+        right.duration < left.duration ? right : left,
+      )
+      const longest = measured.reduce((left, right) =>
+        right.duration > left.duration ? right : left,
+      )
+
+      if (longest.duration - shortest.duration > 0.05) {
+        diagnostics.push(
+          warning(
+            'PLA_CONCURRENT_UNEQUAL',
+            `${pointer}/playlist/items`,
+            `Concurrent items differ in length: "${shortest.id}" is ${seconds(shortest.duration)} and "${longest.id}" is ${seconds(longest.duration)} (Q7).`,
+            'Trim them to the same length, or set a layer duration to truncate all evenly.',
+          ),
+        )
+      }
+    })
+  })
+
+  return diagnostics
+}

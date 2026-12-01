@@ -51,7 +51,7 @@ pulling in filesystem code.
 ## Running the demo
 
 ```sh
-corepack pnpm demo
+pnpm demo
 ```
 
 Builds the workspace, then serves the repository root at `http://localhost:5173/` (override with

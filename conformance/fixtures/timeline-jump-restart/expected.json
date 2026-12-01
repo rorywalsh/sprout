@@ -1,0 +1,23 @@
+[
+  {
+    "type": "segment_enter",
+    "at": 0,
+    "segmentId": "a"
+  },
+  {
+    "type": "jump",
+    "at": 1,
+    "from": "a",
+    "to": "a"
+  },
+  {
+    "type": "segment_enter",
+    "at": 1,
+    "segmentId": "a"
+  },
+  {
+    "type": "segment_enter",
+    "at": 5,
+    "segmentId": "b"
+  }
+]

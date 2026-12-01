@@ -18,12 +18,19 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "schema:check": "node packages/validator/dist/check-schema.js",
+    "docs:generate": "node scripts/generate-reference.mjs",
+    "docs:check": "node scripts/generate-reference.mjs --check",
     "validate": "node packages/validator/dist/cli.js",
     "demo": "tsc -b tsconfig.json && node scripts/serve.mjs",
     "demo:serve": "node scripts/serve.mjs",
     "conformance": "node conformance/runner/dist/cli.js",
+    "fixtures:validate": "node conformance/runner/dist/verify-cli.js",
+    "stress": "vitest run packages/player/src/stress.test.ts",
     "viewer": "node tools/viewer/build.mjs",
-    "viewer:check": "node tools/viewer/build.mjs --check"
+    "viewer:check": "node tools/viewer/build.mjs --check",
+    "fixtures": "node tools/make-fixtures/dist/cli.js",
+    "fixtures:check": "node tools/make-fixtures/dist/cli.js --check",
+    "fixtures:generate": "node conformance/validation/generate.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

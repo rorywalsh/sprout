@@ -1,0 +1,41 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_action_shuffle_cycle",
+  "name": "Action / shuffle cycle",
+  "events": [
+    {
+      "id": "evt_play",
+      "name": "Play",
+      "type": "action",
+      "maxVoices": 32,
+      "layers": [
+        {
+          "id": "lyr",
+          "playlist": {
+            "mode": "shuffle",
+            "avoidImmediateRepeat": true,
+            "items": [
+              {
+                "id": "a",
+                "audio": "audio/tone.ogg"
+              },
+              {
+                "id": "b",
+                "audio": "audio/tone.ogg"
+              },
+              {
+                "id": "c",
+                "audio": "audio/tone.ogg"
+              },
+              {
+                "id": "d",
+                "audio": "audio/tone.ogg"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

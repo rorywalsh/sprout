@@ -1,11 +1,15 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 
 import type { Bank } from '@sprout/core'
 import type { Observation } from '@sprout/player'
 
+import type { BankAdapter } from './adapter.js'
 import { executeScript } from './execute.js'
 import type { FixtureScript } from './execute.js'
+import { createReferenceAdapter } from './reference.js'
+
+export type AdapterFactory = () => BankAdapter | Promise<BankAdapter>
 
 export interface FixtureCase {
   /** Directory name under `conformance/fixtures/`, for example `action-shuffle`. */
@@ -23,8 +27,10 @@ export interface FixtureResult {
 }
 
 export interface RunOptions {
-  /** Rewrite expected.json from the observed log. */
+  /** Rewrite expected.json from the observed log. Reference adapter only. */
   readonly update?: boolean
+  /** Adapter under test; defaults to the headless reference runtime. */
+  readonly adapter?: AdapterFactory
 }
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T
@@ -54,16 +60,27 @@ const compare = (expected: readonly Observation[], actual: readonly Observation[
 }
 
 /**
- * Run one fixture directory and compare its observation log with expected.json.
- * The bundle is read directly; fixtures are validated separately by the CLI.
+ * Run one fixture directory against an adapter and compare its observation log with
+ * expected.json. The bundle is read directly; fixtures are validated separately by the CLI.
  */
-export function runFixture(directory: string, options: RunOptions = {}): FixtureResult {
+export async function runFixture(
+  directory: string,
+  options: RunOptions = {},
+): Promise<FixtureResult> {
   const id = basename(directory)
-  const bank = readJson<Bank>(join(directory, 'bank.json'))
-  const script = readJson<FixtureScript>(join(directory, 'script.json'))
-  const expectedPath = join(directory, 'expected.json')
+  const bundle = resolve(directory)
+  const bank = readJson<Bank>(join(bundle, 'bank.json'))
+  const script = readJson<FixtureScript>(join(bundle, 'script.json'))
+  const expectedPath = join(bundle, 'expected.json')
 
-  const actual = executeScript(bank, script)
+  if (options.update === true && options.adapter !== undefined) {
+    throw new Error('--update regenerates from the reference runtime and cannot use --adapter.')
+  }
+
+  const makeAdapter = options.adapter ?? createReferenceAdapter
+  const adapter = await makeAdapter()
+
+  const actual = await executeScript(bank, script, adapter, { bundle })
 
   if (options.update === true) {
     writeFileSync(expectedPath, `${JSON.stringify(actual, null, 2)}\n`)

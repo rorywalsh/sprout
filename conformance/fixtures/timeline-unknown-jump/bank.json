@@ -1,0 +1,39 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_timeline_unknown_jump",
+  "name": "Timeline / unknown jump",
+  "events": [
+    {
+      "id": "evt_bed",
+      "name": "Bed",
+      "type": "timeline",
+      "layers": [
+        {
+          "id": "lyr",
+          "startTime": 0,
+          "duration": 8,
+          "audio": "audio/tone.ogg"
+        }
+      ],
+      "duration": 8,
+      "startSegmentId": "a",
+      "segments": [
+        {
+          "id": "a",
+          "name": "A",
+          "start": 0,
+          "end": 4,
+          "loop": false
+        },
+        {
+          "id": "b",
+          "name": "B",
+          "start": 4,
+          "end": 8,
+          "loop": false
+        }
+      ]
+    }
+  ]
+}

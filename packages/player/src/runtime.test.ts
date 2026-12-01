@@ -173,6 +173,18 @@ describe('web audio runtime', () => {
 
     expect(runtime.supportedFxTypes).toContain('lowpass')
     expect(runtime.supportedFxTypes).toContain('compressor')
+    expect(runtime.supportedCodecs).toEqual(['wav', 'ogg'])
+  })
+
+  it('ignores stop requests for unknown voices', async () => {
+    const fake = new FakeAudioContext()
+    const runtime = await createRuntime(asAudioContext(fake), bankOf(action()), { loader })
+    runtime.trigger('evt')
+    const count = runtime.voices.size
+
+    expect(() => runtime.stopVoice('missing')).not.toThrow()
+    expect(() => runtime.stopTimeline('missing')).not.toThrow()
+    expect(runtime.voices.size).toBe(count)
   })
 })
 
@@ -243,6 +255,33 @@ describe('timeline audio', () => {
     expect(fake.sources[0]!.stops).toContain(1.05)
     expect(
       fake.gains.some((node) => node.gain.events.some((event) => event.method === 'setValueCurve')),
+    ).toBe(true)
+  })
+
+  it('bounds a hard switch with the edge fade instead of clicking (AC-22)', async () => {
+    const bank: Bank = {
+      ...timelineBank(),
+      events: [
+        {
+          ...timelineBank().events[0]!,
+          defaultCrossfadeSec: 0.5,
+          edgeFadeSec: 0.005,
+        },
+      ],
+    }
+    const fake = new FakeAudioContext()
+    const runtime = await createRuntime(asAudioContext(fake), bank, { loader: longLoader })
+
+    const id = runtime.startTimeline('evt_bed', 0)
+    runtime.goto(id, 'b', 1, { crossfadeSec: 0 })
+
+    expect(fake.sources[1]!.starts[0]).toEqual({ when: 1, offset: 4, duration: 4 })
+    expect(fake.sources[0]!.stops).toContain(1.005)
+    expect(fake.sources[0]!.stops).not.toContain(1.5)
+    expect(
+      fake.gains.some((node) =>
+        node.gain.events.some((event) => event.method === 'setValueCurve' && event.extra === 0.005),
+      ),
     ).toBe(true)
   })
 

@@ -63,10 +63,14 @@ export function planScatter(
   let overridden = false
   let time = start
 
+  // Spawn times are exposed in fixtures, so keep them at microsecond resolution and
+  // treat anything inside a nanosecond of the span end as outside it.
+  const roundTime = (value: number): number => Math.round(value * 1_000_000) / 1_000_000
+
   while (maxCount === 0 || spawns.length < maxCount) {
     const jitter = (rng.next() * 2 - 1) * intervalJitter * interval
     time += Math.max(0.01, interval + jitter)
-    if (time >= end) break
+    if (time >= end - 1e-9) break
 
     const selection = selectVariations(
       state,
@@ -87,7 +91,7 @@ export function planScatter(
     if (item === undefined) break
 
     spawns.push({
-      at: time,
+      at: roundTime(time),
       itemId: item.id,
       audio: item.audio,
       pan: (rng.next() * 2 - 1) * panSpread,

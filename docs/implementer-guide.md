@@ -2,32 +2,238 @@
 
 Audience: runtime adapter authors (Unity, Godot, Unreal, custom engines).
 
-> Stub. Authored in T061 against `spec.md` DOC-2.
+This guide is keyed by the requirement IDs in [`spec.md`](../spec.md). A conforming runtime must
+implement the numbered rules; this page tells you what that means in code and how to prove it with
+the conformance suite.
 
 ## Scope and conformance
 
-## The minimum viable runtime
+Sprout is a bank format, not an engine. A runtime loads `bank.json`, decodes the referenced audio and
+plays **events**. Audio samples are engine-specific; the observable contract is the semantic
+observation log (`CON-2`). Join the suite over the JSON-lines protocol in
+[`conformance/PROTOCOL.md`](../conformance/PROTOCOL.md), then run:
+
+```sh
+pnpm conformance -- --adapter "my-runtime --fixture-stdin"
+```
+
+A fixture passes when your log matches `expected.json` exactly, in order. Start with the action and
+timeline fixtures, then scatter; do not skip a failing fixture by tightening capabilities.
+
+## Minimum viable runtime
+
+Implement these before the formatter/authoring side:
+
+1. Parse `bank.json` and resolve bundle-relative audio paths (`BANK-1`, `BANK-6`).
+2. Decode WAV and Ogg Vorbis at 48 kHz (`BANK-4`, `BANK-10`).
+3. Build one voice per event instance, mixing layers through group buses and FX (`GRP-3`, `LAY-4`).
+4. Action events: weighted playlist selection, four modes, cooldown (PLA-1…PLA-10).
+5. `maxVoices` with `oldest`/`newest`/`quietest`/`reject` and a voice-stolen observation (`EVT-6`).
+6. Timeline transport: segments, loops, linear progression, jumps and completion (`SEG-1…SEG-7`,
+   `JMP-1…JMP-6`).
+7. Scatter scheduling from the seed, including `maxConcurrent`, rate changes and span clipping
+   (`SCT-1…SCT-8`).
+8. Parameter bindings, the three envelope domains and monotonic elapsed time (`PAR-*`, `ENV-*`).
+9. Capability declaration and the observation log (`EVT-9`, `CON-2`).
+
+Anything not in that list can be stubbed for a first fixture run, but must fail loudly rather than
+mute silently (`FX-4`, `BANK-10`).
 
 ## Loading a bundle
 
+A bundle is a directory containing `bank.json` plus the audio it references. Resolve paths relative
+to that directory, reject `..` and absolute paths, and sniff containers from bytes — never trust the
+extension (`BANK-13`).
+
+In Node, the reference loader is:
+
+```ts
+import { loadBankFromDirectory } from '@sprout/player/node'
+
+const { bank, directory, warnings } = loadBankFromDirectory('path/to/bundle')
+```
+
+In an engine, validate first (the validator is the source of truth for diagnostics), then build
+indices by event id, layer id and group id. Do not repair invalid documents at load time: report the
+validator's pointer and code (`BANK-7`).
+
 ## Triggering events
+
+An action event fires and forgets (`EVT-1`). Its return value is the rejection signal for the
+`reject` steal policy: `true` when a voice started, `false` when it was refused (`EVT-6`).
+
+A timeline event starts an instance and returns an instance id (`EVT-2`, `EVT-3`). Each instance owns
+its voices, parameters and FX state; playlist selection state is shared per `(eventId, layerId)` for
+the runtime's lifetime (`EVT-5`, `PLA-6`).
 
 ## Voices and stealing
 
+`maxVoices` bounds concurrently sounding voices **of one instance**, not one event or the whole bank
+(`EVT-6`). On overflow:
+
+| Policy | Behaviour |
+| :--- | :--- |
+| `oldest` | Stop the earliest-started voice |
+| `newest` | Stop the most recently started voice |
+| `quietest` | Stop the lowest instantaneous level, or oldest if unknown |
+| `reject` | Return failure and leave voices unchanged |
+
+Log a `voice_stolen` observation before the replacement starts. `stopVoice`/`stopTimeline` fade out
+(50 ms in the reference) and must be idempotent for unknown ids (`EVT-8`).
+
 ## Layers, playlists and cooldown
+
+A layer is exactly one of `audio`, `playlist` or `scatter` (`LAY-2`). Run all layers concurrently,
+within their `[startTime, startTime + duration)` span (`LAY-1`, `LAY-3`).
+
+Playlist modes (`PLA-1…PLA-5`):
+
+- `random` — weighted pick; `avoidImmediateRepeat` removes the last item while alternatives exist.
+- `shuffle` — weighted shuffle dealt without replacement, reshuffled when empty, no boundary repeat.
+- `round_robin` — declared order, cycling, weights ignored.
+- `concurrent` — start every item; weights and cooldown are ignored.
+
+Cooldown (`playlist.cooldownSec`, item override) excludes a variation until its window passes. If
+every candidate is cooling, ignore cooldown, pick normally and log `cooldown_override`
+(`PLA-8`, `PLA-9`). Selection state survives one-shot triggers (`PLA-6`).
 
 ## Scatter
 
+Scatter keeps spawning items while the playhead is inside the layer span (`SCT-1`). Schedule from
+`seed + event + layer + pass`, never wall time:
+
+- first spawn occurs one interval after the entry point;
+- interval jitter is ±`spawnRateRandom` of the nominal interval;
+- `maxSpawnCount` caps the pass; `maxConcurrent` skips and **logs** overflow rather than stealing;
+- entering mid-span spawns for the remainder, and tails may ring past the span but not past the event
+  end;
+- a `spawnRate` parameter of 0 silences the layer and must not fire missed intervals retroactively.
+
+Sample item, pan, gain and pitch in that order, once per spawn (`SCT-4`). Spawns are sources inside
+the layer voice and do not consume `event.maxVoices` (`SCT-6`).
+
 ## Segments and transitions
+
+Segments are half-open `[start, end)`; gaps are legal and playable (`SEG-1`, `SEG-2`). Linear
+progression is a playhead move only: no new voice, no crossfade, no log beyond `segment_enter`
+(`SEG-6`). A looping segment seeks to its start with no fade (`SEG-5`).
+
+A jump always lands at the destination segment's start (`JMP-5`):
+
+- start the destination voice at that start;
+- fade the source out over `crossfadeSec` (event default) with an equal-power law;
+- `crossfadeSec = 0` is a hard switch, still bounded by `edgeFadeSec`;
+- unknown segment ids are a no-op plus a diagnostic, never a stopped instance (`JMP-6`);
+- jumps inherit parameter values and monotonic elapsed time (`JMP-3`).
 
 ## Parameters and envelopes
 
+Parameters are the runtime interface for games (`PAR-*`). Bindings target a scope (`bank`, `event`,
+`layer`, `group`, `fx`) and a property from [`schema/properties.json`](../schema/properties.json).
+Clamp values to `[min, max]` and smooth changes; the reference uses `setTargetAtTime(…, 10 ms)`
+(`PAR-9`).
+
+A parameter may carry an envelope with one of three domains (`ENV-1`):
+
+| Domain | x means |
+| :--- | :--- |
+| `parameter` | The incoming parameter value |
+| `timeline_seconds` | Monotonic seconds since instance start |
+| `timeline_normalized` | 0…1 progress through the timeline |
+
+Outside the point range the envelope holds (`ENV-5`). Timeline envelopes must keep advancing across
+loops and backward jumps; do not reset them per pass (`ENV-4`).
+
 ## Groups, FX and the property vocabulary
+
+Layers route to their group bus or to the event master chain (`LAY-6`, `GRP-1`). Build FX in declared
+order; a bypassed processor is skipped (`FX-2`). Supported v1 types are declared per runtime:
+`gain`, `lowpass`, `highpass`, `bandpass`, `peaking`, `lowshelf`, `highshelf`, `compressor`, `delay`.
+
+Parameter targets must address a real processor and a parameter that type supports (`FX-3`, `FX-5`).
+An unsupported FX type must fail in strict mode and bypass with a warning in lenient mode; never
+silently drop audio (`FX-4`).
 
 ## Codecs and audio formats
 
+Required: PCM WAV and Ogg Vorbis at 48 kHz (`BANK-4`, `BANK-10`). Optional: Opus, FLAC, MP3 — declare
+what you support. MP3 in a looping layer warns because encoder padding has no reliable trim
+(`BANK-11`). Sniff containers; a `.wav` that contains Ogg must be rejected (`BANK-13`).
+
+Looped audio must be gapless at the sample level (`AC-8`). Do not resample inside a loop seam.
+
 ## Capabilities declaration
+
+Expose at least:
+
+```ts
+interface AdapterCapabilities {
+  codecs: string[]   // e.g. ['wav', 'ogg']
+  fxTypes: string[]  // e.g. ['lowpass', 'compressor']
+}
+```
+
+The reference runtime exposes the same information as `runtime.supportedCodecs` and
+`runtime.supportedFxTypes`. Capabilities are declarative: the runner still runs every fixture.
 
 ## Observation log and fixtures
 
+Emit semantic observations, not samples (`CON-2`):
+
+`segment_enter`, `segment_loop`, `segment_exit`, `timeline_end`, `jump`, `variation`, `spawn`,
+`spawn_skipped`, `voice_start`, `voice_stolen`, `cooldown_override`, `diagnostic`.
+
+The exact fields and the process protocol are in
+[`conformance/PROTOCOL.md`](../conformance/PROTOCOL.md). Point your adapter at the suite in
+`conformance/fixtures/`; the reference implementation lives in `conformance/runner/src/reference.ts`.
+
+## Runtime API
+
+The TypeScript reference runtime is usable directly:
+
+```ts
+import { createRuntime } from '@sprout/player'
+import { loadBankFromDirectory } from '@sprout/player/node'
+
+const { bank, directory } = loadBankFromDirectory('conformance/fixtures/action-footsteps')
+const context = new AudioContext()
+const runtime = await createRuntime(context, bank, {
+  seed: 1,
+  loader: {
+    async load(path) {
+      return (await fetch(`${directory}/${path}`)).arrayBuffer()
+    },
+  },
+})
+
+runtime.trigger('evt_footstep_gravel', context.currentTime)
+
+const tick = (): void => {
+  runtime.update()
+  requestAnimationFrame(tick)
+}
+tick()
+
+// Capabilities for an adapter handshake.
+console.log(runtime.supportedCodecs, runtime.supportedFxTypes)
+
+// Stops fade and are safe to repeat.
+runtime.stopVoice('unknown')
+```
+
+Timelines use the same runtime: `startTimeline(eventId, at)` returns an instance id, `goto(id,
+segmentId, at, { crossfadeSec })` jumps it, and `stopTimeline(id, at)` fades it out. Parameter calls
+use the names declared in the bank (`setParameter(name, value)`); event ids and segment ids come from
+that bank.
+
 ## Extension blocks
+
+`extensions` is ignored by the core format (`EXT-1`, `EXT-2`). Vendor blocks use a lowercase slug;
+their contents never affect core playback. A Csound adapter may read:
+
+```json
+{ "extensions": { "csound": { "instrument": "rain", "channel": "density" } } }
+```
+
+Removing the block must leave playback identical (`EXT-4`). Game-engine handles (prefabs, emitters)
+belong there too, not in core fields (`SCT-7`).

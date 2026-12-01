@@ -1,0 +1,66 @@
+{
+  "seed": 11,
+  "duration": 11,
+  "steps": [
+    {
+      "at": 0.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 1.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 2.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 3.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 4.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 5.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 6.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 7.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 8.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 9.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 10.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 11.0,
+      "op": "trigger",
+      "event": "evt_play"
+    }
+  ]
+}

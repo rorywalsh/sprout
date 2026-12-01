@@ -1,0 +1,506 @@
+{
+  "seed": 5,
+  "duration": 99,
+  "steps": [
+    {
+      "at": 0.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 1.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 2.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 3.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 4.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 5.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 6.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 7.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 8.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 9.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 10.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 11.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 12.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 13.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 14.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 15.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 16.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 17.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 18.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 19.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 20.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 21.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 22.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 23.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 24.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 25.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 26.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 27.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 28.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 29.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 30.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 31.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 32.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 33.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 34.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 35.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 36.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 37.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 38.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 39.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 40.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 41.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 42.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 43.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 44.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 45.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 46.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 47.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 48.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 49.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 50.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 51.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 52.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 53.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 54.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 55.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 56.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 57.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 58.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 59.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 60.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 61.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 62.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 63.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 64.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 65.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 66.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 67.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 68.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 69.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 70.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 71.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 72.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 73.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 74.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 75.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 76.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 77.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 78.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 79.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 80.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 81.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 82.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 83.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 84.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 85.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 86.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 87.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 88.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 89.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 90.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 91.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 92.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 93.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 94.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 95.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 96.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 97.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 98.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 99.0,
+      "op": "trigger",
+      "event": "evt_play"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_timeline_loop_tail",
+  "name": "Timeline / loop into tail",
+  "events": [
+    {
+      "id": "evt_bed",
+      "name": "Bed",
+      "type": "timeline",
+      "layers": [
+        {
+          "id": "lyr",
+          "startTime": 0,
+          "duration": 8,
+          "audio": "audio/tone.ogg"
+        }
+      ],
+      "duration": 8,
+      "startSegmentId": "a",
+      "segments": [
+        {
+          "id": "a",
+          "name": "Loop",
+          "start": 0,
+          "end": 4,
+          "loop": true
+        },
+        {
+          "id": "b",
+          "name": "Tail",
+          "start": 4,
+          "end": 8,
+          "loop": false
+        }
+      ]
+    }
+  ]
+}

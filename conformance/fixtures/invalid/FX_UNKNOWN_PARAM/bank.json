@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_invalid",
+  "name": "Invalid",
+  "events": [
+    {
+      "id": "evt",
+      "name": "Event",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "audio": "audio/tone.wav"
+        }
+      ],
+      "fx": [
+        {
+          "id": "f",
+          "type": "lowpass",
+          "params": {
+            "cutoffHz": 1000
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "id": "p",
+          "name": "level",
+          "defaultValue": 0,
+          "min": -96,
+          "max": 24,
+          "target": {
+            "scope": "fx",
+            "groupId": "master",
+            "fxId": "f",
+            "property": "thresholdDb"
+          }
+        }
+      ]
+    }
+  ]
+}

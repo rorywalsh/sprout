@@ -1,9 +1,12 @@
 node_modules/
 dist/
 coverage/
+build/
 *.tsbuildinfo
 .vite/
 .DS_Store
 Thumbs.db
 # Local-only assets that cannot be redistributed (for example NC-licensed audio).
 .local/
+*.reapeaks
+peaks/

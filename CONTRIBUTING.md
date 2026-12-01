@@ -15,10 +15,13 @@
 ## Before opening a PR
 
 ```sh
-corepack pnpm build
-corepack pnpm test
-corepack pnpm lint
-corepack pnpm format:check
+pnpm build
+pnpm test
+pnpm fixtures:validate
+pnpm docs:check
+pnpm conformance
+pnpm lint
+pnpm format:check
 ```
 
 ## Scope

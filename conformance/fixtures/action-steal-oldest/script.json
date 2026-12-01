@@ -1,0 +1,21 @@
+{
+  "seed": 1,
+  "duration": 0.02,
+  "steps": [
+    {
+      "at": 0.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 0.01,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 0.02,
+      "op": "trigger",
+      "event": "evt_play"
+    }
+  ]
+}

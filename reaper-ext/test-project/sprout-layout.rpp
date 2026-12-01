@@ -1,0 +1,163 @@
+<REAPER_PROJECT 0.1 "7.0/macOS-arm64" 1770000000
+  RIPPLE 0
+  GROUPOVERRIDE 0 0 0
+  AUTOXFADE 129
+  ENVATTACH 3
+  PEAKGAIN 1
+  FEEDBACK 0
+  ENVFADESZ10 40
+  TEMPO 120 4 4
+  PLAYRATE 1 1 0 -1 0 0.0025
+  SAMPLERATE 48000 0 0
+  MASTERAUTOMODE 0
+  MASTERTRACKHEIGHT 0 0
+  MASTERPEAKCOL 16576
+  MASTER_FX 1
+  MASTER_SEL 0
+  <MASTERFXLIST
+  >
+  <TRACK {7186AEF7-D9F4-4497-9CC4-41861E3F4062}
+    NAME "Core"
+    PEAKCOL 16576
+    BEAT -1
+    AUTOMODE 0
+    VOLPAN 1 0 -1 -1 1
+    MUTESOLO 0 0 0
+    IPHASE 0
+    PLAYOFFS 0 1
+    ISBUS 1 1
+    BUSCOMP 0 0 0 0 0
+    SHOWINMIX 1 0.6667 0.5 1 0.5 0 0 0
+    FREEMODE 0
+    FIXEDLANES 0 0 0 0 0
+    REC 0 0 1 0 0 0 0
+    VU 2
+    TRACKHEIGHT 0 0 0
+    INQ 0 0 0 0.5 100 0 0 100
+    NCHAN 2
+    FX 1
+    TRACKID {92492E30-39CF-49EA-A41E-829CE34E0B82}
+    PERF 0
+    MIDIOUT -1
+    MAINSEND 1 0
+  >
+  <TRACK {4D5A401D-2A11-485B-B109-8B6469F0D83C}
+    NAME "Footstep"
+    PEAKCOL 16576
+    BEAT -1
+    AUTOMODE 0
+    VOLPAN 1 0 -1 -1 1
+    MUTESOLO 0 0 0
+    IPHASE 0
+    PLAYOFFS 0 1
+    ISBUS 1 1
+    BUSCOMP 0 0 0 0 0
+    SHOWINMIX 1 0.6667 0.5 1 0.5 0 0 0
+    FREEMODE 0
+    FIXEDLANES 0 0 0 0 0
+    REC 0 0 1 0 0 0 0
+    VU 2
+    TRACKHEIGHT 0 0 0
+    INQ 0 0 0 0.5 100 0 0 100
+    NCHAN 2
+    FX 1
+    TRACKID {721B5CD2-6C10-41AB-9C83-E95AA93C8E83}
+    PERF 0
+    MIDIOUT -1
+    MAINSEND 1 0
+  >
+  <TRACK {9BD20767-1A20-467C-A0DB-6179BAFDDC65}
+    NAME "lyr_footsteps"
+    PEAKCOL 16576
+    BEAT -1
+    AUTOMODE 0
+    VOLPAN 1 0 -1 -1 1
+    MUTESOLO 0 0 0
+    IPHASE 0
+    PLAYOFFS 0 1
+    ISBUS 2 -2
+    BUSCOMP 0 0 0 0 0
+    SHOWINMIX 1 0.6667 0.5 1 0.5 0 0 0
+    FREEMODE 2
+    FIXEDLANES 8 0 0 0 0
+    REC 0 0 1 0 0 0 0
+    VU 2
+    TRACKHEIGHT 0 0 0
+    INQ 0 0 0 0.5 100 0 0 100
+    NCHAN 2
+    FX 1
+    TRACKID {AD81EC67-7CED-41A0-924F-80E5B26BE041}
+    PERF 0
+    MIDIOUT -1
+    MAINSEND 1 0
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 0.8
+      LOOP 0
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0
+      FADEOUT 1 0 0 1 0 0 0
+      MUTE 0 0
+      SEL 0
+      YPOS 0.000000 0.333333 2
+      IGUID {714841D7-8AA1-4EB1-A694-347C115AD864}
+      IID 1
+      NAME "variation_18"
+      VOLPAN 1 0 1 -1
+      SOFFS 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {59A99F7B-F65C-497E-BC4D-E21166E2389E}
+      <SOURCE VORBIS
+        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729196__techspiredminds__footsteps-gravelrockpebbles-18.ogg"
+      >
+    >
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 0.8
+      LOOP 0
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0
+      FADEOUT 1 0 0 1 0 0 0
+      MUTE 0 0
+      SEL 0
+      YPOS 0.333333 0.333333 2
+      IGUID {77A5B1DF-7568-4F56-99F8-DBF8089D4528}
+      IID 1
+      NAME "variation_28"
+      VOLPAN 1 0 1 -1
+      SOFFS 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {48D52A1A-9575-48F4-BA77-E224EDDF94C5}
+      <SOURCE VORBIS
+        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729197__techspiredminds__footsteps-gravelrockpebbles-28.ogg"
+      >
+    >
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 0.8
+      LOOP 0
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0
+      FADEOUT 1 0 0 1 0 0 0
+      MUTE 0 0
+      SEL 0
+      YPOS 0.666667 0.333333 2
+      IGUID {89C69840-931C-442A-B734-6892CA6ADAAE}
+      IID 1
+      NAME "variation_38"
+      VOLPAN 1 0 1 -1
+      SOFFS 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {5760978E-8D63-47A7-8193-69928AE4E58B}
+      <SOURCE VORBIS
+        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729198__techspiredminds__footsteps-gravelrockpebbles-38.ogg"
+      >
+    >
+  >
+>

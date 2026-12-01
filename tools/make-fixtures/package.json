@@ -16,5 +16,8 @@
   ],
   "scripts": {
     "build": "tsc -b"
+  },
+  "dependencies": {
+    "wasm-media-encoders": "0.7.0"
   }
 }

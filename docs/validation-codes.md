@@ -57,3 +57,5 @@ Warnings do not fail validation unless `--strict-warnings` is passed.
 | `PAR_SPAWN_RATE_NOT_SCATTER` | warning | A parameter targets `spawnRate` on a non-scatter layer. | `spawnRate` only affects scatter layers (SCT-8). |
 | `PLA_COOLDOWN_SINGLE_ITEM` | warning | A single-item playlist has a cooldown. | Add variations, or remove the cooldown (PLA-10). |
 | `ENV_EXP_NONPOSITIVE` | warning | `exp` interpolation spans a value ≤ 0. | Exp needs positive endpoints; it falls back to linear (ENV-3). |
+| `LAY_DURATION_TRUNCATED` | warning | A layer's `duration` is shorter than its source audio. | Shorten the source, extend the layer, or remove `duration` (LAY-7). |
+| `PLA_CONCURRENT_UNEQUAL` | warning | `concurrent` playlist items differ in length by more than 50 ms. | Trim them to one length, or set a layer duration for even truncation (Q7). |

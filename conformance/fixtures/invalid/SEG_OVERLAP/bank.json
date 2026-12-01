@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_invalid",
+  "name": "Invalid",
+  "events": [
+    {
+      "id": "evt",
+      "name": "Event",
+      "type": "timeline",
+      "duration": 8,
+      "startSegmentId": "a",
+      "segments": [
+        {
+          "id": "a",
+          "name": "A",
+          "start": 0,
+          "end": 4,
+          "loop": false
+        },
+        {
+          "id": "b",
+          "name": "B",
+          "start": 3,
+          "end": 8,
+          "loop": false
+        }
+      ],
+      "layers": [
+        {
+          "id": "lyr",
+          "startTime": 0,
+          "duration": 8,
+          "audio": "audio/tone.wav"
+        }
+      ]
+    }
+  ]
+}

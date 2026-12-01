@@ -1,0 +1,21 @@
+[
+  {
+    "type": "segment_enter",
+    "at": 0,
+    "segmentId": "a"
+  },
+  {
+    "type": "segment_enter",
+    "at": 8,
+    "segmentId": "b"
+  },
+  {
+    "type": "segment_exit",
+    "at": 16,
+    "segmentId": "b"
+  },
+  {
+    "type": "timeline_end",
+    "at": 16
+  }
+]

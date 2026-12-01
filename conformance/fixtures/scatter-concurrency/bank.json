@@ -1,0 +1,33 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_scatter_concurrency",
+  "name": "Scatter / concurrency cap",
+  "events": [
+    {
+      "id": "evt_scatter",
+      "name": "Scatter",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "startTime": 0,
+          "duration": 3,
+          "scatter": {
+            "items": [
+              {
+                "id": "a",
+                "audio": "audio/tone.wav"
+              }
+            ],
+            "spawnRate": 20,
+            "spawnRateRandom": 0,
+            "panSpread": 0,
+            "maxConcurrent": 4,
+            "maxSpawnCount": 60
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { closeSync, existsSync, openSync, readSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 
 import { isBundleRelativePath } from '@sprout/core'
 import type { Diagnostic } from '@sprout/core'
@@ -22,6 +22,8 @@ export interface AudioProbe {
   /** 0 for compressed codecs. */
   readonly bitsPerSample: number
   readonly lossy: boolean
+  /** Duration in seconds; 0 when the header does not carry it. */
+  readonly duration: number
 }
 
 const ascii = (buffer: Buffer, offset: number, length: number): string =>
@@ -45,38 +47,56 @@ const unknownProbe = (container: AudioContainer, lossy = true): AudioProbe => ({
   channels: 0,
   bitsPerSample: 0,
   lossy,
+  duration: 0,
 })
 
 function parseWav(buffer: Buffer): AudioProbe | null {
   let offset = 12
+  let format = 0
+  let channels = 0
+  let sampleRate = 0
+  let byteRate = 0
+  let bitsPerSample = 0
+  let dataSize = 0
+  let foundFmt = false
+  let foundData = false
 
   while (offset + 8 <= buffer.length) {
     const id = ascii(buffer, offset, 4)
     const size = buffer.readUInt32LE(offset + 4)
 
     if (id === 'fmt ' && offset + 24 <= buffer.length) {
-      const format = buffer.readUInt16LE(offset + 8)
-      const channels = buffer.readUInt16LE(offset + 10)
-      const sampleRate = buffer.readUInt32LE(offset + 12)
-      const bitsPerSample = buffer.readUInt16LE(offset + 22)
-
-      const pcm =
-        format === 1 || (format === 0xfffe && (bitsPerSample === 16 || bitsPerSample === 24))
-
-      return {
-        container: 'wav',
-        codec: pcm ? 'pcm' : 'unknown',
-        sampleRate,
-        channels,
-        bitsPerSample,
-        lossy: false,
-      }
+      format = buffer.readUInt16LE(offset + 8)
+      channels = buffer.readUInt16LE(offset + 10)
+      sampleRate = buffer.readUInt32LE(offset + 12)
+      byteRate = buffer.readUInt32LE(offset + 16)
+      bitsPerSample = buffer.readUInt16LE(offset + 22)
+      foundFmt = true
     }
+
+    if (id === 'data') {
+      dataSize = size
+      foundData = true
+    }
+
+    if (foundFmt && foundData) break
 
     offset += 8 + size + (size % 2)
   }
 
-  return unknownProbe('wav', false)
+  if (!foundFmt) return unknownProbe('wav', false)
+
+  const pcm = format === 1 || (format === 0xfffe && (bitsPerSample === 16 || bitsPerSample === 24))
+
+  return {
+    container: 'wav',
+    codec: pcm ? 'pcm' : 'unknown',
+    sampleRate,
+    channels,
+    bitsPerSample,
+    lossy: false,
+    duration: byteRate > 0 ? dataSize / byteRate : 0,
+  }
 }
 
 function parseOgg(buffer: Buffer): AudioProbe | null {
@@ -93,6 +113,7 @@ function parseOgg(buffer: Buffer): AudioProbe | null {
       sampleRate: buffer.readUInt32LE(payload + 12),
       bitsPerSample: 0,
       lossy: true,
+      duration: 0,
     }
   }
 
@@ -104,6 +125,7 @@ function parseOgg(buffer: Buffer): AudioProbe | null {
       sampleRate: 48000,
       bitsPerSample: 0,
       lossy: true,
+      duration: 0,
     }
   }
 
@@ -122,6 +144,7 @@ function parseFlac(buffer: Buffer): AudioProbe | null {
     channels: Number((packed >> 41n) & 0x7n) + 1,
     bitsPerSample: Number((packed >> 36n) & 0x1fn) + 1,
     lossy: false,
+    duration: 0,
   }
 }
 
@@ -157,6 +180,7 @@ function parseMp3(buffer: Buffer): AudioProbe {
         channels: mode === 3 ? 1 : 2,
         bitsPerSample: 0,
         lossy: true,
+        duration: 0,
       }
     }
     offset += 1
@@ -169,7 +193,32 @@ function parseMp3(buffer: Buffer): AudioProbe {
     channels: 0,
     bitsPerSample: 0,
     lossy: true,
+    duration: 0,
   }
+}
+
+const readTail = (path: string, maxBytes: number): Buffer => {
+  const descriptor = openSync(path, 'r')
+  try {
+    const size = statSync(path).size
+    const length = Math.min(size, maxBytes)
+    const buffer = Buffer.alloc(length)
+    readSync(descriptor, buffer, 0, length, size - length)
+    return buffer
+  } finally {
+    closeSync(descriptor)
+  }
+}
+
+/** Last Ogg page's granule position, read from the tail so large files stay cheap. */
+const lastOggGranule = (path: string): number => {
+  const marker = Buffer.from('OggS', 'latin1')
+  const tail = readTail(path, 131_072)
+  const index = tail.lastIndexOf(marker)
+  if (index < 0 || index + 14 > tail.length) return 0
+
+  const granule = tail.readBigInt64LE(index + 6)
+  return granule > 0n ? Number(granule) : 0
 }
 
 /**
@@ -181,7 +230,13 @@ export function probeAudio(path: string): AudioProbe | null {
   if (buffer.length < 12) return null
 
   if (ascii(buffer, 0, 4) === 'RIFF' && ascii(buffer, 8, 4) === 'WAVE') return parseWav(buffer)
-  if (ascii(buffer, 0, 4) === 'OggS') return parseOgg(buffer) ?? unknownProbe('ogg')
+  if (ascii(buffer, 0, 4) === 'OggS') {
+    const probe = parseOgg(buffer)
+    if (probe === null || probe.sampleRate === 0) return probe ?? unknownProbe('ogg')
+
+    const granule = lastOggGranule(path)
+    return { ...probe, duration: granule > 0 ? granule / probe.sampleRate : 0 }
+  }
   if (ascii(buffer, 0, 4) === 'fLaC') return parseFlac(buffer) ?? unknownProbe('flac', false)
   if (ascii(buffer, 4, 4) === 'ftyp') {
     // MP4-family containers. Sprout does not support these codecs, so the exact
@@ -193,12 +248,42 @@ export function probeAudio(path: string): AudioProbe | null {
       channels: 0,
       bitsPerSample: 0,
       lossy: true,
+      duration: 0,
     }
   }
   if (ascii(buffer, 0, 3) === 'ID3') return parseMp3(buffer)
   if (buffer[0] === 0xff && (buffer[1]! & 0xe0) === 0xe0) return parseMp3(buffer)
 
   return unknownProbe('unknown')
+}
+
+/**
+ * Probe every referenced file once and return the durations that could be read.
+ * Used by the duration warnings; missing or unreadable files keep their own errors.
+ */
+export function collectAudioDurations(
+  bundleDirectory: string,
+  references: readonly AudioReference[],
+): ReadonlyMap<string, number> {
+  const durations = new Map<string, number>()
+  const cache = new Map<string, AudioProbe | null>()
+
+  for (const reference of references) {
+    if (!isBundleRelativePath(reference.path)) continue
+
+    const absolute = resolveAudioPath(bundleDirectory, reference.path)
+    if (!existsSync(absolute)) continue
+
+    let probe = cache.get(absolute)
+    if (probe === undefined) {
+      probe = probeAudio(absolute)
+      cache.set(absolute, probe)
+    }
+
+    if (probe !== null && probe.duration > 0) durations.set(reference.path, probe.duration)
+  }
+
+  return durations
 }
 
 const extensionOf = (path: string): string => {

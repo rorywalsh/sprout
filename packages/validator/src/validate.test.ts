@@ -7,6 +7,9 @@ import { validate } from './index.js'
 const bundle = (name: string): string =>
   fileURLToPath(new URL(`../test/bundles/${name}`, import.meta.url))
 
+const conformanceFixture = (name: string): string =>
+  fileURLToPath(new URL(`../../../conformance/fixtures/${name}`, import.meta.url))
+
 describe('validate', () => {
   it('accepts a structurally valid bundle', () => {
     const result = validate(bundle('valid'))
@@ -45,6 +48,15 @@ describe('validate', () => {
 
     expect(result.ok).toBe(false)
     expect(result.diagnostics[0]?.code).toBe('BUNDLE_INVALID_JSON')
+  })
+
+  it('fails a fixture with duplicate parameter targets (AC-28)', () => {
+    const result = validate(conformanceFixture('duplicate-target'))
+
+    expect(result.ok).toBe(false)
+    expect(result.diagnostics.map((diagnostic) => diagnostic.code)).toContain(
+      'PAR_DUPLICATE_TARGET',
+    )
   })
 
   it('rejects audio paths that escape the bundle (AC-4)', () => {

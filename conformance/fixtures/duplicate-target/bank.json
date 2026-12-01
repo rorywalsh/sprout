@@ -1,0 +1,45 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_duplicate_target",
+  "name": "Parameters / duplicate target",
+  "events": [
+    {
+      "id": "evt",
+      "name": "Event",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "audio": "audio/tone.ogg"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "p_a",
+          "name": "level_a",
+          "defaultValue": 0,
+          "min": -96,
+          "max": 24,
+          "target": {
+            "scope": "layer",
+            "layerId": "lyr",
+            "property": "gainDb"
+          }
+        },
+        {
+          "id": "p_b",
+          "name": "level_b",
+          "defaultValue": 0,
+          "min": -96,
+          "max": 24,
+          "target": {
+            "scope": "layer",
+            "layerId": "lyr",
+            "property": "gainDb"
+          }
+        }
+      ]
+    }
+  ]
+}

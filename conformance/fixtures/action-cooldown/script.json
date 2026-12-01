@@ -1,0 +1,56 @@
+{
+  "seed": 9,
+  "duration": 0.9,
+  "steps": [
+    {
+      "at": 0.0,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 0.1,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 0.2,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 0.3,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 0.4,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 0.5,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 0.6,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 0.7,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 0.8,
+      "op": "trigger",
+      "event": "evt_play"
+    },
+    {
+      "at": 0.9,
+      "op": "trigger",
+      "event": "evt_play"
+    }
+  ]
+}

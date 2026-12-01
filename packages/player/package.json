@@ -24,5 +24,8 @@
   "dependencies": {
     "@sprout/core": "workspace:*",
     "@sprout/validator": "workspace:*"
+  },
+  "devDependencies": {
+    "node-web-audio-api": "2.3.0"
   }
 }

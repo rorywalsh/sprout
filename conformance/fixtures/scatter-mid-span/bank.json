@@ -1,0 +1,54 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_scatter_mid_span",
+  "name": "Scatter / mid-span entry",
+  "events": [
+    {
+      "id": "evt_scatter",
+      "name": "Scatter",
+      "type": "timeline",
+      "duration": 8,
+      "startSegmentId": "seg_late",
+      "segments": [
+        {
+          "id": "seg_intro",
+          "name": "Intro",
+          "start": 0,
+          "end": 6.5,
+          "loop": false
+        },
+        {
+          "id": "seg_late",
+          "name": "Late",
+          "start": 6.5,
+          "end": 8,
+          "loop": false
+        }
+      ],
+      "layers": [
+        {
+          "id": "lyr",
+          "startTime": 5,
+          "duration": 3,
+          "scatter": {
+            "items": [
+              {
+                "id": "a",
+                "audio": "audio/tone.ogg"
+              },
+              {
+                "id": "b",
+                "audio": "audio/tone.ogg"
+              }
+            ],
+            "spawnRate": 10,
+            "spawnRateRandom": 0,
+            "panSpread": 0,
+            "maxConcurrent": 50
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "type": "segment_enter",
+    "at": 0,
+    "segmentId": "a"
+  },
+  {
+    "type": "diagnostic",
+    "at": 1,
+    "code": "JMP_UNKNOWN_SEGMENT",
+    "message": "Unknown segment \"ghost\"."
+  },
+  {
+    "type": "segment_enter",
+    "at": 4.5,
+    "segmentId": "b"
+  }
+]

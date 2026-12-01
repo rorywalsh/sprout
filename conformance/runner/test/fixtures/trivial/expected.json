@@ -1,0 +1,11 @@
+[
+  {
+    "type": "voice_start",
+    "at": 0,
+    "eventId": "evt_play",
+    "instanceId": "act_1",
+    "layerId": "lyr",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  }
+]

@@ -1,0 +1,22 @@
+{
+  "seed": 1,
+  "duration": 4.5,
+  "steps": [
+    {
+      "at": 0,
+      "op": "start",
+      "event": "evt_bed",
+      "as": "bed"
+    },
+    {
+      "at": 1,
+      "op": "jump",
+      "instance": "bed",
+      "segment": "ghost"
+    },
+    {
+      "at": 4.5,
+      "op": "advance"
+    }
+  ]
+}

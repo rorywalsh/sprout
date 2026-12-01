@@ -1,0 +1,50 @@
+{
+  "seed": 5,
+  "duration": 12,
+  "steps": [
+    {
+      "at": 0,
+      "op": "parameter",
+      "name": "density",
+      "value": 0
+    },
+    {
+      "at": 0,
+      "op": "trigger",
+      "event": "evt_scatter"
+    },
+    {
+      "at": 3,
+      "op": "parameter",
+      "name": "density",
+      "value": 5
+    },
+    {
+      "at": 3,
+      "op": "trigger",
+      "event": "evt_scatter"
+    },
+    {
+      "at": 6,
+      "op": "parameter",
+      "name": "density",
+      "value": 10
+    },
+    {
+      "at": 6,
+      "op": "trigger",
+      "event": "evt_scatter"
+    },
+    {
+      "at": 9,
+      "op": "parameter",
+      "name": "density",
+      "value": 20
+    },
+    {
+      "at": 9,
+      "op": "trigger",
+      "event": "evt_scatter"
+    }
+  ]
+}

@@ -1,0 +1,902 @@
+[
+  {
+    "type": "voice_start",
+    "at": 0,
+    "eventId": "evt_play",
+    "instanceId": "act_1",
+    "layerId": "lyr",
+    "gainDb": -0.07689502090215683,
+    "pitchSemitones": -1.3364802449941635
+  },
+  {
+    "type": "voice_start",
+    "at": 1,
+    "eventId": "evt_play",
+    "instanceId": "act_2",
+    "layerId": "lyr",
+    "gainDb": -0.026605701074004173,
+    "pitchSemitones": 0.7118532499298453
+  },
+  {
+    "type": "voice_start",
+    "at": 2,
+    "eventId": "evt_play",
+    "instanceId": "act_3",
+    "layerId": "lyr",
+    "gainDb": -0.4872576994821429,
+    "pitchSemitones": -0.1993843149393797
+  },
+  {
+    "type": "voice_start",
+    "at": 3,
+    "eventId": "evt_play",
+    "instanceId": "act_4",
+    "layerId": "lyr",
+    "gainDb": -0.7629028186202049,
+    "pitchSemitones": -0.4757145019248128
+  },
+  {
+    "type": "voice_start",
+    "at": 4,
+    "eventId": "evt_play",
+    "instanceId": "act_5",
+    "layerId": "lyr",
+    "gainDb": -3.8189575960859656,
+    "pitchSemitones": -1.2334588896483183
+  },
+  {
+    "type": "voice_start",
+    "at": 5,
+    "eventId": "evt_play",
+    "instanceId": "act_6",
+    "layerId": "lyr",
+    "gainDb": -2.286949017085135,
+    "pitchSemitones": 0.12522152438759804
+  },
+  {
+    "type": "voice_start",
+    "at": 6,
+    "eventId": "evt_play",
+    "instanceId": "act_7",
+    "layerId": "lyr",
+    "gainDb": -2.1532567059621215,
+    "pitchSemitones": -1.4105785805732012
+  },
+  {
+    "type": "voice_start",
+    "at": 7,
+    "eventId": "evt_play",
+    "instanceId": "act_8",
+    "layerId": "lyr",
+    "gainDb": -1.2114789709448814,
+    "pitchSemitones": -1.7939407965168357
+  },
+  {
+    "type": "voice_start",
+    "at": 8,
+    "eventId": "evt_play",
+    "instanceId": "act_9",
+    "layerId": "lyr",
+    "gainDb": -1.7336515951901674,
+    "pitchSemitones": 1.2076244475319982
+  },
+  {
+    "type": "voice_start",
+    "at": 9,
+    "eventId": "evt_play",
+    "instanceId": "act_10",
+    "layerId": "lyr",
+    "gainDb": -1.6173930261284113,
+    "pitchSemitones": -0.3556707026436925
+  },
+  {
+    "type": "voice_start",
+    "at": 10,
+    "eventId": "evt_play",
+    "instanceId": "act_11",
+    "layerId": "lyr",
+    "gainDb": -1.7278655488044024,
+    "pitchSemitones": -1.7395951999351382
+  },
+  {
+    "type": "voice_start",
+    "at": 11,
+    "eventId": "evt_play",
+    "instanceId": "act_12",
+    "layerId": "lyr",
+    "gainDb": -3.9931499753147364,
+    "pitchSemitones": -0.46186086907982826
+  },
+  {
+    "type": "voice_start",
+    "at": 12,
+    "eventId": "evt_play",
+    "instanceId": "act_13",
+    "layerId": "lyr",
+    "gainDb": -3.877850702032447,
+    "pitchSemitones": 0.9494108585640788
+  },
+  {
+    "type": "voice_start",
+    "at": 13,
+    "eventId": "evt_play",
+    "instanceId": "act_14",
+    "layerId": "lyr",
+    "gainDb": -0.4687413861975074,
+    "pitchSemitones": -1.4079053457826376
+  },
+  {
+    "type": "voice_start",
+    "at": 14,
+    "eventId": "evt_play",
+    "instanceId": "act_15",
+    "layerId": "lyr",
+    "gainDb": -2.1936763180419803,
+    "pitchSemitones": -1.6720425011590123
+  },
+  {
+    "type": "voice_start",
+    "at": 15,
+    "eventId": "evt_play",
+    "instanceId": "act_16",
+    "layerId": "lyr",
+    "gainDb": -2.4809345323592424,
+    "pitchSemitones": 1.0234608296304941
+  },
+  {
+    "type": "voice_start",
+    "at": 16,
+    "eventId": "evt_play",
+    "instanceId": "act_17",
+    "layerId": "lyr",
+    "gainDb": -2.4457256831228733,
+    "pitchSemitones": -0.506981092505157
+  },
+  {
+    "type": "voice_start",
+    "at": 17,
+    "eventId": "evt_play",
+    "instanceId": "act_18",
+    "layerId": "lyr",
+    "gainDb": -2.921780158765614,
+    "pitchSemitones": -1.7723587853834033
+  },
+  {
+    "type": "voice_start",
+    "at": 18,
+    "eventId": "evt_play",
+    "instanceId": "act_19",
+    "layerId": "lyr",
+    "gainDb": -2.2852225340902805,
+    "pitchSemitones": -1.9712540311738849
+  },
+  {
+    "type": "voice_start",
+    "at": 19,
+    "eventId": "evt_play",
+    "instanceId": "act_20",
+    "layerId": "lyr",
+    "gainDb": -1.2334368517622352,
+    "pitchSemitones": -1.1244143629446626
+  },
+  {
+    "type": "voice_start",
+    "at": 20,
+    "eventId": "evt_play",
+    "instanceId": "act_21",
+    "layerId": "lyr",
+    "gainDb": -2.280877223238349,
+    "pitchSemitones": 0.33878684509545565
+  },
+  {
+    "type": "voice_start",
+    "at": 21,
+    "eventId": "evt_play",
+    "instanceId": "act_22",
+    "layerId": "lyr",
+    "gainDb": -0.699312474578619,
+    "pitchSemitones": -0.11898298747837543
+  },
+  {
+    "type": "voice_start",
+    "at": 22,
+    "eventId": "evt_play",
+    "instanceId": "act_23",
+    "layerId": "lyr",
+    "gainDb": -1.2301453398540616,
+    "pitchSemitones": -0.6409254232421517
+  },
+  {
+    "type": "voice_start",
+    "at": 23,
+    "eventId": "evt_play",
+    "instanceId": "act_24",
+    "layerId": "lyr",
+    "gainDb": -2.011503134854138,
+    "pitchSemitones": -1.4268789552152157
+  },
+  {
+    "type": "voice_start",
+    "at": 24,
+    "eventId": "evt_play",
+    "instanceId": "act_25",
+    "layerId": "lyr",
+    "gainDb": -0.3973554205149412,
+    "pitchSemitones": 1.9253161465749145
+  },
+  {
+    "type": "voice_start",
+    "at": 25,
+    "eventId": "evt_play",
+    "instanceId": "act_26",
+    "layerId": "lyr",
+    "gainDb": -0.11083113867789507,
+    "pitchSemitones": -0.7331187659874558
+  },
+  {
+    "type": "voice_start",
+    "at": 26,
+    "eventId": "evt_play",
+    "instanceId": "act_27",
+    "layerId": "lyr",
+    "gainDb": -3.0567257376387715,
+    "pitchSemitones": -0.9564213380217552
+  },
+  {
+    "type": "voice_start",
+    "at": 27,
+    "eventId": "evt_play",
+    "instanceId": "act_28",
+    "layerId": "lyr",
+    "gainDb": -0.41085779666900635,
+    "pitchSemitones": 1.5407378636300564
+  },
+  {
+    "type": "voice_start",
+    "at": 28,
+    "eventId": "evt_play",
+    "instanceId": "act_29",
+    "layerId": "lyr",
+    "gainDb": -3.758753045462072,
+    "pitchSemitones": 1.5586056122556329
+  },
+  {
+    "type": "voice_start",
+    "at": 29,
+    "eventId": "evt_play",
+    "instanceId": "act_30",
+    "layerId": "lyr",
+    "gainDb": -2.8790243370458484,
+    "pitchSemitones": -0.5674163438379765
+  },
+  {
+    "type": "voice_start",
+    "at": 30,
+    "eventId": "evt_play",
+    "instanceId": "act_31",
+    "layerId": "lyr",
+    "gainDb": -3.304021004587412,
+    "pitchSemitones": -0.27843417692929506
+  },
+  {
+    "type": "voice_start",
+    "at": 31,
+    "eventId": "evt_play",
+    "instanceId": "act_32",
+    "layerId": "lyr",
+    "gainDb": -0.6548316422849894,
+    "pitchSemitones": 1.7510710135102272
+  },
+  {
+    "type": "voice_start",
+    "at": 32,
+    "eventId": "evt_play",
+    "instanceId": "act_33",
+    "layerId": "lyr",
+    "gainDb": -0.32570893596857786,
+    "pitchSemitones": 0.1006046338006854
+  },
+  {
+    "type": "voice_start",
+    "at": 33,
+    "eventId": "evt_play",
+    "instanceId": "act_34",
+    "layerId": "lyr",
+    "gainDb": -1.648137272335589,
+    "pitchSemitones": -0.5954663204029202
+  },
+  {
+    "type": "voice_start",
+    "at": 34,
+    "eventId": "evt_play",
+    "instanceId": "act_35",
+    "layerId": "lyr",
+    "gainDb": -0.1931221317499876,
+    "pitchSemitones": 1.5346401324495673
+  },
+  {
+    "type": "voice_start",
+    "at": 35,
+    "eventId": "evt_play",
+    "instanceId": "act_36",
+    "layerId": "lyr",
+    "gainDb": -0.42338843271136284,
+    "pitchSemitones": -0.2602613940834999
+  },
+  {
+    "type": "voice_start",
+    "at": 36,
+    "eventId": "evt_play",
+    "instanceId": "act_37",
+    "layerId": "lyr",
+    "gainDb": -1.6473327409476042,
+    "pitchSemitones": -0.9648424349725246
+  },
+  {
+    "type": "voice_start",
+    "at": 37,
+    "eventId": "evt_play",
+    "instanceId": "act_38",
+    "layerId": "lyr",
+    "gainDb": -2.4310229355469346,
+    "pitchSemitones": 1.0287036839872599
+  },
+  {
+    "type": "voice_start",
+    "at": 38,
+    "eventId": "evt_play",
+    "instanceId": "act_39",
+    "layerId": "lyr",
+    "gainDb": -3.2731990329921246,
+    "pitchSemitones": -0.41100015863776207
+  },
+  {
+    "type": "voice_start",
+    "at": 39,
+    "eventId": "evt_play",
+    "instanceId": "act_40",
+    "layerId": "lyr",
+    "gainDb": -2.1406404953449965,
+    "pitchSemitones": -0.9277922203764319
+  },
+  {
+    "type": "voice_start",
+    "at": 40,
+    "eventId": "evt_play",
+    "instanceId": "act_41",
+    "layerId": "lyr",
+    "gainDb": -0.631651971489191,
+    "pitchSemitones": 1.2070293268188834
+  },
+  {
+    "type": "voice_start",
+    "at": 41,
+    "eventId": "evt_play",
+    "instanceId": "act_42",
+    "layerId": "lyr",
+    "gainDb": -3.2476755576208234,
+    "pitchSemitones": -1.9259563200175762
+  },
+  {
+    "type": "voice_start",
+    "at": 42,
+    "eventId": "evt_play",
+    "instanceId": "act_43",
+    "layerId": "lyr",
+    "gainDb": -2.189842786639929,
+    "pitchSemitones": -1.8958134958520532
+  },
+  {
+    "type": "voice_start",
+    "at": 43,
+    "eventId": "evt_play",
+    "instanceId": "act_44",
+    "layerId": "lyr",
+    "gainDb": -0.5529034091159701,
+    "pitchSemitones": -0.34341127797961235
+  },
+  {
+    "type": "voice_start",
+    "at": 44,
+    "eventId": "evt_play",
+    "instanceId": "act_45",
+    "layerId": "lyr",
+    "gainDb": -2.1736405696719885,
+    "pitchSemitones": 0.9796578278765082
+  },
+  {
+    "type": "voice_start",
+    "at": 45,
+    "eventId": "evt_play",
+    "instanceId": "act_46",
+    "layerId": "lyr",
+    "gainDb": -2.894800504669547,
+    "pitchSemitones": -1.473797601647675
+  },
+  {
+    "type": "voice_start",
+    "at": 46,
+    "eventId": "evt_play",
+    "instanceId": "act_47",
+    "layerId": "lyr",
+    "gainDb": -0.8180283922702074,
+    "pitchSemitones": 1.0250532701611519
+  },
+  {
+    "type": "voice_start",
+    "at": 47,
+    "eventId": "evt_play",
+    "instanceId": "act_48",
+    "layerId": "lyr",
+    "gainDb": -2.1943900287151337,
+    "pitchSemitones": 1.9546337379142642
+  },
+  {
+    "type": "voice_start",
+    "at": 48,
+    "eventId": "evt_play",
+    "instanceId": "act_49",
+    "layerId": "lyr",
+    "gainDb": -0.815963089466095,
+    "pitchSemitones": -0.5361504051834345
+  },
+  {
+    "type": "voice_start",
+    "at": 49,
+    "eventId": "evt_play",
+    "instanceId": "act_50",
+    "layerId": "lyr",
+    "gainDb": -3.890045616775751,
+    "pitchSemitones": -0.08425800036638975
+  },
+  {
+    "type": "voice_start",
+    "at": 50,
+    "eventId": "evt_play",
+    "instanceId": "act_51",
+    "layerId": "lyr",
+    "gainDb": -2.1596952322870493,
+    "pitchSemitones": 0.31276952754706144
+  },
+  {
+    "type": "voice_start",
+    "at": 51,
+    "eventId": "evt_play",
+    "instanceId": "act_52",
+    "layerId": "lyr",
+    "gainDb": -3.350904792547226,
+    "pitchSemitones": 0.934226400218904
+  },
+  {
+    "type": "voice_start",
+    "at": 52,
+    "eventId": "evt_play",
+    "instanceId": "act_53",
+    "layerId": "lyr",
+    "gainDb": -3.197148463688791,
+    "pitchSemitones": 1.1623233910650015
+  },
+  {
+    "type": "voice_start",
+    "at": 53,
+    "eventId": "evt_play",
+    "instanceId": "act_54",
+    "layerId": "lyr",
+    "gainDb": -3.4034276818856597,
+    "pitchSemitones": -1.8513089148327708
+  },
+  {
+    "type": "voice_start",
+    "at": 54,
+    "eventId": "evt_play",
+    "instanceId": "act_55",
+    "layerId": "lyr",
+    "gainDb": -2.58460037689656,
+    "pitchSemitones": 1.0469046095386147
+  },
+  {
+    "type": "voice_start",
+    "at": 55,
+    "eventId": "evt_play",
+    "instanceId": "act_56",
+    "layerId": "lyr",
+    "gainDb": -2.2868516501039267,
+    "pitchSemitones": -0.8227876219898462
+  },
+  {
+    "type": "voice_start",
+    "at": 56,
+    "eventId": "evt_play",
+    "instanceId": "act_57",
+    "layerId": "lyr",
+    "gainDb": -3.5616959845647216,
+    "pitchSemitones": 1.4300304623320699
+  },
+  {
+    "type": "voice_start",
+    "at": 57,
+    "eventId": "evt_play",
+    "instanceId": "act_58",
+    "layerId": "lyr",
+    "gainDb": -2.8862993996590376,
+    "pitchSemitones": 0.7178234178572893
+  },
+  {
+    "type": "voice_start",
+    "at": 58,
+    "eventId": "evt_play",
+    "instanceId": "act_59",
+    "layerId": "lyr",
+    "gainDb": -1.0958446096628904,
+    "pitchSemitones": 1.2373420968651772
+  },
+  {
+    "type": "voice_start",
+    "at": 59,
+    "eventId": "evt_play",
+    "instanceId": "act_60",
+    "layerId": "lyr",
+    "gainDb": -2.7290302822366357,
+    "pitchSemitones": -1.4703747490420938
+  },
+  {
+    "type": "voice_start",
+    "at": 60,
+    "eventId": "evt_play",
+    "instanceId": "act_61",
+    "layerId": "lyr",
+    "gainDb": -0.4855188662186265,
+    "pitchSemitones": 0.33613363187760115
+  },
+  {
+    "type": "voice_start",
+    "at": 61,
+    "eventId": "evt_play",
+    "instanceId": "act_62",
+    "layerId": "lyr",
+    "gainDb": -1.8116351868957281,
+    "pitchSemitones": -1.5118040665984154
+  },
+  {
+    "type": "voice_start",
+    "at": 62,
+    "eventId": "evt_play",
+    "instanceId": "act_63",
+    "layerId": "lyr",
+    "gainDb": -1.5717486012727022,
+    "pitchSemitones": 1.0600242437794805
+  },
+  {
+    "type": "voice_start",
+    "at": 63,
+    "eventId": "evt_play",
+    "instanceId": "act_64",
+    "layerId": "lyr",
+    "gainDb": -2.15775965154171,
+    "pitchSemitones": 1.0717459572479129
+  },
+  {
+    "type": "voice_start",
+    "at": 64,
+    "eventId": "evt_play",
+    "instanceId": "act_65",
+    "layerId": "lyr",
+    "gainDb": -2.8748982921242714,
+    "pitchSemitones": 0.051372925750911236
+  },
+  {
+    "type": "voice_start",
+    "at": 65,
+    "eventId": "evt_play",
+    "instanceId": "act_66",
+    "layerId": "lyr",
+    "gainDb": -0.8200394501909614,
+    "pitchSemitones": -1.0921332025900483
+  },
+  {
+    "type": "voice_start",
+    "at": 66,
+    "eventId": "evt_play",
+    "instanceId": "act_67",
+    "layerId": "lyr",
+    "gainDb": -2.930364745669067,
+    "pitchSemitones": -1.5907850423827767
+  },
+  {
+    "type": "voice_start",
+    "at": 67,
+    "eventId": "evt_play",
+    "instanceId": "act_68",
+    "layerId": "lyr",
+    "gainDb": -2.210826862603426,
+    "pitchSemitones": -1.399790359660983
+  },
+  {
+    "type": "voice_start",
+    "at": 68,
+    "eventId": "evt_play",
+    "instanceId": "act_69",
+    "layerId": "lyr",
+    "gainDb": -1.0635491982102394,
+    "pitchSemitones": -1.3499858295544982
+  },
+  {
+    "type": "voice_start",
+    "at": 69,
+    "eventId": "evt_play",
+    "instanceId": "act_70",
+    "layerId": "lyr",
+    "gainDb": -1.7793304277583957,
+    "pitchSemitones": -1.9819345064461231
+  },
+  {
+    "type": "voice_start",
+    "at": 70,
+    "eventId": "evt_play",
+    "instanceId": "act_71",
+    "layerId": "lyr",
+    "gainDb": -3.408649711869657,
+    "pitchSemitones": 1.5104073667898774
+  },
+  {
+    "type": "voice_start",
+    "at": 71,
+    "eventId": "evt_play",
+    "instanceId": "act_72",
+    "layerId": "lyr",
+    "gainDb": -0.5873726941645145,
+    "pitchSemitones": 1.2041444210335612
+  },
+  {
+    "type": "voice_start",
+    "at": 72,
+    "eventId": "evt_play",
+    "instanceId": "act_73",
+    "layerId": "lyr",
+    "gainDb": -3.8645060462877154,
+    "pitchSemitones": -1.8047923715785146
+  },
+  {
+    "type": "voice_start",
+    "at": 73,
+    "eventId": "evt_play",
+    "instanceId": "act_74",
+    "layerId": "lyr",
+    "gainDb": -0.5191611554473639,
+    "pitchSemitones": -0.6420563785359263
+  },
+  {
+    "type": "voice_start",
+    "at": 74,
+    "eventId": "evt_play",
+    "instanceId": "act_75",
+    "layerId": "lyr",
+    "gainDb": -1.84720338601619,
+    "pitchSemitones": 1.338242830708623
+  },
+  {
+    "type": "voice_start",
+    "at": 75,
+    "eventId": "evt_play",
+    "instanceId": "act_76",
+    "layerId": "lyr",
+    "gainDb": -0.3775542685762048,
+    "pitchSemitones": -1.2441687667742372
+  },
+  {
+    "type": "voice_start",
+    "at": 76,
+    "eventId": "evt_play",
+    "instanceId": "act_77",
+    "layerId": "lyr",
+    "gainDb": -1.1143800765275955,
+    "pitchSemitones": -1.4915678687393665
+  },
+  {
+    "type": "voice_start",
+    "at": 77,
+    "eventId": "evt_play",
+    "instanceId": "act_78",
+    "layerId": "lyr",
+    "gainDb": -1.4445850104093552,
+    "pitchSemitones": 0.3914008205756545
+  },
+  {
+    "type": "voice_start",
+    "at": 78,
+    "eventId": "evt_play",
+    "instanceId": "act_79",
+    "layerId": "lyr",
+    "gainDb": -1.639125811867416,
+    "pitchSemitones": -0.9743093950673938
+  },
+  {
+    "type": "voice_start",
+    "at": 79,
+    "eventId": "evt_play",
+    "instanceId": "act_80",
+    "layerId": "lyr",
+    "gainDb": -1.4124613525345922,
+    "pitchSemitones": 0.4133905963972211
+  },
+  {
+    "type": "voice_start",
+    "at": 80,
+    "eventId": "evt_play",
+    "instanceId": "act_81",
+    "layerId": "lyr",
+    "gainDb": -0.6938780536875129,
+    "pitchSemitones": 1.835081291384995
+  },
+  {
+    "type": "voice_start",
+    "at": 81,
+    "eventId": "evt_play",
+    "instanceId": "act_82",
+    "layerId": "lyr",
+    "gainDb": -1.9007416926324368,
+    "pitchSemitones": -0.7149415602907538
+  },
+  {
+    "type": "voice_start",
+    "at": 82,
+    "eventId": "evt_play",
+    "instanceId": "act_83",
+    "layerId": "lyr",
+    "gainDb": -1.0819278853014112,
+    "pitchSemitones": 0.4157230705022812
+  },
+  {
+    "type": "voice_start",
+    "at": 83,
+    "eventId": "evt_play",
+    "instanceId": "act_84",
+    "layerId": "lyr",
+    "gainDb": -1.5866418667137623,
+    "pitchSemitones": 0.6204338651150465
+  },
+  {
+    "type": "voice_start",
+    "at": 84,
+    "eventId": "evt_play",
+    "instanceId": "act_85",
+    "layerId": "lyr",
+    "gainDb": -2.894088857807219,
+    "pitchSemitones": 1.502821103669703
+  },
+  {
+    "type": "voice_start",
+    "at": 85,
+    "eventId": "evt_play",
+    "instanceId": "act_86",
+    "layerId": "lyr",
+    "gainDb": -2.9834727505221963,
+    "pitchSemitones": 1.9929503630846739
+  },
+  {
+    "type": "voice_start",
+    "at": 86,
+    "eventId": "evt_play",
+    "instanceId": "act_87",
+    "layerId": "lyr",
+    "gainDb": -0.5542144495993853,
+    "pitchSemitones": -1.2689231541007757
+  },
+  {
+    "type": "voice_start",
+    "at": 87,
+    "eventId": "evt_play",
+    "instanceId": "act_88",
+    "layerId": "lyr",
+    "gainDb": -2.4621808249503374,
+    "pitchSemitones": -1.4123054780066013
+  },
+  {
+    "type": "voice_start",
+    "at": 88,
+    "eventId": "evt_play",
+    "instanceId": "act_89",
+    "layerId": "lyr",
+    "gainDb": -2.923683639615774,
+    "pitchSemitones": -1.4552254071459174
+  },
+  {
+    "type": "voice_start",
+    "at": 89,
+    "eventId": "evt_play",
+    "instanceId": "act_90",
+    "layerId": "lyr",
+    "gainDb": -2.960341447032988,
+    "pitchSemitones": -1.179783558472991
+  },
+  {
+    "type": "voice_start",
+    "at": 90,
+    "eventId": "evt_play",
+    "instanceId": "act_91",
+    "layerId": "lyr",
+    "gainDb": -2.17236119043082,
+    "pitchSemitones": -0.3097987165674567
+  },
+  {
+    "type": "voice_start",
+    "at": 91,
+    "eventId": "evt_play",
+    "instanceId": "act_92",
+    "layerId": "lyr",
+    "gainDb": -0.6806436059996486,
+    "pitchSemitones": -1.2122588623315096
+  },
+  {
+    "type": "voice_start",
+    "at": 92,
+    "eventId": "evt_play",
+    "instanceId": "act_93",
+    "layerId": "lyr",
+    "gainDb": -1.254070489667356,
+    "pitchSemitones": 0.948594625107944
+  },
+  {
+    "type": "voice_start",
+    "at": 93,
+    "eventId": "evt_play",
+    "instanceId": "act_94",
+    "layerId": "lyr",
+    "gainDb": -2.168498364277184,
+    "pitchSemitones": -1.0263735875487328
+  },
+  {
+    "type": "voice_start",
+    "at": 94,
+    "eventId": "evt_play",
+    "instanceId": "act_95",
+    "layerId": "lyr",
+    "gainDb": -2.229003231972456,
+    "pitchSemitones": 0.25917487498372793
+  },
+  {
+    "type": "voice_start",
+    "at": 95,
+    "eventId": "evt_play",
+    "instanceId": "act_96",
+    "layerId": "lyr",
+    "gainDb": -1.8536762548610568,
+    "pitchSemitones": 0.43933244328945875
+  },
+  {
+    "type": "voice_start",
+    "at": 96,
+    "eventId": "evt_play",
+    "instanceId": "act_97",
+    "layerId": "lyr",
+    "gainDb": -0.09880126360803843,
+    "pitchSemitones": -1.3093621479347348
+  },
+  {
+    "type": "voice_start",
+    "at": 97,
+    "eventId": "evt_play",
+    "instanceId": "act_98",
+    "layerId": "lyr",
+    "gainDb": -0.11297447420656681,
+    "pitchSemitones": -0.2981008440256119
+  },
+  {
+    "type": "voice_start",
+    "at": 98,
+    "eventId": "evt_play",
+    "instanceId": "act_99",
+    "layerId": "lyr",
+    "gainDb": -1.0477942330762744,
+    "pitchSemitones": -0.05181186459958553
+  },
+  {
+    "type": "voice_start",
+    "at": 99,
+    "eventId": "evt_play",
+    "instanceId": "act_100",
+    "layerId": "lyr",
+    "gainDb": -3.5348738143220544,
+    "pitchSemitones": -1.889083738438785
+  }
+]

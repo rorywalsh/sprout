@@ -1,0 +1,42 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_scatter_seed",
+  "name": "Scatter / seed",
+  "events": [
+    {
+      "id": "evt_scatter",
+      "name": "Scatter",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "startTime": 0,
+          "duration": 2,
+          "scatter": {
+            "items": [
+              {
+                "id": "a",
+                "audio": "audio/tone.ogg"
+              },
+              {
+                "id": "b",
+                "audio": "audio/tone.ogg"
+              },
+              {
+                "id": "c",
+                "audio": "audio/tone.ogg"
+              }
+            ],
+            "spawnRate": 8,
+            "spawnRateRandom": 0.3,
+            "panSpread": 0.5,
+            "gainRandomDb": 4,
+            "pitchRandomSemitones": 2,
+            "maxConcurrent": 200
+          }
+        }
+      ]
+    }
+  ]
+}

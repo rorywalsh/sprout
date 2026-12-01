@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@sprout/core": "workspace:*",
-    "@sprout/player": "workspace:*"
+    "@sprout/player": "workspace:*",
+    "@sprout/validator": "workspace:*"
   }
 }

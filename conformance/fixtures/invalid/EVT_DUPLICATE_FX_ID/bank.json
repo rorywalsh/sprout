@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_invalid",
+  "name": "Invalid",
+  "events": [
+    {
+      "id": "evt",
+      "name": "Event",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "audio": "audio/tone.wav"
+        }
+      ],
+      "fx": [
+        {
+          "id": "f",
+          "type": "gain",
+          "params": {
+            "gainDb": 0
+          }
+        },
+        {
+          "id": "f",
+          "type": "gain",
+          "params": {
+            "gainDb": 0
+          }
+        }
+      ]
+    }
+  ]
+}

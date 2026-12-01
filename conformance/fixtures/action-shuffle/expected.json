@@ -11,7 +11,9 @@
     "eventId": "evt_play",
     "instanceId": "act_1",
     "layerId": "lyr",
-    "itemId": "a"
+    "itemId": "a",
+    "gainDb": 0,
+    "pitchSemitones": 0
   },
   {
     "type": "variation",
@@ -25,7 +27,9 @@
     "eventId": "evt_play",
     "instanceId": "act_2",
     "layerId": "lyr",
-    "itemId": "b"
+    "itemId": "b",
+    "gainDb": 0,
+    "pitchSemitones": 0
   },
   {
     "type": "variation",
@@ -39,6 +43,8 @@
     "eventId": "evt_play",
     "instanceId": "act_3",
     "layerId": "lyr",
-    "itemId": "c"
+    "itemId": "c",
+    "gainDb": 0,
+    "pitchSemitones": 0
   }
 ]

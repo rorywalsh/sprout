@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_protocol_stub",
+  "name": "Protocol stub",
+  "events": [
+    {
+      "id": "evt_play",
+      "name": "Play",
+      "type": "action",
+      "layers": [{ "id": "lyr", "audio": "audio/tone.wav" }]
+    }
+  ]
+}

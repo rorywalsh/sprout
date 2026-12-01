@@ -7,5 +7,9 @@
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/**/*.test.ts"],
-  "references": [{ "path": "../../packages/core" }, { "path": "../../packages/player" }]
+  "references": [
+    { "path": "../../packages/core" },
+    { "path": "../../packages/player" },
+    { "path": "../../packages/validator" }
+  ]
 }

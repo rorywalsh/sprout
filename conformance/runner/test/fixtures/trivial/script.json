@@ -1,0 +1,5 @@
+{
+  "seed": 1,
+  "duration": 0,
+  "steps": [{ "at": 0, "op": "trigger", "event": "evt_play" }]
+}

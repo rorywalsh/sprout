@@ -166,7 +166,20 @@ export function jumpTransport(
   clock: number,
 ): TransportStep {
   const segment = segmentOf(event, segmentId)
-  if (segment === undefined) return { state, observations: [] }
+  if (segment === undefined) {
+    // JMP-6: reject before any state changes, and tell the host why.
+    return {
+      state,
+      observations: [
+        {
+          type: 'diagnostic',
+          at: clock,
+          code: 'JMP_UNKNOWN_SEGMENT',
+          message: `Unknown segment "${segmentId}".`,
+        },
+      ],
+    }
+  }
 
   return {
     state: {

@@ -1,0 +1,920 @@
+[
+  {
+    "type": "spawn",
+    "at": 3.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 5.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 5.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 5.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 5.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 6.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 7.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 8.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 8.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 8.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 8.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 8.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 8.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 8.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 8.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 8.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.05,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.15,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.25,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.35,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.45,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.55,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.65,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.75,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.85,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 9.95,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.05,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.15,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.25,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.35,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.45,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.55,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.65,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.75,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.85,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 10.95,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.05,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.15,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.25,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.35,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.45,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.55,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.65,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.75,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.85,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 11.95,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  }
+]

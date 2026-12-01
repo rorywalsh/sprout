@@ -1,0 +1,120 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(sprout_reaper_ext LANGUAGES CXX)
+
+if(APPLE)
+  enable_language(OBJCXX)
+endif()
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_OBJCXX_STANDARD 17)
+
+include(cmake/FetchDependencies.cmake)
+
+# Copy the built extension into REAPER's per-user plug-ins folder. Leave the path
+# empty to disable; CI does so automatically.
+if(DEFINED ENV{CI})
+  set(SPROUT_REAPER_USER_PLUGINS_DEFAULT "")
+elseif(APPLE)
+  set(SPROUT_REAPER_USER_PLUGINS_DEFAULT "$ENV{HOME}/Library/Application Support/REAPER/UserPlugins")
+elseif(WIN32)
+  file(TO_CMAKE_PATH "$ENV{APPDATA}/REAPER/UserPlugins" SPROUT_REAPER_USER_PLUGINS_DEFAULT)
+else()
+  set(SPROUT_REAPER_USER_PLUGINS_DEFAULT "")
+endif()
+
+set(SPROUT_REAPER_USER_PLUGINS "${SPROUT_REAPER_USER_PLUGINS_DEFAULT}" CACHE PATH
+  "REAPER UserPlugins directory for the post-build install (empty disables)")
+
+set(SPROUT_SOURCES
+  src/entry.cpp
+  src/ui.cpp
+  src/capabilities.cpp
+  src/reaper_api.cpp
+  src/reaper_layout.cpp
+)
+
+add_library(sprout_model STATIC src/model/model.cpp)
+target_include_directories(sprout_model SYSTEM PRIVATE
+  "${REAPER_SDK_DIR}"
+  "${WDL_SOURCE_DIR}/WDL"
+)
+target_include_directories(sprout_model PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+
+add_library(sprout_layout STATIC src/layout/layout.cpp)
+target_include_directories(sprout_layout PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+
+enable_testing()
+add_executable(sprout_model_tests tests/model_tests.cpp)
+target_link_libraries(sprout_model_tests PRIVATE sprout_model)
+target_compile_definitions(sprout_model_tests PRIVATE
+  SPROUT_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../conformance/fixtures"
+  SPROUT_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../schema/examples"
+)
+target_include_directories(sprout_model_tests SYSTEM PRIVATE "${WDL_SOURCE_DIR}/WDL")
+
+add_test(NAME model COMMAND sprout_model_tests)
+
+add_executable(sprout_layout_tests tests/layout_tests.cpp)
+target_link_libraries(sprout_layout_tests PRIVATE sprout_layout)
+add_test(NAME layout COMMAND sprout_layout_tests)
+
+if(APPLE)
+  add_library(reaper_sprout MODULE
+    ${SPROUT_SOURCES}
+    "${WDL_SOURCE_DIR}/WDL/swell/swell-modstub.mm"
+  )
+  set_source_files_properties("${WDL_SOURCE_DIR}/WDL/swell/swell-modstub.mm"
+    PROPERTIES COMPILE_OPTIONS "-w"
+  )
+  target_compile_definitions(reaper_sprout PRIVATE SWELL_PROVIDED_BY_APP=1)
+  target_include_directories(reaper_sprout SYSTEM PRIVATE
+    "${REAPER_SDK_DIR}"
+    "${WDL_SOURCE_DIR}/WDL/swell"
+    "${WDL_SOURCE_DIR}/WDL"
+  )
+  target_link_libraries(reaper_sprout PRIVATE
+    sprout_model
+    sprout_layout
+    "-framework Cocoa"
+    "-framework Foundation"
+  )
+  set_target_properties(reaper_sprout PROPERTIES
+    PREFIX ""
+    SUFFIX ".dylib"
+    OUTPUT_NAME "reaper_sprout"
+  )
+elseif(WIN32)
+  add_library(reaper_sprout MODULE ${SPROUT_SOURCES})
+  target_compile_definitions(reaper_sprout PRIVATE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+    _CRT_SECURE_NO_WARNINGS
+  )
+  target_include_directories(reaper_sprout SYSTEM PRIVATE "${REAPER_SDK_DIR}")
+  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout user32 gdi32)
+  set_target_properties(reaper_sprout PROPERTIES
+    PREFIX ""
+    SUFFIX ".dll"
+    OUTPUT_NAME "reaper_sprout"
+  )
+else()
+  message(FATAL_ERROR "The native extension targets Windows and macOS (plan.md §8.1).")
+endif()
+
+target_compile_options(reaper_sprout PRIVATE
+  $<$<CXX_COMPILER_ID:MSVC>:/W4>
+  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra>
+)
+
+if(SPROUT_REAPER_USER_PLUGINS)
+  add_custom_command(TARGET reaper_sprout POST_BUILD
+    COMMAND ${CMAKE_COMMAND}
+      "-DSOURCE=$<TARGET_FILE:reaper_sprout>"
+      "-DDEST=${SPROUT_REAPER_USER_PLUGINS}/$<TARGET_FILE_NAME:reaper_sprout>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/InstallPlugin.cmake"
+    COMMENT "Installing Sprout extension into REAPER UserPlugins"
+    VERBATIM
+  )
+endif()

@@ -1,0 +1,137 @@
+[
+  {
+    "type": "spawn",
+    "at": 0.155193,
+    "layerId": "lyr",
+    "itemId": "c",
+    "pan": -0.49915608507581055,
+    "gainDb": -1.938571399077773,
+    "pitchSemitones": 0.3918445063754916
+  },
+  {
+    "type": "spawn",
+    "at": 0.30896,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": 0.2981815754901618,
+    "gainDb": -0.6478589922189713,
+    "pitchSemitones": 0.019533530808985233
+  },
+  {
+    "type": "spawn",
+    "at": 0.426952,
+    "layerId": "lyr",
+    "itemId": "c",
+    "pan": -0.35620026639662683,
+    "gainDb": -3.6977206291630864,
+    "pitchSemitones": 0.8684127731248736
+  },
+  {
+    "type": "spawn",
+    "at": 0.563983,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": -0.307023263303563,
+    "gainDb": -0.1457964014261961,
+    "pitchSemitones": -1.5664788065478206
+  },
+  {
+    "type": "spawn",
+    "at": 0.675067,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.1971161556430161,
+    "gainDb": -2.0418357998132706,
+    "pitchSemitones": 0.33164615649729967
+  },
+  {
+    "type": "spawn",
+    "at": 0.793292,
+    "layerId": "lyr",
+    "itemId": "c",
+    "pan": -0.11996126896701753,
+    "gainDb": -3.847610890865326,
+    "pitchSemitones": 1.5045808013528585
+  },
+  {
+    "type": "spawn",
+    "at": 0.929108,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": 0.40456511778756976,
+    "gainDb": -1.1526177218183875,
+    "pitchSemitones": 0.41122189722955227
+  },
+  {
+    "type": "spawn",
+    "at": 1.085721,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.04889996652491391,
+    "gainDb": -2.151671123690903,
+    "pitchSemitones": 0.9873021366074681
+  },
+  {
+    "type": "spawn",
+    "at": 1.204383,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": -0.32678153878077865,
+    "gainDb": -1.772108742967248,
+    "pitchSemitones": 1.1019592182710767
+  },
+  {
+    "type": "spawn",
+    "at": 1.342969,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.45510097895748913,
+    "gainDb": -2.914902781136334,
+    "pitchSemitones": -0.2074766969308257
+  },
+  {
+    "type": "spawn",
+    "at": 1.462971,
+    "layerId": "lyr",
+    "itemId": "c",
+    "pan": 0.2533829309977591,
+    "gainDb": -3.984713578596711,
+    "pitchSemitones": -0.44045385997742414
+  },
+  {
+    "type": "spawn",
+    "at": 1.594026,
+    "layerId": "lyr",
+    "itemId": "b",
+    "pan": -0.43722960259765387,
+    "gainDb": -2.8832834167405963,
+    "pitchSemitones": -0.8224641978740692
+  },
+  {
+    "type": "spawn",
+    "at": 1.743415,
+    "layerId": "lyr",
+    "itemId": "c",
+    "pan": 0.47733787703327835,
+    "gainDb": -2.3136292761191726,
+    "pitchSemitones": -1.1184910265728831
+  },
+  {
+    "type": "spawn",
+    "at": 1.851106,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.4388853698037565,
+    "gainDb": -1.7100477032363415,
+    "pitchSemitones": -0.17202525306493044
+  },
+  {
+    "type": "spawn",
+    "at": 1.973429,
+    "layerId": "lyr",
+    "itemId": "c",
+    "pan": -0.4180353635456413,
+    "gainDb": -0.7292691608890891,
+    "pitchSemitones": 1.9980376791208982
+  }
+]

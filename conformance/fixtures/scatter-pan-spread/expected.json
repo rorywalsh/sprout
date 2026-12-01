@@ -1,0 +1,902 @@
+[
+  {
+    "type": "spawn",
+    "at": 0.05,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.1786057585850358,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.47063802438788116,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.15,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.19961215765215456,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.28365657408721745,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.25,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.026486611692234874,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.08500357973389328,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.35,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.3888271797914058,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.3768005999736488,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.45,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.341246742522344,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.46465545357204974,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.55,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.17606092966161668,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.10421636770479381,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.65,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.0767898594494909,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.2060466925613582,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.75,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.06828737515024841,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.24116314272396266,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.85,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.1522757967468351,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.4799939531367272,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.95,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.4882991414051503,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.33857762021943927,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.05,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.3306592386215925,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.2468081875704229,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.15,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.39835699344985187,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.49806801695376635,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.25,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.06708150915801525,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.005052924854680896,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.35,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.12325703864917159,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.025074032600969076,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.45,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.016493487637490034,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.4251261977478862,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.55,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.0037029024679213762,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.2831097305752337,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.65,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.10833455272950232,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.11157934437505901,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.75,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.4984525099862367,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.12134431232698262,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.85,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.23569352203048766,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.382031406275928,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.95,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.31583053967915475,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.13752275495789945,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.05,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.11801948165521026,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.24089250387623906,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.15,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.3704975841101259,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.02446603192947805,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.25,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.43224714510142803,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.3387953098863363,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.35,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.3947543893009424,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.24806952569633722,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.45,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.2216375432908535,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.4944883263669908,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.55,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.4701143759302795,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.31843214854598045,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.65,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.266753142233938,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.3177778166718781,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.75,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.31015390949323773,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.26718467311002314,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.85,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.182643826585263,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.3775862220209092,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.95,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.4812615145929158,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.1345940288156271,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.05,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.3680100943893194,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.2845882400870323,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.15,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.1725411508232355,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.07130129029974341,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.25,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.061896033119410276,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.27314254455268383,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.35,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.47394550731405616,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.025279235327616334,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.45,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.15699247899465263,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.20351844932883978,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.55,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.3362986696884036,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.4694105244707316,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.65,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.02413430600427091,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.48689642176032066,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.75,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.06441366975195706,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.30971655366010964,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.85,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.19995875493623316,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.40121668903157115,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 3.95,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.20671754027716815,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.18132227077148855,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.05,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.1275150973815471,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.09553238051012158,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.15,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.3991112015210092,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.14582258090376854,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.25,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.3763059612829238,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.10464667435735464,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.35,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.05946328886784613,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.42940850113518536,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.45,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.4797411619219929,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.2298184239771217,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.55,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.19892102922312915,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.09377808286808431,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.65,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.24299884284846485,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.07270154426805675,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.75,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.15771602815948427,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.29152101231738925,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.85,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.21375546883791685,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.1802810791414231,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 4.95,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": -0.4596163392998278,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0.08840872230939567,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  }
+]

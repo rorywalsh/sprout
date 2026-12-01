@@ -1,6 +1,7 @@
 import type { Bank } from '@sprout/core'
-import { createHeadlessRuntime } from '@sprout/player'
 import type { Observation } from '@sprout/player'
+
+import type { BankAdapter } from './adapter.js'
 
 export type ScriptStep =
   | { readonly at: number; readonly op: 'trigger'; readonly event: string }
@@ -10,6 +11,7 @@ export type ScriptStep =
       readonly op: 'jump'
       readonly instance: string
       readonly segment: string
+      readonly crossfadeSec?: number
     }
   | { readonly at: number; readonly op: 'stop'; readonly instance: string }
   | { readonly at: number; readonly op: 'parameter'; readonly name: string; readonly value: number }
@@ -21,10 +23,22 @@ export interface FixtureScript {
   readonly steps: readonly ScriptStep[]
 }
 
-/** Execute a fixture script against the headless reference runtime. */
-export function executeScript(bank: Bank, script: FixtureScript): Observation[] {
-  const runtime = createHeadlessRuntime(bank, { seed: script.seed })
-  const aliases = new Map<string, string>()
+export interface ExecuteOptions {
+  /** Absolute path to the bundle directory, passed through to the adapter on load. */
+  readonly bundle: string
+}
+
+/**
+ * Execute a fixture script against any adapter. The script is the only place time appears:
+ * steps run in `at` order, then the clock advances to `duration` (or the last step, if later).
+ */
+export async function executeScript(
+  bank: Bank,
+  script: FixtureScript,
+  adapter: BankAdapter,
+  options: ExecuteOptions,
+): Promise<Observation[]> {
+  await adapter.load(bank, { seed: script.seed, bundle: options.bundle })
 
   const ordered = script.steps
     .map((step, index) => ({ step, index }))
@@ -34,36 +48,35 @@ export function executeScript(bank: Bank, script: FixtureScript): Observation[] 
 
   for (const { step } of ordered) {
     if (step.at < clock) throw new Error(`Script steps must be ordered by time (${step.at}).`)
-    runtime.advance(step.at)
     clock = step.at
 
     switch (step.op) {
       case 'trigger':
-        runtime.trigger(step.event, step.at)
+        await adapter.trigger(step.event, step.at)
         break
       case 'start':
-        aliases.set(step.as, runtime.startTimeline(step.event, step.at))
+        await adapter.startTimeline(step.event, step.at, step.as)
         break
-      case 'jump': {
-        const instance = aliases.get(step.instance)
-        if (instance === undefined) throw new Error(`Unknown instance "${step.instance}".`)
-        runtime.goto(instance, step.segment, step.at)
+      case 'jump':
+        await adapter.gotoSegment(
+          step.instance,
+          step.segment,
+          step.at,
+          step.crossfadeSec === undefined ? undefined : { crossfadeSec: step.crossfadeSec },
+        )
         break
-      }
-      case 'stop': {
-        const instance = aliases.get(step.instance)
-        if (instance === undefined) throw new Error(`Unknown instance "${step.instance}".`)
-        runtime.stop(instance)
+      case 'stop':
+        await adapter.stop(step.instance, step.at)
         break
-      }
       case 'parameter':
-        runtime.setParameter(step.name, step.value)
+        await adapter.setParameter(step.name, step.value, step.at)
         break
       case 'advance':
+        await adapter.advance(step.at)
         break
     }
   }
 
-  runtime.advance(Math.max(script.duration, clock))
-  return [...runtime.log.entries]
+  await adapter.advance(Math.max(script.duration, clock))
+  return await adapter.takeLog()
 }

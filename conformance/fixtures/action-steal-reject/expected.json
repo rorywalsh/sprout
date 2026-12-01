@@ -1,0 +1,20 @@
+[
+  {
+    "type": "voice_start",
+    "at": 0,
+    "eventId": "evt_play",
+    "instanceId": "act_1",
+    "layerId": "lyr",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "voice_start",
+    "at": 0.01,
+    "eventId": "evt_play",
+    "instanceId": "act_2",
+    "layerId": "lyr",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  }
+]

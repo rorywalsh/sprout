@@ -90,6 +90,43 @@ describe('transport', () => {
     ])
   })
 
+  it('rejects an unknown jump before any state changes (JMP-6)', () => {
+    const value = event([segment('a', 0, 4)], 'a')
+    const start = createTransport(value)
+    const step = jumpTransport(start.state, value, 'ghost', 2)
+
+    expect(step.state).toBe(start.state)
+    expect(step.observations).toEqual([
+      {
+        type: 'diagnostic',
+        at: 2,
+        code: 'JMP_UNKNOWN_SEGMENT',
+        message: 'Unknown segment "ghost".',
+      },
+    ])
+  })
+
+  it('applies a same-block jump before end-of-segment handling', () => {
+    const value = event([segment('a', 0, 4, true), segment('b', 4, 8)], 'a')
+    const start = createTransport(value)
+    const jumped = jumpTransport(start.state, value, 'b', 3.99)
+    const step = advanceTransport(jumped.state, value, 4.01)
+
+    expect(step.observations).toEqual([])
+    expect(step.state.segmentId).toBe('b')
+    expect(transportPosition(step.state, 4.01)).toBeCloseTo(4.02)
+  })
+
+  it('seeks to the right position after several missed loops', () => {
+    const value = event([segment('a', 0, 4, true)], 'a')
+    const start = createTransport(value)
+    const step = advanceTransport(start.state, value, 12.5)
+
+    expect(step.state.segmentId).toBe('a')
+    expect(step.state.pass).toBe(1)
+    expect(transportPosition(step.state, 12.5)).toBeCloseTo(0.5)
+  })
+
   it('restarts the current segment when jumping to it', () => {
     const value = event([segment('a', 0, 4)], 'a')
     const start = createTransport(value)

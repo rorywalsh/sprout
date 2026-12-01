@@ -27,7 +27,12 @@ export interface Runtime {
   /** Start a timeline and return its instance id. */
   startTimeline(eventId: string, at?: number): string
   /** Jump a timeline to another segment, crossfading voices (JMP-2). */
-  goto(instanceId: string, segmentId: string, at?: number): void
+  goto(
+    instanceId: string,
+    segmentId: string,
+    at?: number,
+    options?: { readonly crossfadeSec?: number },
+  ): void
   stopTimeline(instanceId: string, at?: number): void
   stopVoice(voiceId: string, at?: number): void
   setParameter(name: string, value: number): void
@@ -36,11 +41,18 @@ export interface Runtime {
   isRunning(id: string): boolean
   readonly voices: ReadonlyMap<string, RuntimeVoiceInfo>
   readonly supportedFxTypes: readonly string[]
+  readonly supportedCodecs: readonly string[]
 }
 
 const LOOKAHEAD = 0.1
 
-const SUPPORTED_FX_TYPES = [
+/** Required v1 codecs decoded by the browser path (plan.md D10). */
+export const SUPPORTED_CODECS = ['wav', 'ogg'] as const
+
+/** Short click-safe fade at voice starts/stops (EVT-12), capped by the schema. */
+const edgeFade = (event: Event): number => Math.min(0.1, Math.max(0, event.edgeFadeSec ?? 0.005))
+
+export const SUPPORTED_FX_TYPES = [
   'gain',
   'lowpass',
   'highpass',
@@ -206,6 +218,7 @@ export async function createRuntime(
       rng,
       selection,
     })
+    voice.fadeIn(now, edgeFade(event))
 
     counter += 1
     const id = `voice_${counter}`
@@ -254,6 +267,7 @@ export async function createRuntime(
 
     const now = nowOf(at)
     const voice = buildPass({ event, startedAt: now }, segment, now, 0)
+    voice.fadeIn(now, edgeFade(event))
 
     counter += 1
     const id = `timeline_${counter}`
@@ -320,7 +334,12 @@ export async function createRuntime(
     scheduleNext(instance)
   }
 
-  const goto = (instanceId: string, segmentId: string, at?: number): void => {
+  const goto = (
+    instanceId: string,
+    segmentId: string,
+    at?: number,
+    options?: { readonly crossfadeSec?: number },
+  ): void => {
     const instance = timelines.get(instanceId)
     if (instance === undefined) return
 
@@ -328,11 +347,13 @@ export async function createRuntime(
     if (segment === undefined) return
 
     const now = nowOf(at)
-    const crossfade = instance.event.defaultCrossfadeSec ?? 0.05
+    const requested = options?.crossfadeSec ?? instance.event.defaultCrossfadeSec ?? 0.05
+    // crossfadeSec = 0 is a hard switch, still bounded by the edge fade (JMP-2, EVT-12).
+    const fade = requested > 0 ? requested : edgeFade(instance.event)
 
-    instance.voice.stop(now, crossfade)
+    instance.voice.stop(now, fade)
     const voice = buildPass(instance, segment, now, instance.pass + 1)
-    voice.fadeIn(now, crossfade)
+    voice.fadeIn(now, fade)
 
     instance.segmentId = segment.id
     instance.pass += 1
@@ -405,5 +426,6 @@ export async function createRuntime(
       return combined
     },
     supportedFxTypes: SUPPORTED_FX_TYPES,
+    supportedCodecs: SUPPORTED_CODECS,
   }
 }

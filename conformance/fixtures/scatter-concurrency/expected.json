@@ -1,0 +1,439 @@
+[
+  {
+    "type": "spawn",
+    "at": 0.05,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.15,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 0.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.25,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.35,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.45,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.55,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.65,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.75,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.85,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 0.95,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn",
+    "at": 1.05,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.15,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 1.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.25,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.35,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.45,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.55,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.65,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.75,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.85,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 1.95,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn",
+    "at": 2.05,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.1,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.15,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn",
+    "at": 2.2,
+    "layerId": "lyr",
+    "itemId": "a",
+    "pan": 0,
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.25,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.3,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.35,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.4,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.45,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.5,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.55,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.6,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.65,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.7,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.75,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.8,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.85,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.9,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  },
+  {
+    "type": "spawn_skipped",
+    "at": 2.95,
+    "layerId": "lyr",
+    "itemId": "a",
+    "reason": "maxConcurrent"
+  }
+]

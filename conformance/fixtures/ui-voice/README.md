@@ -1,6 +1,30 @@
-# UI voice fixture (placeholder)
+# UI voice fixture
 
-Short UI prompts only. A longer vocal phrase lives in `../voice-phrase/`; this directory
-is for 0.3–2 s prompts.
+Short emotional UI prompts, one file per feeling, intended for round-robin action playback.
 
-sw_FeelingsVocalized.wav by jppi_Stu -- https://freesound.org/s/432229/ -- License: Attribution 4.0
+**Status: audio pending re-export.** The files currently in this directory were exported from
+Audacity with the wrong selection (seven copies of the same 17.7 s track), so they are not
+committed and there is no `bank.json` yet.
+
+Expected layout once re-exported:
+
+```
+ui-voice/
+├─ bank.json            # action event, round_robin over the prompts
+├─ ATTRIBUTION.md
+└─ audio/
+   ├─ anger.ogg
+   ├─ bored.ogg
+   ├─ confusion.ogg
+   ├─ fatigue.ogg
+   ├─ happiness.ogg
+   ├─ hatred.ogg
+   ├─ love.ogg
+   └─ scared.ogg
+```
+
+Requirements for the re-export:
+
+- One clip per file, 0.3–2 s, 44.1 or 48 kHz, mono or stereo, Ogg Vorbis.
+- Names are lowercase `[a-z0-9._-]`, e.g. `audio/anger.ogg`.
+- Licence and source are in `ATTRIBUTION.md`; keep the audio out of git until it is correct.

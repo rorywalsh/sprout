@@ -175,3 +175,107 @@ describe('web audio runtime', () => {
     expect(runtime.supportedFxTypes).toContain('compressor')
   })
 })
+
+const timelineBank = (loop = false): Bank => ({
+  schemaVersion: '1.0.0',
+  bankId: 'bank_timeline',
+  name: 'Timeline',
+  events: [
+    {
+      id: 'evt_bed',
+      name: 'Bed',
+      type: 'timeline',
+      duration: 8,
+      startSegmentId: 'a',
+      segments: [
+        { id: 'a', name: 'A', start: 0, end: 4, loop },
+        { id: 'b', name: 'B', start: 4, end: 8, loop: false },
+      ],
+      layers: [{ id: 'lyr', audio: 'audio/a.ogg' }],
+    },
+  ],
+})
+
+const longLoader: AudioLoader = {
+  async load() {
+    return new ArrayBuffer(768000) // fake decode: 8 seconds
+  },
+}
+
+describe('timeline audio', () => {
+  it('schedules the start segment and the next pass before the boundary', async () => {
+    const fake = new FakeAudioContext()
+    const runtime = await createRuntime(asAudioContext(fake), timelineBank(), {
+      loader: longLoader,
+    })
+
+    runtime.startTimeline('evt_bed', 0)
+    expect(fake.sources).toHaveLength(1)
+    expect(fake.sources[0]!.starts[0]).toEqual({ when: 0, offset: 0, duration: 4 })
+
+    runtime.update(3.95)
+    expect(fake.sources).toHaveLength(2)
+    expect(fake.sources[1]!.starts[0]).toEqual({ when: 4, offset: 4, duration: 4 })
+  })
+
+  it('repeats a looping segment from its start', async () => {
+    const fake = new FakeAudioContext()
+    const runtime = await createRuntime(asAudioContext(fake), timelineBank(true), {
+      loader: longLoader,
+    })
+
+    runtime.startTimeline('evt_bed', 0)
+    runtime.update(3.95)
+
+    expect(fake.sources[1]!.starts[0]).toEqual({ when: 4, offset: 0, duration: 4 })
+  })
+
+  it('crossfades when jumping to another segment', async () => {
+    const fake = new FakeAudioContext()
+    const runtime = await createRuntime(asAudioContext(fake), timelineBank(), {
+      loader: longLoader,
+    })
+
+    const id = runtime.startTimeline('evt_bed', 0)
+    runtime.goto(id, 'b', 1)
+
+    expect(fake.sources[1]!.starts[0]).toEqual({ when: 1, offset: 4, duration: 4 })
+    expect(fake.sources[0]!.stops).toContain(1.05)
+    expect(
+      fake.gains.some((node) => node.gain.events.some((event) => event.method === 'setValueCurve')),
+    ).toBe(true)
+  })
+
+  it('finishes at the end of a non-looping timeline', async () => {
+    const bank: Bank = {
+      ...timelineBank(),
+      events: [
+        {
+          ...timelineBank().events[0]!,
+          segments: [{ id: 'a', name: 'A', start: 0, end: 4, loop: false }],
+          startSegmentId: 'a',
+        },
+      ],
+    }
+    const fake = new FakeAudioContext()
+    const runtime = await createRuntime(asAudioContext(fake), bank, { loader: longLoader })
+
+    const id = runtime.startTimeline('evt_bed', 0)
+    runtime.update(3.95)
+
+    expect(runtime.isRunning(id)).toBe(false)
+  })
+
+  it('stops a timeline', async () => {
+    const fake = new FakeAudioContext()
+    const runtime = await createRuntime(asAudioContext(fake), timelineBank(), {
+      loader: longLoader,
+    })
+
+    const id = runtime.startTimeline('evt_bed', 0)
+    runtime.stopTimeline(id, 0.5)
+
+    expect(runtime.isRunning(id)).toBe(false)
+    expect(fake.sources[0]!.stops).toContain(0.55)
+  })
+})

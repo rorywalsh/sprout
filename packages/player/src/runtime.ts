@@ -1,4 +1,4 @@
-import type { Bank, Event } from '@sprout/core'
+import type { Bank, Event, Segment } from '@sprout/core'
 
 import { createBufferCache } from './audio/buffers.js'
 import type { AudioLoader } from './audio/buffers.js'
@@ -16,6 +16,7 @@ export interface RuntimeOptions {
 export interface RuntimeVoiceInfo {
   readonly id: string
   readonly eventId: string
+  readonly kind: 'action' | 'timeline'
   readonly startedAt: number
   readonly endsAt: number
 }
@@ -23,13 +24,21 @@ export interface RuntimeVoiceInfo {
 export interface Runtime {
   /** Fire an action event. Returns false when the voice limit rejects it. */
   trigger(eventId: string, at?: number): boolean
+  /** Start a timeline and return its instance id. */
+  startTimeline(eventId: string, at?: number): string
+  /** Jump a timeline to another segment, crossfading voices (JMP-2). */
+  goto(instanceId: string, segmentId: string, at?: number): void
+  stopTimeline(instanceId: string, at?: number): void
   stopVoice(voiceId: string, at?: number): void
   setParameter(name: string, value: number): void
-  /** Apply timeline envelopes and release finished voices. Call from a scheduler. */
+  /** Schedule the next timeline pass, apply envelopes and release voices. */
   update(now?: number): void
+  isRunning(id: string): boolean
   readonly voices: ReadonlyMap<string, RuntimeVoiceInfo>
   readonly supportedFxTypes: readonly string[]
 }
+
+const LOOKAHEAD = 0.1
 
 const SUPPORTED_FX_TYPES = [
   'gain',
@@ -73,10 +82,29 @@ const layerEnd = (
 const voiceEnd = (event: Event, buffers: ReadonlyMap<string, AudioBuffer>): number =>
   Math.max(0, ...event.layers.map((layer) => layerEnd(layer, buffers)))
 
+const timelineSegments = (event: Event): readonly Segment[] => event.segments ?? []
+
+const segmentOf = (event: Event, segmentId: string | null): Segment | undefined =>
+  segmentId === null
+    ? undefined
+    : timelineSegments(event).find((segment) => segment.id === segmentId)
+
+interface TimelineInstance {
+  readonly id: string
+  readonly event: Event
+  segmentId: string
+  pass: number
+  readonly startedAt: number
+  voiceStart: number
+  voice: BuiltVoice
+  endsAt: number
+  finished: boolean
+}
+
 /**
- * Web Audio runtime for action events (timeline voices land next). It preloads and
- * decodes every referenced file, then builds a graph per trigger with selection,
- * scatter, groups, FX, parameters and voice stealing.
+ * Web Audio runtime: action events and timeline passes. Timeline voices are
+ * scheduled one segment at a time; `update` schedules the next pass before the
+ * current one ends, so loops and linear progression stay gapless (SEG-5, SEG-6).
  */
 export async function createRuntime(
   context: AudioContext,
@@ -103,23 +131,24 @@ export async function createRuntime(
 
   const selection = new Map<string, SelectionState>()
   const rng: Rng = createRng(seed)
-  const active = new Map<
+  const actions = new Map<
     string,
     { readonly info: RuntimeVoiceInfo; readonly voice: BuiltVoice; readonly event: Event }
   >()
+  const timelines = new Map<string, TimelineInstance>()
   const passes = new Map<string, number>()
   let counter = 0
 
   const nowOf = (at: number | undefined): number => at ?? context.currentTime
 
   const prune = (now: number): void => {
-    for (const [id, entry] of active) {
-      if (entry.voice.endsAt <= now) active.delete(id)
+    for (const [id, entry] of actions) {
+      if (entry.voice.endsAt <= now) actions.delete(id)
     }
   }
 
   const voicesFor = (eventId: string): string[] =>
-    [...active.entries()].filter(([, entry]) => entry.info.eventId === eventId).map(([id]) => id)
+    [...actions.entries()].filter(([, entry]) => entry.info.eventId === eventId).map(([id]) => id)
 
   const steal = (event: Event, now: number): boolean => {
     const ids = voicesFor(event.id)
@@ -130,7 +159,7 @@ export async function createRuntime(
     if (policy === 'reject') return false
 
     const entries = ids
-      .map((id) => ({ id, ...active.get(id)! }))
+      .map((id) => ({ id, ...actions.get(id)! }))
       .sort((left, right) => left.info.startedAt - right.info.startedAt)
 
     const victim =
@@ -147,7 +176,7 @@ export async function createRuntime(
     if (victim === undefined) return true
 
     victim.voice.stop(now, 0.05)
-    active.delete(victim.id)
+    actions.delete(victim.id)
     return true
   }
 
@@ -180,8 +209,8 @@ export async function createRuntime(
 
     counter += 1
     const id = `voice_${counter}`
-    active.set(id, {
-      info: { id, eventId: event.id, startedAt: now, endsAt: voice.endsAt },
+    actions.set(id, {
+      info: { id, eventId: event.id, kind: 'action', startedAt: now, endsAt: voice.endsAt },
       voice,
       event,
     })
@@ -189,11 +218,143 @@ export async function createRuntime(
     return true
   }
 
+  const buildPass = (
+    instance: Pick<TimelineInstance, 'event' | 'startedAt'>,
+    segment: Segment,
+    now: number,
+    pass: number,
+  ): BuiltVoice =>
+    buildVoice({
+      context,
+      buffers,
+      event: instance.event,
+      ...(bank.parameters === undefined ? {} : { bankParameters: bank.parameters }),
+      values,
+      now,
+      entryPosition: segment.start,
+      endPosition: segment.end,
+      elapsed: now - instance.startedAt,
+      seed,
+      pass,
+      rng,
+      selection,
+    })
+
+  const startTimeline = (eventId: string, at?: number): string => {
+    const event = bank.events.find((candidate) => candidate.id === eventId)
+    if (event === undefined || event.type !== 'timeline') {
+      throw new Error(`Unknown timeline event "${eventId}".`)
+    }
+    if (event.startSegmentId === undefined) {
+      throw new Error(`Timeline event "${eventId}" has no start segment.`)
+    }
+
+    const segment = segmentOf(event, event.startSegmentId)
+    if (segment === undefined) throw new Error(`Unknown start segment "${event.startSegmentId}".`)
+
+    const now = nowOf(at)
+    const voice = buildPass({ event, startedAt: now }, segment, now, 0)
+
+    counter += 1
+    const id = `timeline_${counter}`
+    timelines.set(id, {
+      id,
+      event,
+      segmentId: segment.id,
+      pass: 0,
+      startedAt: now,
+      voiceStart: now,
+      voice,
+      endsAt: now + (segment.end - segment.start),
+      finished: false,
+    })
+
+    return id
+  }
+
+  const scheduleNext = (instance: TimelineInstance): void => {
+    const segment = segmentOf(instance.event, instance.segmentId)
+    if (segment === undefined) {
+      instance.finished = true
+      return
+    }
+
+    let next: Segment
+    let entry: number
+    let start: number
+
+    if (segment.loop === true) {
+      next = segment
+      entry = segment.start
+      start = instance.endsAt
+    } else {
+      const candidate = timelineSegments(instance.event).find((later) => later.start >= segment.end)
+
+      if (candidate === undefined) {
+        instance.finished = true
+        return
+      }
+
+      next = candidate
+      entry = candidate.start
+      start = instance.endsAt + Math.max(0, candidate.start - segment.end)
+    }
+
+    const voice = buildPass(instance, next, start, instance.pass + 1)
+    instance.segmentId = next.id
+    instance.pass += 1
+    instance.voice = voice
+    instance.voiceStart = start
+    instance.endsAt = start + (next.end - entry)
+    instance.finished = false
+  }
+
+  const advance = (instance: TimelineInstance, now: number): void => {
+    if (instance.finished || now < instance.voiceStart) return
+
+    for (const binding of instance.voice.timeline) {
+      binding.apply(now - instance.startedAt, now)
+    }
+
+    if (instance.endsAt - now > LOOKAHEAD) return
+    scheduleNext(instance)
+  }
+
+  const goto = (instanceId: string, segmentId: string, at?: number): void => {
+    const instance = timelines.get(instanceId)
+    if (instance === undefined) return
+
+    const segment = segmentOf(instance.event, segmentId)
+    if (segment === undefined) return
+
+    const now = nowOf(at)
+    const crossfade = instance.event.defaultCrossfadeSec ?? 0.05
+
+    instance.voice.stop(now, crossfade)
+    const voice = buildPass(instance, segment, now, instance.pass + 1)
+    voice.fadeIn(now, crossfade)
+
+    instance.segmentId = segment.id
+    instance.pass += 1
+    instance.voice = voice
+    instance.voiceStart = now
+    instance.endsAt = now + (segment.end - segment.start)
+    instance.finished = false
+  }
+
+  const stopTimeline = (instanceId: string, at?: number): void => {
+    const instance = timelines.get(instanceId)
+    if (instance === undefined) return
+    instance.voice.stop(nowOf(at), 0.05)
+    instance.finished = true
+    timelines.delete(instanceId)
+  }
+
   const stopVoice = (voiceId: string, at?: number): void => {
-    const entry = active.get(voiceId)
+    const entry = actions.get(voiceId)
     if (entry === undefined) return
     entry.voice.stop(nowOf(at), 0.05)
-    active.delete(voiceId)
+    actions.delete(voiceId)
   }
 
   const setParameter = (name: string, value: number): void => {
@@ -201,27 +362,47 @@ export async function createRuntime(
     values.set(name, value)
     const now = context.currentTime
 
-    for (const entry of active.values()) {
-      entry.voice.setters.get(name)?.(value, now)
+    for (const entry of actions.values()) entry.voice.setters.get(name)?.(value, now)
+    for (const instance of timelines.values()) {
+      instance.voice.setters.get(name)?.(value, now)
     }
   }
 
   const update = (now = context.currentTime): void => {
     prune(now)
+    for (const instance of timelines.values()) advance(instance, now)
+  }
 
-    for (const entry of active.values()) {
-      const elapsed = now - entry.info.startedAt
-      for (const binding of entry.voice.timeline) binding.apply(elapsed, now)
-    }
+  const isRunning = (id: string): boolean => {
+    if (actions.has(id)) return true
+    const instance = timelines.get(id)
+    return instance !== undefined && !instance.finished
   }
 
   return {
     trigger,
+    startTimeline,
+    goto,
+    stopTimeline,
     stopVoice,
     setParameter,
     update,
+    isRunning,
     get voices(): ReadonlyMap<string, RuntimeVoiceInfo> {
-      return new Map([...active].map(([id, entry]) => [id, entry.info]))
+      const combined = new Map<string, RuntimeVoiceInfo>()
+
+      for (const [id, entry] of actions) combined.set(id, entry.info)
+      for (const [id, instance] of timelines) {
+        combined.set(id, {
+          id,
+          eventId: instance.event.id,
+          kind: 'timeline',
+          startedAt: instance.startedAt,
+          endsAt: instance.endsAt,
+        })
+      }
+
+      return combined
     },
     supportedFxTypes: SUPPORTED_FX_TYPES,
   }

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_unsupported_codec",
+  "name": "Codecs / unsupported AAC",
+  "events": [
+    {
+      "id": "evt_tone",
+      "name": "Tone",
+      "type": "action",
+      "layers": [{ "id": "lyr_tone", "audio": "audio/tone_aac.m4a" }]
+    }
+  ]
+}

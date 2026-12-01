@@ -1,0 +1,77 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_music_stems",
+  "name": "Music / gloomy stems",
+  "events": [
+    {
+      "id": "evt_gloomy_song",
+      "name": "Gloomy_Song",
+      "type": "timeline",
+      "duration": 16,
+      "startSegmentId": "seg_bed",
+      "defaultCrossfadeSec": 0.5,
+      "segments": [{ "id": "seg_bed", "name": "Bed", "start": 0, "end": 16, "loop": true }],
+      "groups": [
+        {
+          "id": "grp_music",
+          "name": "Music",
+          "gainDb": -3,
+          "fx": [
+            { "id": "fx_music_lpf", "type": "lowpass", "params": { "cutoffHz": 12000, "q": 0.7 } }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "lyr_stem_1",
+          "name": "Stem 1",
+          "startTime": 0,
+          "duration": 16,
+          "groupId": "grp_music",
+          "audio": "audio/841794__notmeat2020__stems-1-gloomy-sounds.ogg"
+        },
+        {
+          "id": "lyr_stem_2",
+          "name": "Stem 2",
+          "startTime": 0,
+          "duration": 16,
+          "groupId": "grp_music",
+          "audio": "audio/841795__notmeat2020__stems-2-gloomy-sounds.ogg"
+        },
+        {
+          "id": "lyr_stem_3",
+          "name": "Stem 3",
+          "startTime": 0,
+          "duration": 16,
+          "groupId": "grp_music",
+          "audio": "audio/841796__notmeat2020__stems-3-gloomy-sounds.ogg"
+        },
+        {
+          "id": "lyr_stem_4",
+          "name": "Stem 4",
+          "startTime": 0,
+          "duration": 16,
+          "groupId": "grp_music",
+          "audio": "audio/841797__notmeat2020__stems-4-gloomy-sounds.ogg"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "param_muffle",
+          "name": "muffle",
+          "defaultValue": 12000,
+          "min": 120,
+          "max": 18000,
+          "unit": "hz",
+          "target": {
+            "scope": "fx",
+            "groupId": "grp_music",
+            "fxId": "fx_music_lpf",
+            "property": "cutoffHz"
+          }
+        }
+      ]
+    }
+  ]
+}

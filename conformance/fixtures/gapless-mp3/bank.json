@@ -1,0 +1,19 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_gapless_mp3",
+  "name": "Codecs / MP3 loop padding",
+  "events": [
+    {
+      "id": "evt_loop",
+      "name": "Loop",
+      "type": "timeline",
+      "duration": 1,
+      "startSegmentId": "seg_all",
+      "segments": [{ "id": "seg_all", "name": "All", "start": 0, "end": 1, "loop": true }],
+      "layers": [
+        { "id": "lyr_tone", "startTime": 0, "duration": 1, "audio": "audio/tone_padded.mp3" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_codecs",
+  "name": "Codecs / supported formats",
+  "events": [
+    {
+      "id": "evt_tone",
+      "name": "Tone",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr_tone",
+          "playlist": {
+            "mode": "round_robin",
+            "items": [
+              { "id": "var_wav_48", "audio": "audio/tone_48000.wav" },
+              { "id": "var_ogg_48", "audio": "audio/tone_48000.ogg" },
+              { "id": "var_ogg_44", "audio": "audio/tone_44100.ogg" },
+              { "id": "var_ogg_32", "audio": "audio/tone_32000.ogg" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

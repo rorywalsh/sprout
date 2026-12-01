@@ -1,0 +1,70 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_action_footsteps",
+  "name": "Action / gravel footsteps",
+  "events": [
+    {
+      "id": "evt_footstep_gravel",
+      "name": "Footstep_Gravel",
+      "type": "action",
+      "gainDb": -2,
+      "maxVoices": 4,
+      "stealPolicy": "oldest",
+      "layers": [
+        {
+          "id": "lyr_gravel",
+          "pitchRandomSemitones": 1.5,
+          "gainRandomDb": 2.5,
+          "playlist": {
+            "mode": "shuffle",
+            "avoidImmediateRepeat": true,
+            "cooldownSec": 0.12,
+            "items": [
+              {
+                "id": "var_gravel_18",
+                "audio": "audio/footsteps/729196__techspiredminds__footsteps-gravelrockpebbles-18.ogg",
+                "weight": 1
+              },
+              {
+                "id": "var_gravel_28",
+                "audio": "audio/footsteps/729197__techspiredminds__footsteps-gravelrockpebbles-28.ogg",
+                "weight": 1
+              },
+              {
+                "id": "var_gravel_38",
+                "audio": "audio/footsteps/729198__techspiredminds__footsteps-gravelrockpebbles-38.ogg",
+                "weight": 1.1
+              },
+              {
+                "id": "var_gravel_48",
+                "audio": "audio/footsteps/729199__techspiredminds__footsteps-gravelrockpebbles-48.ogg",
+                "weight": 0.9
+              },
+              {
+                "id": "var_gravel_58",
+                "audio": "audio/footsteps/729200__techspiredminds__footsteps-gravelrockpebbles-58.ogg",
+                "weight": 1
+              },
+              {
+                "id": "var_gravel_68",
+                "audio": "audio/footsteps/729201__techspiredminds__footsteps-gravelrockpebbles-68.ogg",
+                "weight": 1
+              },
+              {
+                "id": "var_gravel_78",
+                "audio": "audio/footsteps/729202__techspiredminds__footsteps-gravelrockpebbles-78.ogg",
+                "weight": 1.2
+              },
+              {
+                "id": "var_gravel_88",
+                "audio": "audio/footsteps/729203__techspiredminds__footsteps-gravelrockpebbles-88.ogg",
+                "weight": 0.8
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

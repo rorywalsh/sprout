@@ -1,0 +1,66 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_action_gravel_scatter",
+  "name": "Scatter / gravel bed",
+  "events": [
+    {
+      "id": "evt_gravel_bed",
+      "name": "Gravel_Bed",
+      "type": "timeline",
+      "duration": 4,
+      "startSegmentId": "seg_bed",
+      "segments": [{ "id": "seg_bed", "name": "Bed", "start": 0, "end": 4, "loop": true }],
+      "layers": [
+        {
+          "id": "lyr_gravel_spawns",
+          "name": "Gravel Spawns",
+          "startTime": 0,
+          "duration": 4,
+          "scatter": {
+            "items": [
+              {
+                "id": "var_gravel_18",
+                "audio": "audio/footsteps/729196__techspiredminds__footsteps-gravelrockpebbles-18.ogg"
+              },
+              {
+                "id": "var_gravel_28",
+                "audio": "audio/footsteps/729197__techspiredminds__footsteps-gravelrockpebbles-28.ogg"
+              },
+              {
+                "id": "var_gravel_38",
+                "audio": "audio/footsteps/729198__techspiredminds__footsteps-gravelrockpebbles-38.ogg"
+              },
+              {
+                "id": "var_gravel_48",
+                "audio": "audio/footsteps/729199__techspiredminds__footsteps-gravelrockpebbles-48.ogg"
+              },
+              {
+                "id": "var_gravel_58",
+                "audio": "audio/footsteps/729200__techspiredminds__footsteps-gravelrockpebbles-58.ogg"
+              },
+              {
+                "id": "var_gravel_68",
+                "audio": "audio/footsteps/729201__techspiredminds__footsteps-gravelrockpebbles-68.ogg"
+              },
+              {
+                "id": "var_gravel_78",
+                "audio": "audio/footsteps/729202__techspiredminds__footsteps-gravelrockpebbles-78.ogg"
+              },
+              {
+                "id": "var_gravel_88",
+                "audio": "audio/footsteps/729203__techspiredminds__footsteps-gravelrockpebbles-88.ogg"
+              }
+            ],
+            "spawnRate": 10,
+            "spawnRateRandom": 0.5,
+            "maxConcurrent": 6,
+            "panSpread": 0.6,
+            "gainRandomDb": 4,
+            "pitchRandomSemitones": 2
+          }
+        }
+      ]
+    }
+  ]
+}

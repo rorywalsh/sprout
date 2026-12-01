@@ -48,6 +48,21 @@ pulling in filesystem code.
 | Audio graph or FX | `packages/player/src/audio/` | tests with the fake context |
 | A fixture or attribution | `conformance/fixtures/<case>/` | `pnpm validate <case>` |
 
+## Running the demo
+
+```sh
+corepack pnpm demo
+```
+
+Builds the workspace, then serves the repository root at `http://localhost:5173/` (override with
+`PORT`). The demo imports `packages/player/dist/index.js` directly — no bundler — and loads bundles
+straight from `conformance/fixtures/`. Pick a bundle, press **Load**, then trigger actions or start
+timelines and jump between segments. Browsers require a click before audio can start, which is why
+loading is a button.
+
+Served fixtures: gravel footsteps, gravel scatter, UI voice prompts, music stems and the voice phrase.
+The page also renders every parameter as a slider, so you can test live bindings.
+
 ## Tests
 
 `pnpm test` runs Vitest across the workspace. Player tests use a fake `AudioContext`

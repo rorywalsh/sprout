@@ -7,5 +7,3 @@ coverage/
 Thumbs.db
 # Local-only assets that cannot be redistributed (for example NC-licensed audio).
 .local/
-# ui-voice prompts are pending a correct re-export; remove once they are right.
-conformance/fixtures/ui-voice/*.ogg

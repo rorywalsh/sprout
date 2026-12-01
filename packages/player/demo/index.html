@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sprout player demo</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fbfbfd;
+        --panel: #ffffff;
+        --text: #1b1d22;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --accent: #0f766e;
+        --danger: #b91c1c;
+        --hover: #f3f4f6;
+        --radius: 10px;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1115;
+          --panel: #161a20;
+          --text: #e5e7eb;
+          --muted: #9aa3af;
+          --line: #262c35;
+          --accent: #2dd4bf;
+          --danger: #f87171;
+          --hover: #1d232c;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.5 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 20px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 16px;
+      }
+
+      .subtitle {
+        margin: 2px 0 0;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+      }
+
+      select,
+      input[type='number'],
+      button {
+        font: inherit;
+        font-size: 13px;
+        color: var(--text);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 6px 10px;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: var(--hover);
+      }
+
+      button.primary {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      button.danger {
+        color: var(--danger);
+      }
+
+      main {
+        display: grid;
+        gap: 16px;
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 18px 20px 48px;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 14px 16px;
+      }
+
+      .panel h2 {
+        margin: 0 0 10px;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      #status {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+        align-items: center;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .pill {
+        padding: 2px 8px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .event {
+        padding: 12px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .event:first-of-type {
+        border-top: 0;
+      }
+
+      .event-head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .event-name {
+        font-weight: 600;
+      }
+
+      .event-type {
+        font-size: 11px;
+        color: var(--muted);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 1px 7px;
+        margin-left: 6px;
+      }
+
+      .event-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .segments {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+      }
+
+      .segment {
+        font-size: 12px;
+        padding: 4px 9px;
+      }
+
+      .segment.current {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .param {
+        display: grid;
+        grid-template-columns: 180px 1fr 70px;
+        gap: 10px;
+        align-items: center;
+        padding: 6px 0;
+      }
+
+      .param label {
+        font-size: 13px;
+      }
+
+      .param .unit {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .param output {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+      }
+
+      .param input[type='range'] {
+        width: 100%;
+        accent-color: var(--accent);
+      }
+
+      #log {
+        max-height: 180px;
+        overflow: auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        color: var(--muted);
+        white-space: pre-wrap;
+      }
+
+      .empty {
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Sprout player demo</h1>
+        <p class="subtitle">Web Audio runtime · real fixtures · no bundler</p>
+      </div>
+      <div class="controls">
+        <select id="bundle" aria-label="Bundle"></select>
+        <label class="muted"
+          >seed <input id="seed" type="number" value="1" min="0" step="1" style="width: 70px"
+        /></label>
+        <button id="load" class="primary" type="button">Load</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="panel">
+        <div id="status">
+          <span class="pill" id="state">idle</span>
+          <span id="voices">0 voices</span>
+          <span id="clock">0.00 s</span>
+          <span id="bundleName"></span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Events</h2>
+        <div id="events"><p class="empty">Load a bundle to begin.</p></div>
+      </section>
+
+      <section class="panel">
+        <h2>Parameters</h2>
+        <div id="params"><p class="empty">No parameters loaded.</p></div>
+      </section>
+
+      <section class="panel">
+        <h2>Log</h2>
+        <div id="log"></div>
+      </section>
+    </main>
+
+    <script type="module">
+      import { createRuntime } from '../dist/index.js'
+
+      const BUNDLES = [
+        { id: 'action-footsteps', label: 'Action · gravel footsteps' },
+        { id: 'action-gravel-scatter', label: 'Scatter · gravel bed' },
+        { id: 'ui-voice', label: 'UI · feelings (round robin)' },
+        { id: 'music-stems', label: 'Music · gloomy stems' },
+        { id: 'voice-phrase', label: 'Voice · phrase' },
+      ]
+
+      const bundleSelect = document.getElementById('bundle')
+      const seedInput = document.getElementById('seed')
+      const loadButton = document.getElementById('load')
+      const eventsElement = document.getElementById('events')
+      const paramsElement = document.getElementById('params')
+      const logElement = document.getElementById('log')
+      const stateElement = document.getElementById('state')
+      const voicesElement = document.getElementById('voices')
+      const clockElement = document.getElementById('clock')
+      const bundleNameElement = document.getElementById('bundleName')
+
+      let context = null
+      let runtime = null
+      let bank = null
+      let timer = null
+      const instances = new Map()
+      const currentSegment = new Map()
+
+      const log = (message) => {
+        const line = document.createElement('div')
+        line.textContent = `${new Date().toLocaleTimeString()}  ${message}`
+        logElement.prepend(line)
+      }
+
+      const setState = (text) => {
+        stateElement.textContent = text
+      }
+
+      const button = (label, onClick, className = '') => {
+        const element = document.createElement('button')
+        element.type = 'button'
+        element.textContent = label
+        if (className) element.className = className
+        element.addEventListener('click', onClick)
+        return element
+      }
+
+      const fetchJson = async (url) => {
+        const response = await fetch(url, { cache: 'no-store' })
+        if (!response.ok) throw new Error(`${response.status} ${url}`)
+        return response.json()
+      }
+
+      const makeLoader = (base) => ({
+        async load(path) {
+          const response = await fetch(base + path, { cache: 'no-store' })
+          if (!response.ok) throw new Error(`${response.status} ${base + path}`)
+          return response.arrayBuffer()
+        },
+      })
+
+      const stopRuntime = async () => {
+        if (timer !== null) clearInterval(timer)
+        timer = null
+        runtime = null
+        bank = null
+        instances.clear()
+        currentSegment.clear()
+        if (context !== null) {
+          try {
+            await context.close()
+          } catch {
+            // ignore
+          }
+          context = null
+        }
+      }
+
+      const renderStatus = () => {
+        if (runtime === null || context === null) return
+        voicesElement.textContent = `${runtime.voices.size} voice${runtime.voices.size === 1 ? '' : 's'}`
+        clockElement.textContent = `${context.currentTime.toFixed(2)} s`
+        stateElement.textContent = context.state
+      }
+
+      const renderEvents = () => {
+        eventsElement.replaceChildren()
+        if (bank === null) return
+
+        for (const event of bank.events) {
+          const card = document.createElement('div')
+          card.className = 'event'
+
+          const head = document.createElement('div')
+          head.className = 'event-head'
+
+          const name = document.createElement('span')
+          name.className = 'event-name'
+          name.textContent = event.name
+          const type = document.createElement('span')
+          type.className = 'event-type'
+          type.textContent = event.type
+          name.append(type)
+
+          const actions = document.createElement('div')
+          actions.className = 'event-actions'
+
+          if (event.type === 'action') {
+            actions.append(
+              button(
+                'Trigger',
+                () => {
+                  if (runtime === null) return
+                  const ok = runtime.trigger(event.id)
+                  log(ok ? `trigger ${event.name}` : `trigger ${event.name} rejected (voice limit)`)
+                },
+                'primary',
+              ),
+            )
+          } else {
+            const start = button(
+              'Start',
+              () => {
+                if (runtime === null) return
+                try {
+                  const instance = runtime.startTimeline(event.id)
+                  instances.set(event.id, instance)
+                  currentSegment.set(event.id, event.startSegmentId ?? '')
+                  log(`start ${event.name}`)
+                  renderEvents()
+                } catch (error) {
+                  log(`start failed: ${error.message}`)
+                }
+              },
+              'primary',
+            )
+
+            const stop = button(
+              'Stop',
+              () => {
+                const instance = instances.get(event.id)
+                if (runtime === null || instance === undefined) return
+                runtime.stopTimeline(instance)
+                instances.delete(event.id)
+                currentSegment.delete(event.id)
+                log(`stop ${event.name}`)
+                renderEvents()
+              },
+              'danger',
+            )
+
+            start.disabled = instances.has(event.id)
+            stop.disabled = !instances.has(event.id)
+            actions.append(start, stop)
+          }
+
+          head.append(name, actions)
+          card.append(head)
+
+          if (event.type === 'timeline') {
+            const segments = document.createElement('div')
+            segments.className = 'segments'
+
+            for (const segment of event.segments ?? []) {
+              const isCurrent = currentSegment.get(event.id) === segment.id
+              const segmentButton = button(
+                segment.name,
+                () => {
+                  const instance = instances.get(event.id)
+                  if (runtime === null || instance === undefined) {
+                    log(`start ${event.name} first`)
+                    return
+                  }
+                  runtime.goto(instance, segment.id)
+                  currentSegment.set(event.id, segment.id)
+                  log(`${event.name} → ${segment.name}`)
+                  renderEvents()
+                },
+                `segment${isCurrent ? ' current' : ''}`,
+              )
+              segments.append(segmentButton)
+            }
+
+            card.append(segments)
+          }
+
+          eventsElement.append(card)
+        }
+      }
+
+      const renderParams = () => {
+        paramsElement.replaceChildren()
+        if (bank === null) return
+
+        const parameters = new Map()
+        for (const parameter of bank.parameters ?? []) parameters.set(parameter.name, parameter)
+        for (const event of bank.events) {
+          for (const parameter of event.parameters ?? []) parameters.set(parameter.name, parameter)
+        }
+
+        if (parameters.size === 0) {
+          const empty = document.createElement('p')
+          empty.className = 'empty'
+          empty.textContent = 'This bank exposes no parameters.'
+          paramsElement.append(empty)
+          return
+        }
+
+        for (const parameter of parameters.values()) {
+          const row = document.createElement('div')
+          row.className = 'param'
+
+          const label = document.createElement('label')
+          label.textContent = parameter.label ?? parameter.name
+          if (parameter.unit) {
+            const unit = document.createElement('span')
+            unit.className = 'unit'
+            unit.textContent = ` (${parameter.unit})`
+            label.append(unit)
+          }
+
+          const range = document.createElement('input')
+          range.type = 'range'
+          range.min = String(parameter.min)
+          range.max = String(parameter.max)
+          range.step = parameter.max - parameter.min > 50 ? '1' : '0.01'
+          range.value = String(parameter.defaultValue)
+
+          const output = document.createElement('output')
+          output.textContent = String(parameter.defaultValue)
+
+          range.addEventListener('input', () => {
+            const value = Number(range.value)
+            output.textContent = String(value)
+            runtime?.setParameter(parameter.name, value)
+          })
+
+          row.append(label, range, output)
+          paramsElement.append(row)
+        }
+      }
+
+      const loadBundle = async () => {
+        const bundle = bundleSelect.value
+        const seed = Number(seedInput.value) || 0
+
+        loadButton.disabled = true
+        setState('loading')
+        log(`loading ${bundle}`)
+
+        try {
+          await stopRuntime()
+
+          context = new AudioContext({ latencyHint: 'interactive' })
+          await context.resume()
+
+          const base = `/conformance/fixtures/${bundle}/`
+          bank = await fetchJson(`${base}bank.json`)
+
+          runtime = await createRuntime(context, bank, {
+            seed,
+            loader: makeLoader(base),
+          })
+
+          bundleNameElement.textContent = `${bank.name} · ${bank.events.length} event(s)`
+          renderEvents()
+          renderParams()
+          renderStatus()
+
+          timer = setInterval(() => {
+            runtime?.update()
+            renderStatus()
+          }, 50)
+
+          log(`loaded ${bank.name}`)
+        } catch (error) {
+          log(`load failed: ${error.message}`)
+          setState('error')
+        } finally {
+          loadButton.disabled = false
+        }
+      }
+
+      for (const bundle of BUNDLES) {
+        const option = document.createElement('option')
+        option.value = bundle.id
+        option.textContent = bundle.label
+        bundleSelect.append(option)
+      }
+
+      loadButton.addEventListener('click', loadBundle)
+
+      window.addEventListener('beforeunload', () => {
+        if (timer !== null) clearInterval(timer)
+        context?.close()
+      })
+    </script>
+  </body>
+</html>

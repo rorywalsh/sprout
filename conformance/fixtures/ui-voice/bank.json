@@ -1,0 +1,34 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_ui_voice",
+  "name": "UI / feelings",
+  "events": [
+    {
+      "id": "evt_feeling",
+      "name": "Feeling_Prompt",
+      "type": "action",
+      "gainDb": -3,
+      "maxVoices": 1,
+      "stealPolicy": "reject",
+      "layers": [
+        {
+          "id": "lyr_prompts",
+          "playlist": {
+            "mode": "round_robin",
+            "items": [
+              { "id": "var_anger", "audio": "audio/anger.ogg" },
+              { "id": "var_bored", "audio": "audio/bored.ogg" },
+              { "id": "var_confusion", "audio": "audio/confusion.ogg" },
+              { "id": "var_fatigue", "audio": "audio/fatigue.ogg" },
+              { "id": "var_happiness", "audio": "audio/happiness.ogg" },
+              { "id": "var_hatred", "audio": "audio/hatred.ogg" },
+              { "id": "var_love", "audio": "audio/love.ogg" },
+              { "id": "var_scared", "audio": "audio/scared.ogg" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

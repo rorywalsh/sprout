@@ -1,10 +1,9 @@
 # Attribution
 
-**What_Evantheresmore1.wav** by **mousepatrol**.
+**counting 1 to 10 - Australian female voice.wav** by **FunnyVoices**.
 
-- Source: https://freesound.org/s/405279/
-- Licence: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Source: https://freesound.org/s/546065/
+- Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (no rights reserved)
 - Changes: converted from WAV to Ogg Vorbis at 48 kHz stereo.
 
-This audio is licensed under CC BY 4.0 and is **not** covered by the repository's MIT
-licence. Redistributors must keep this attribution with the file.
+The source is CC0, so attribution is not required. It is kept here for provenance.

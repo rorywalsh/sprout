@@ -1,6 +1,9 @@
 /** Format version implemented by these packages. See `spec.md` BANK-2. */
 export const FORMAT_VERSION = '1.0.0' as const
 
+export * from './model.js'
+export * from './paths.js'
+
 export type Severity = 'error' | 'warning'
 
 /**

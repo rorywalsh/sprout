@@ -1,0 +1,6 @@
+{
+  "schemaVersion": "1.0.0",
+  "bankId": "bundle_missing_layers",
+  "name": "Missing layers",
+  "events": [{ "id": "evt_a", "name": "A", "type": "action" }]
+}

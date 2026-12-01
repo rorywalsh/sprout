@@ -60,18 +60,8 @@
     "AudioPath": {
       "type": "string",
       "minLength": 1,
-      "pattern": "^[a-z0-9._/-]+$",
-      "description": "Bundle-relative path to an audio file, forward slashes only (BANK-1, BANK-6).",
-      "not": {
-        "anyOf": [
-          {
-            "pattern": "^/"
-          },
-          {
-            "pattern": "(^|/)\\.\\.(/|$)"
-          }
-        ]
-      }
+      "pattern": "^[a-z0-9._-]+(/[a-z0-9._-]+)*$",
+      "description": "Bundle-relative path to an audio file: lowercase, forward slashes, no traversal (BANK-1, BANK-6)."
     },
     "Extensions": {
       "type": "object",

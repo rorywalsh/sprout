@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1.0.0",
+  "bankId": "bundle_valid",
+  "name": "Valid bundle",
+  "events": [
+    {
+      "id": "evt_a",
+      "name": "A",
+      "type": "action",
+      "layers": [{ "id": "lyr_a", "audio": "audio/a.wav" }]
+    }
+  ]
+}

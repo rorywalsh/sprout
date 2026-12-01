@@ -36,6 +36,16 @@ corepack pnpm lint
 corepack pnpm format:check
 ```
 
+## Validate a bundle
+
+```sh
+corepack pnpm validate path/to/bundle          # directory containing bank.json
+corepack pnpm validate path/to/bundle --json   # machine-readable diagnostics
+```
+
+Structural validation is in place (schema, required fields, unknown properties, path safety);
+semantic rules — references, segment geometry, envelopes, audio probing — land in P2.
+
 ## Browsing a bank
 
 The showcase example is dense, so there is an offline tree viewer:

@@ -18,6 +18,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "schema:check": "node packages/validator/dist/check-schema.js",
+    "validate": "node packages/validator/dist/cli.js",
     "viewer": "node tools/viewer/build.mjs",
     "viewer:check": "node tools/viewer/build.mjs --check"
   },

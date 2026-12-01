@@ -1,12 +1,63 @@
+# Dependencies and package-manager output
 node_modules/
+.pnpm-store/
+.npm/
+
+# JavaScript build and test output
 dist/
 coverage/
-build/
 *.tsbuildinfo
 .vite/
+.cache/
+.turbo/
+
+# CMake / native build output
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+_deps/
+compile_commands.json
+out/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.exp
+
+# REAPER generated files (peak caches, backups, undo history)
+*.reapeaks
+*.reapindex
+peaks/
+*.rpp-bak
+*.rpp-undo
+
+# Logs and temporary files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+*.tmp
+*.temp
+.tmp/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Editor and OS metadata
 .DS_Store
 Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
 # Local-only assets that cannot be redistributed (for example NC-licensed audio).
 .local/
-*.reapeaks
-peaks/

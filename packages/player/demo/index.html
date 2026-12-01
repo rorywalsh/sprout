@@ -365,6 +365,14 @@
         }
       }
 
+      const ensureAudio = () => {
+        if (context !== null && context.state !== 'running') {
+          context.resume().catch(() => {
+            // The browser will retry on the next user gesture.
+          })
+        }
+      }
+
       const renderStatus = () => {
         if (runtime === null || context === null) return
         voicesElement.textContent = `${runtime.voices.size} voice${runtime.voices.size === 1 ? '' : 's'}`
@@ -400,6 +408,7 @@
                 'Trigger',
                 () => {
                   if (runtime === null) return
+                  ensureAudio()
                   const ok = runtime.trigger(event.id)
                   log(ok ? `trigger ${event.name}` : `trigger ${event.name} rejected (voice limit)`)
                 },
@@ -411,6 +420,7 @@
               'Start',
               () => {
                 if (runtime === null) return
+                ensureAudio()
                 try {
                   const instance = runtime.startTimeline(event.id)
                   instances.set(event.id, instance)
@@ -562,6 +572,7 @@
           }, 50)
 
           log(`loaded ${bank.name}`)
+          log('ready — press Trigger for actions, or Start for timelines')
         } catch (error) {
           log(`load failed: ${error.message}`)
           setState('error')

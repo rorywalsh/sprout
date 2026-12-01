@@ -1,3 +1,9 @@
+export * from './observe.js'
+export * from './random.js'
+export * from './scatter.js'
+export * from './select.js'
+export * from './transport.js'
+
 export interface LoadOptions {
   /**
    * Seed for deterministic variation, cooldown and scatter selection.

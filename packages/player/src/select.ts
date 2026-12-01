@@ -22,8 +22,8 @@ export const initialSelectionState: SelectionState = {
 export interface SelectionRequest {
   readonly items: readonly PlaylistItem[]
   readonly mode: PlaylistMode
-  readonly avoidImmediateRepeat?: boolean
-  readonly cooldownSec?: number
+  readonly avoidImmediateRepeat?: boolean | undefined
+  readonly cooldownSec?: number | undefined
   /** Event timeline position in seconds, used for cooldown windows. */
   readonly now: number
 }

@@ -46,6 +46,9 @@ importers:
       '@sprout/core':
         specifier: workspace:*
         version: link:../core
+      '@sprout/validator':
+        specifier: workspace:*
+        version: link:../validator
 
   packages/validator:
     dependencies:

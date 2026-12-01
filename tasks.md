@@ -59,20 +59,20 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an 
 | [ ] | T032 | CLI: `sprout-validate <bundle>` with human and `--json` output, exit codes, `--strict-warnings`, `--lenient`. | T025…T031 | VAL-3 | Usable from CI and from the exporter. |
 | [ ] | T033 | `docs/validation-codes.md`: table of every code with cause, fix and REAPER remediation where applicable. | T032 | VAL-2, DOC-3 | CI fails if a code lacks a doc entry. |
 | [ ] | T034 | One failing fixture per code, generated as small bank deltas so they stay readable. | T032 | CON-4 | Diagnostic catalogue coverage is 100%. |
-| [ ] | T035 | Audio-duration warnings: layer shorter than its source, unequal `concurrent` items. Needs source durations (WAV byte rate, Ogg granule). | T026, T031 | Q7, LAY-7 | Warnings name both lengths. |
+| [x] | T035 | Audio-duration warnings: layer shorter than its source, unequal `concurrent` items. Needs source durations (WAV byte rate, Ogg granule). | T026, T031 | Q7, LAY-7 | Warnings name both lengths. |
 
 ## P3 — Reference runtime (Web Audio)
 
 | | ID | Task | Deps | Requirements | Done when |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [ ] | T035 | `bank/load.ts`: fetch, validate via the validator package, build indices, reject on error. | T032 | BANK-5, NFR-6 | Showcase loads; a broken bundle fails with the validator's message. |
+| [x] | T035 | `bank/load.ts`: fetch, validate via the validator package, build indices, reject on error. | T032 | BANK-5, NFR-6 | Showcase loads; a broken bundle fails with the validator's message. |
 | [ ] | T036 | `audio/buffers.ts`: decode WAV and compressed codecs, LRU cache, mono/stereo, declared codec capability, container sniffing. | T035 | BANK-10…BANK-13, NFR-3 | `AC-7`, `AC-9` pass; no decode inside the scheduler tick. |
 | [x] | T037 | `playlist/select.ts`: seeded PRNG, weighted draw, weighted Fisher–Yates shuffle, round-robin cursor, per `(eventId, layerId)` state, `avoidImmediateRepeat`, cooldown filtering with overrun logging, `concurrent`. | T035 | PLA-1…PLA-10 | `AC-11`…`AC-13`, `AC-16`, `AC-17` pass. |
 | [ ] | T038 | `playlist/scatter.ts`: interval + jitter schedule, fixed draw order, item/pan/gain/pitch per spawn, `maxConcurrent`, `maxSpawnCount`, span clipping and tails, `spawnRate` changes at the next interval. | T037 | SCT-1…SCT-8 | `AC-41`…`AC-45` pass. |
 | [ ] | T039 | `graph/voice.ts`: build source→layer gain→group bus→FX→event gain/pan→out for a whole event instance, including scatter sources. | T035, T036 | GRP-3, LAY-1…LAY-4, SCT-6 | 3-layer demo mixes correctly. |
 | [ ] | T040 | `graph/fx.ts`: implement the v1 support table, expose `supportedFxTypes()`, strict/lenient unknown-type behaviour. | T039 | FX-1…FX-4, AC-31 | Biquad and compressor chains audibly and measurably work. |
 | [ ] | T041 | `graph/params.ts`: bindings, smoothing (`setTargetAtTime` 10 ms), clamping, unknown-name diagnostics, duplicate-target guard. | T039 | PAR-5, PAR-9, PAR-10 | `AC-26` passes. |
-| [ ] | T042 | Envelope compiler + evaluator: three domains, four curves, hold-outside-range, monotonic elapsed time, `scope` hook reserved for v1.1. | T041 | ENV-1…ENV-6 | `AC-27` passes; unit tests per curve. |
+| [x] | T042 | Envelope compiler + evaluator: three domains, four curves, hold-outside-range, monotonic elapsed time, `scope` hook reserved for v1.1. | T041 | ENV-1…ENV-6 | `AC-27` passes; unit tests per curve. |
 | [x] | T043 | `timeline/transport.ts`: segment playhead with the exact ordering rules in plan §6.3 — linear progression, loop seek, host jump. | T039, T041 | SEG-*, JMP-*, EVT-10…EVT-12 | `AC-18`…`AC-21`, `AC-25` pass. |
 | [ ] | T044 | Jump crossfade + edge fades: destination voice at the segment start, equal-power ramps, edge-fade suspension during overlap, `crossfadeSec = 0` hard switch that cannot click. | T043 | EVT-11, EVT-12, JMP-2 | `AC-21`, `AC-22` pass with a discontinuity detector. |
 | [ ] | T045 | Mid-timeline entry: layers start offset into their file, ended layers skipped, future layers scheduled, scatter for the remaining span (LAY-3, SCT-3). | T043 | LAY-3, SCT-3, AC-24, AC-42 | `AC-24`, `AC-42` pass. |

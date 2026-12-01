@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/load.d.ts",
+      "import": "./dist/node/load.js"
     }
   },
   "files": [
@@ -18,6 +22,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@sprout/core": "workspace:*"
+    "@sprout/core": "workspace:*",
+    "@sprout/validator": "workspace:*"
   }
 }

@@ -25,6 +25,14 @@ export type Observation =
       readonly gainDb: number
       readonly pitchSemitones: number
     }
+  | {
+      readonly type: 'voice_start'
+      readonly at: number
+      readonly eventId: string
+      readonly instanceId: string
+      readonly layerId: string
+      readonly itemId?: string
+    }
   | { readonly type: 'cooldown_override'; readonly at: number; readonly layerId: string }
 
 export interface ObservationLog {

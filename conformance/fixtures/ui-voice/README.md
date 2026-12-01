@@ -1,6 +1,7 @@
 # UI voice fixture (placeholder)
 
-Waiting for a redistributable voice sample. Requirements:
+Short UI prompts only. A longer vocal phrase lives in `../voice-phrase/`; this directory
+is for 0.3–2 s prompts.
 
 - **Licence**: CC0 or CC-BY only. Do **not** use Attribution–NonCommercial — this
   repository is MIT and downstream users must be free to use the fixtures.

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_voice_phrase",
+  "name": "Voice / phrase",
+  "events": [
+    {
+      "id": "evt_voice_phrase",
+      "name": "Voice_Phrase",
+      "type": "action",
+      "gainDb": -3,
+      "maxVoices": 2,
+      "stealPolicy": "reject",
+      "layers": [
+        {
+          "id": "lyr_voice_phrase",
+          "audio": "audio/405279__mousepatrol__what_evantheresmore1.ogg"
+        }
+      ]
+    }
+  ]
+}

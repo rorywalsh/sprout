@@ -1,0 +1,14 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_bad_wav",
+  "name": "Codecs / WAV not 48 kHz",
+  "events": [
+    {
+      "id": "evt_tone",
+      "name": "Tone",
+      "type": "action",
+      "layers": [{ "id": "lyr_tone", "audio": "audio/tone_44100.wav" }]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_missing_audio",
+  "name": "Codecs / missing audio",
+  "events": [
+    {
+      "id": "evt_tone",
+      "name": "Tone",
+      "type": "action",
+      "layers": [{ "id": "lyr_tone", "audio": "audio/does_not_exist.wav" }]
+    }
+  ]
+}

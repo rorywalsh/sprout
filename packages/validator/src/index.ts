@@ -1,6 +1,7 @@
 import type { Bank, Diagnostic } from '@sprout/core'
 
-import { checkAudioPaths } from './audio-paths.js'
+import { checkAudioPaths, collectAudioReferences } from './audio-paths.js'
+import { validateAudio } from './audio.js'
 import { loadBundle } from './bundle.js'
 import { validateStructure } from './structural.js'
 
@@ -34,15 +35,21 @@ export function validate(target: string, options: ValidationOptions = {}): Valid
     return { ok: false, diagnostics }
   }
 
-  const semantic = checkAudioPaths(loaded.bundle.document as Bank)
+  const bank = loaded.bundle.document as Bank
+  const references = collectAudioReferences(bank)
+  const paths = checkAudioPaths(references)
+  const audio = validateAudio(loaded.bundle.directory, references)
 
   return {
-    ok: semantic.every((diagnostic) => diagnostic.severity !== 'error'),
-    diagnostics: semantic,
+    ok: [...paths, ...audio].every((diagnostic) => diagnostic.severity !== 'error'),
+    diagnostics: [...paths, ...audio],
   }
 }
 
-export { checkAudioPaths, resolveAudioPath } from './audio-paths.js'
+export { checkAudioPaths, collectAudioReferences, resolveAudioPath } from './audio-paths.js'
+export type { AudioReference } from './audio-paths.js'
+export { probeAudio, validateAudio } from './audio.js'
+export type { AudioCodec, AudioContainer, AudioProbe } from './audio.js'
 export { loadBundle } from './bundle.js'
 export type { BundleLoadResult, LoadedBundle } from './bundle.js'
 export { createBankValidator, loadBankSchema } from './schema.js'

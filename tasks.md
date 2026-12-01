@@ -59,7 +59,6 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an 
 | [ ] | T032 | CLI: `sprout-validate <bundle>` with human and `--json` output, exit codes, `--strict-warnings`, `--lenient`. | T025…T031 | VAL-3 | Usable from CI and from the exporter. |
 | [ ] | T033 | `docs/validation-codes.md`: table of every code with cause, fix and REAPER remediation where applicable. | T032 | VAL-2, DOC-3 | CI fails if a code lacks a doc entry. |
 | [ ] | T034 | One failing fixture per code, generated as small bank deltas so they stay readable. | T032 | CON-4 | Diagnostic catalogue coverage is 100%. |
-| [x] | T035 | Audio-duration warnings: layer shorter than its source, unequal `concurrent` items. Needs source durations (WAV byte rate, Ogg granule). | T026, T031 | Q7, LAY-7 | Warnings name both lengths. |
 
 ## P3 — Reference runtime (Web Audio)
 
@@ -95,6 +94,7 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an 
 | [ ] | T057 | Runner: execute a fixture directory against any adapter, diff logs with a readable diff, exit non-zero. | T052, T053 | CON-2 | `pnpm conformance` green. |
 | [ ] | T058 | Wire fixtures + runner into CI, including validating every example and every fixture bundle. | T057 | VAL-4, CON-4 | CI blocks a PR that breaks a fixture. |
 | [ ] | T059 | Reproducibility test: generate a bundle from a fixed source tree twice and compare every byte, audio included. | T058 | AC-6, EXP-8 | Test exists and is wired to the exporter when P6 lands. |
+| [ ] | T090 | Audio-duration warnings, follow-up to T026/T031: layer shorter than its source, unequal `concurrent` items. Needs source durations (WAV byte rate, Ogg granule). | T026, T031 | Q7, LAY-7 | Warnings name both lengths. |
 
 ## P5 — Documentation
 
@@ -111,30 +111,35 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an 
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | [ ] | T064 | Native scaffold: CMake against the pinned REAPER SDK, main menu, docked SWELL window, platform capability probes, CI build matrix (MSVC x64 + macOS universal). | T004 | EXP-1, plan §8.1 | Extension loads on both platforms and opens the dock. |
 | [ ] | T065 | Shared C++ model in `src/model/`: bank loading, segments, loops, jumps, parameter and envelope evaluation, playlist selection, scatter scheduling. Unit-tested, no REAPER types. | T064 | EXP-17, JMP-2, PLA-9, SCT-2 | Model unit tests mirror the reference-runtime fixtures. |
-| [ ] | T066 | Authoring layout: event folder, group folders, layer child tracks, one variation per stacked lane, scatter pool items (SD-18). | T064 | EXP-20 | A project built by hand matches the layout the exporter expects. |
-| [ ] | T067 | Event creation: insert folder track, styling (colour + icon/text), cursor to sample 0, `P_EXT` ID/type, UUIDv7 IDs. | T064 | EXP-2, EXP-3, BANK-9 | Action and timeline events are distinguishable without colour. |
-| [ ] | T068 | Canonical metadata keys + serialise/deserialise round-trip with validation on load (report, never silently repair). | T067 | EXP-5 | A hand-edited bad key reports the exact problem. |
+| [ ] | T066 | Authoring layout: bank folders at the top level, event folders inside exactly one bank, group folders, layer child tracks, one variation per stacked lane, scatter pool items (SD-18). | T064 | EXP-20, EXP-25 | A project built by hand matches the layout the exporter expects. |
+| [ ] | T067 | Bank and event creation: create a bank folder with `P_EXT` ID/name, then create events inside the selected bank with styling (colour + icon/text), cursor to sample 0 and UUIDv7 IDs. | T064 | EXP-1, EXP-2, EXP-3, EXP-25, BANK-9 | Action and timeline events are distinguishable without colour; a created bank appears in the tree. |
+| [ ] | T068 | Canonical metadata keys (bank ID/name and parameters, event ID/type, segment IDs/loops) with serialise/deserialise round-trip and validation on load (report, never silently repair). | T067 | EXP-5, EXP-26 | A hand-edited bad key reports the exact problem. |
 | [ ] | T069 | Region→segment mapping and the segment inspector (start segment, loop flags, cooldown, live validation). | T068 | EXP-4, PLA-8, SEG-5 | A designer builds the showcase graph without touching JSON. |
 | [ ] | T070 | Layer/variation detection from tracks and stacked lanes; scatter pool detection; stable slug assignment with collision check. | T066, T068 | LAY-1, EXP-9 | Renaming a track does not change exported IDs or filenames. |
-| [ ] | T071 | Render pipeline: fixed settings, temp dir, bake REAPER FX, dedupe identical sources, encode without tail padding, verify headers. Shared by export and preview. | T070 | EXP-6, EXP-10, EXP-11, BANK-11 | Bundle contains only referenced assets at 48 kHz and loops without padding. |
-| [ ] | T072 | Export dialog: destination directory, audio format (WAV default, compressed optional), overwrite policy with explicit confirmation, unrelated files never deleted. | T070 | EXP-6, EXP-13, AC-36 | Declining to replace writes and deletes nothing. |
-| [ ] | T073 | Export gate: run the validator on the staged bundle, map codes to REAPER entities, atomic swap, previous bundle preserved on failure. | T071, T032 | EXP-7, EXP-12, AC-32 | `AC-32` reproduced by hand: bad region blocks export. |
-| [ ] | T074 | Export report: tool version, destination, format, counts, voice budget, size, duplicate savings, warnings. | T073 | EXP-14 | Report is readable by a non-programmer. |
+| [ ] | T071 | Per-bank render pipeline: a staging directory per bank, fixed settings, bake REAPER FX, dedupe identical sources within a bank, encode without tail padding, verify headers. Shared by export and preview. | T070 | EXP-6, EXP-10, EXP-11, EXP-29, BANK-11 | Each staged bundle contains only its own referenced assets at 48 kHz and loops without padding. |
+| [ ] | T072 | Export dialog: destination root, all-or-subset bank selection, audio format (WAV default, compressed optional), overwrite policy with explicit confirmation, unrelated files never deleted. | T070 | EXP-6, EXP-30, EXP-13, AC-36 | Declining to replace writes and deletes nothing; subset selection is explicit. |
+| [ ] | T073 | Export gate: run the validator on every staged bundle, then set-level checks (bank slugs, IDs, collisions); atomic swap of all selected banks, previous set preserved on failure. | T071, T032 | EXP-7, EXP-12, EXP-29, AC-32 | `AC-32` and `AC-52` reproduced by hand: one bad bank blocks the set. |
+| [ ] | T074 | Export report: tool version, destination, format, per-bank counts, voice budget, size, duplicate savings, warnings and set totals. | T073 | EXP-14 | Report is readable by a non-programmer. |
 | [ ] | T075 | Preview conduct — isolation and looping: mute outside the event folder, save/restore mute state, loop the segment region, seek on jumps. | T066, T068 | EXP-21, AC-46 | `AC-46` passes; prior mute state restored. |
 | [ ] | T076 | Preview conduct — variation switching: drive the active playlist lane from the shared selection model (weights, cooldown, avoid-repeat), not uniform muting. | T065, T075 | EXP-22, AC-47 | `AC-47` passes. |
 | [ ] | T077 | Preview realise — scatter: generate the spawn schedule from the shared model and seed, place one item per spawn with pan/gain/pitch, realise nothing at `spawnRate` 0, re-realise on seed or rate change. | T065, T075 | EXP-23, SCT-8, AC-48, AC-49 | `AC-48`, `AC-49` pass; realised items match the runtime spawn log. |
 | [ ] | T078 | Preview render — jumps and parameters: render segments for crossfaded jumps and non-mappable parameter targets; cache by (segment, parameter-set, seed); report approximations. | T071, T075 | EXP-24, EXP-17 | A crossfaded jump previews without a click; the report lists approximations. |
 | [ ] | T079 | Preview conformance: JSON-lines protocol adapter around the C++ model; run the P4 fixtures against it in CI. | T078, T057 | EXP-17, CON-2, CON-3 | Preview and reference runtime produce identical logs on every fixture. |
-| [ ] | T080 | Round-trip acceptance: export twice, validate, load in the player, compare the segment and jump sequence with the expected observation log and with the preview. | T074, T078, T049 | AC-33, AC-34, AC-35 | All three demonstrated on one project. |
-| [ ] | T081 | Designer trial: one external non-programmer authors, previews and exports a real sound set including a scatter layer; log every confusion and fix the top five. | T080, T060 | G1 | Trial notes committed; blocking confusions resolved. |
+| [ ] | T080 | Round-trip acceptance: export twice, validate every bank, load each in the player, compare the segment and jump sequence with the expected observation log and with the preview. | T074, T078, T049 | AC-33, AC-34, AC-35, AC-50 | Demonstrated on a project with two banks. |
+| [ ] | T081 | Designer trial: one external non-programmer authors two banks, previews and exports a real sound set including a scatter layer; log every confusion and fix the top five. | T080, T060 | G1 | Trial notes committed; blocking confusions resolved. |
+| [ ] | T082 | Bank model in the extension: detect top-level bank folders, read/write `bankId`/name/parameters, reject orphan and multi-bank events, derive bank slugs with collision checks. | T064, T066 | EXP-25, EXP-26, EXP-28 | Orphan and ambiguous events fail with a named track (`AC-51`). |
+| [ ] | T083 | Bank inspector: create/rename banks and edit bank-scoped parameters. | T068, T082 | EXP-27, AC-53 | Two banks can hold different `reverbSend` values that survive export. |
+| [ ] | T084 | Multi-bank staging and layout: one staging directory per bank, `<root>/<slug>/`, slug collision checks, per-bank manifests. | T071, T082 | EXP-28, EXP-9, AC-50 | Two banks export to two self-contained bundles. |
+| [ ] | T085 | Export-set atomicity: validate every staged bundle and the set as a whole, then swap all selected banks together. | T073, T084 | EXP-29, AC-52 | A failure in one bank leaves every previous bundle unchanged. |
+| [ ] | T086 | Subset export and duplication report: publish selected banks only, leave others untouched, report cross-bank duplication. | T085 | EXP-30, EXP-10, EXP-14, AC-54, AC-55 | Subset export leaves unselected banks byte-identical on disk. |
 
 ## P7 — CsoundUnity adapter (post-v1 gate)
 
 | | ID | Task | Deps | Requirements | Done when |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [ ] | T082 | Implement `BankAdapter` in C# around CsoundUnity channels and voice pooling, including codec decoding and scatter spawns. | T057 | CON-3, EVT-5, BANK-10, SCT-* | Stub conformance run reports meaningful pass/fail. |
-| [ ] | T083 | Define the `csound` extension block: `.csd` path, channel mapping, instrument names; ensure no core dependence. | T082 | EXT-1…EXT-5 | A bank with the block plays identically with it removed (verify). |
-| [ ] | T084 | Pass all P4 fixtures in Unity; publish the adapter package on a tag. | T083 | G2, T7 | Fixture report attached to the release. |
+| [ ] | T087 | Implement `BankAdapter` in C# around CsoundUnity channels and voice pooling, including codec decoding and scatter spawns. | T057 | CON-3, EVT-5, BANK-10, SCT-* | Stub conformance run reports meaningful pass/fail. |
+| [ ] | T088 | Define the `csound` extension block: `.csd` path, channel mapping, instrument names; ensure no core dependence. | T087 | EXT-1…EXT-5 | A bank with the block plays identically with it removed (verify). |
+| [ ] | T089 | Pass all P4 fixtures in Unity; publish the adapter package on a tag. | T088 | G2, T7 | Fixture report attached to the release. |
 
 ---
 
@@ -169,4 +174,6 @@ Parallel opportunities once P2 is green:
 | T065 | The shared C++ model is the only thing preventing preview/export drift. If it starts importing REAPER types, the whole strategy collapses. |
 | T066 | The authoring layout is load-bearing for preview isolation and lane switching; changing it later changes every project. |
 | T071 | Encoder availability differs by platform; never make the designer install a codec tool mid-export. |
+| T082 | Bank membership is structural. Reparenting an event out of a bank, or into two, must fail export rather than silently drop it. |
+| T085 | Atomic set export: a half-published set is worse than no export. Test by making one bank invalid and checking the others are untouched. |
 | T077 | Realising a dense scatter can create thousands of items. Cap the window and warn before realising. |

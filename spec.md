@@ -82,6 +82,8 @@ Explicitly out of scope. Each is either deferred or belongs to a different layer
 | Term | Meaning |
 | :--- | :--- |
 | **Bank** | The whole exported artefact: one JSON document plus its audio files. |
+| **Bank folder** | The REAPER folder that defines a bank: its identity, bank-scoped parameters and the events nested under it. |
+| **Export set** | Every bank produced by one export action, published atomically. |
 | **Bundle** | A directory containing `bank.json` and the `audio/` tree (plus optional extension payloads). |
 | **Event** | A named playable unit. Either `action` (fire-and-forget) or `timeline` (progresses through time). |
 | **Instance** | One independent run of an event: its own transport, parameter values, voice and FX state. |
@@ -342,34 +344,40 @@ flowchart LR
 | FX-5 | Parameters targeting `fx` resolve to a specific processor instance and property; if the processor is bypassed or unsupported, the parameter write is a no-op with a diagnostic. |
 | FX-6 | Reverb is not a processor type in v1. `reverbSend` (bank scope) is a runtime-provided send whose implementation is runtime-defined. |
 
-### 6.10 Authoring and export (`EXP-*`)
+### 6.10 Authoring, banks and export (`EXP-*`)
 
 | ID | Requirement |
 | :--- | :--- |
-| EXP-1 | The extension offers: create action event, create timeline event, open inspector, validate and export bank. |
-| EXP-2 | Creating an event inserts a track, moves the edit cursor to sample 0 and applies the event-type visual style (action = amber, timeline = teal) using both colour **and** an icon/text prefix, so colour is not the only signal. |
-| EXP-3 | Event identity is a generated stable ID stored in track extension state, never derived from the track name. Renaming a track or item never changes an exported ID. |
+| EXP-1 | The extension offers: create bank, create action event, create timeline event, open inspector, validate and export. |
+| EXP-2 | Creating an event inserts it inside the selected bank folder, inserts a track, moves the edit cursor to sample 0 and applies the event-type visual style (action = amber, timeline = teal) using both colour **and** an icon/text prefix, so colour is not the only signal. |
+| EXP-3 | Bank and event identity are generated stable IDs stored in track extension state, never derived from names. Renaming a bank, track or item never changes an exported ID. |
 | EXP-4 | REAPER regions map to segments; regions are the only source of segment times. A region's loop flag maps to `segment.loop`, and the inspector sets the start segment. v1.0.0 has no transition editor. |
 | EXP-5 | The inspector writes the same canonical values the exporter emits; there is no second, hidden representation. Hand-edited metadata is validated on load and reported, not silently repaired. |
-| EXP-6 | Export prompts for a destination directory, then bounces every layer source and playlist variation and writes the bundle (BANK-1 … BANK-6). The audio format is selectable: WAV 48 kHz / 24-bit by default, or a compressed codec from BANK-10. |
-| EXP-7 | Export is **all-or-nothing**: it renders into a temporary directory, validates the complete bundle, then replaces the destination. A failed export leaves the previous bundle intact and reports which requirement failed. |
-| EXP-8 | Export output is byte-identical for identical project state and settings, including audio. |
-| EXP-9 | Rendered file names are derived from stable slugs (`audio/<event>__<layer>__<variation>.<ext>`), collision-checked before rendering and case-insensitively unique (BANK-6). |
-| EXP-10 | Identical source audio reached from multiple layers may be rendered once and referenced twice; the exporter reports total bundle size and duplicate savings. |
+| EXP-6 | Export prompts for a destination root, then for each selected bank bounces every layer source and playlist variation and writes one bundle (BANK-1 … BANK-6) under `<destination>/<bank-slug>/`. The audio format is selectable: WAV 48 kHz / 24-bit by default, or a compressed codec from BANK-10. |
+| EXP-7 | Export is **all-or-nothing across the export set**: every selected bank is rendered and validated in staging, then all banks are swapped into place together. A failure in any bank leaves every previous bundle intact and reports which requirement failed. |
+| EXP-8 | Export output is byte-identical for identical project state and settings, including audio, for every bank in the set. |
+| EXP-9 | Within a bank, rendered file names are derived from stable slugs (`audio/<event>__<layer>__<variation>.<ext>`), collision-checked before rendering and case-insensitively unique (BANK-6). Bank slugs are unique across the destination. |
+| EXP-10 | Identical source audio reached from multiple layers **within one bank** may be rendered once and referenced twice; the exporter reports per-bank size and duplicate savings. Bundles are self-contained, so cross-bank duplicates are rendered in each bank and reported as a set-level cost. |
 | EXP-11 | Track or item FX present in REAPER are **baked into the bounce**. Bank FX come only from the inspector, so an effect is never applied twice. When the exporter detects REAPER FX, it states this explicitly in the export report. |
 | EXP-12 | Export refuses to run when semantic validation fails, and lists every problem with track, region, marker and plain-language guidance. Structural problems must be fixable without reading JSON. |
-| EXP-13 | Export never writes into a directory that contains a previous Sprout bundle unless the designer confirms replacement, and never deletes unrelated files in the chosen directory. |
-| EXP-14 | The export report records tool version, destination, audio format, event/layer/variation counts, voice budget, bundle size, duplicate savings and every validation warning. This is the only place provenance is kept (BANK-3). |
+| EXP-13 | Export never writes into a bank directory that contains a previous Sprout bundle unless the designer confirms replacement, and never deletes unrelated files in the destination. |
+| EXP-14 | The export report records tool version, destination, audio format, per-bank event/layer/variation counts, voice budget, size, duplicate savings, every validation warning, and set totals across banks. This is the only place provenance is kept (BANK-3). |
 | EXP-15 | The extension previews events. Preview is a **tool feature only**: it adds no fields to the bank and stores no state in it. The bank never describes how a preview should look or sound. |
 | EXP-16 | Preview capability follows the event type. Action events, and timeline events without jumps or automated parameters, are previewed with REAPER's normal transport — position the cursor, loop a region for a segment, play. Timeline events with jumps or parameter automation use the extension's preview engine, which evaluates the same segment, loop and jump rules as the exported bank and exposes live parameter values. Scatter layers are realised (EXP-23), because their content is generated rather than placed. |
 | EXP-17 | The preview engine must not introduce a second interpretation of the format. It exercises the same rules as export (segments, loops, jumps, layer timing, playlist selection) and can emit an observation log for debugging. Where preview and export disagree, the exported bundle is authoritative and the disagreement is a bug. |
 | EXP-18 | Preview covers layers, timing, segments, jumps and parameter response. Bank FX are audible in preview only where the extension can reproduce them with REAPER's stock plugins; the preview reports every processor it cannot reproduce. A preview is not a substitute for conformance. |
 | EXP-19 | Preview leaves no residue: it uses temporary tracks/items or undo-isolated changes, restores transport, cursor and selection on stop, and never modifies the authored project. |
-| EXP-20 | Authoring layout: an event is a folder track; layers are child tracks; playlist variations are stacked lanes on their layer track (one variation per lane); scatter pools are items on their layer track and the span comes from the inspector. Groups are folder tracks between the layer tracks and the event folder, mirroring `groupId`. The exporter and preview both rely on this layout. |
+| EXP-20 | Authoring layout: a bank is a top-level folder; an event is a folder inside exactly one bank; groups are folders between the layer tracks and the event folder, mirroring `groupId`; layers are child tracks; playlist variations are stacked lanes on their layer track (one variation per lane); scatter pools are items on their layer track and the span comes from the inspector. The exporter and preview both rely on this layout. |
 | EXP-21 | Preview isolates the selected event by muting every other event's folder, remembering prior mute state and restoring it on stop. Tracks that do not belong to any event (buses, returns, reference tracks) are left untouched, so shared reverb or monitoring is not silenced by accident. |
 | EXP-22 | Playlist preview selects the active variation lane per pass using the shared selection model — weights, cooldown and `avoidImmediateRepeat` — so what is heard matches what the bank will pick. Uniform random muting is not acceptable. |
 | EXP-23 | Scatter cannot be previewed by transport alone. Preview realises a deterministic spawn schedule from the shared model and the current seed, places one source item per spawn at its scheduled time with its pan/gain/pitch, and plays it through REAPER. Changing the seed or `spawnRate` re-realises. When the current parameter values schedule no spawns (for example `spawnRate` driven to 0), nothing is realised and the layer is silent. |
 | EXP-24 | Preview escalates only as far as the event demands: conduct (isolate, loop, switch lanes) for action events and simple timelines; realise for scatter; render for crossfaded jumps and for parameters that cannot be mapped to live REAPER controls. The preview reports which mode it used and what it approximated. |
+| EXP-25 | A project may contain one or more banks. A bank is a top-level folder; every event is a descendant of exactly one bank. An event outside any bank, or one that could belong to two, blocks export. |
+| EXP-26 | Bank identity is a generated stable `bankId` plus a human name, stored on the bank folder. `bankId` is unique across the export set; event IDs remain unique within their bank. |
+| EXP-27 | Bank-scoped parameters are authored on the bank folder/inspector and exported as that bundle's `parameters`. Different banks may expose different bank parameters; events inherit their own bank only. |
+| EXP-28 | The destination layout is `<root>/<bank-slug>/` per bank, each with its own `bank.json` and `audio/`. Bank slugs derive from the bank name, are collision-checked and case-insensitively unique. |
+| EXP-29 | The export set is atomic: every selected bank is staged and validated; if any fails, nothing is published and every existing bundle is untouched. On success, all banks are swapped together. |
+| EXP-30 | Export defaults to all banks and may export a subset; unselected banks are left untouched. Cross-bank audio duplication is inherent to self-contained bundles and is reported per bank and for the set. |
 
 ### 6.11 Extension namespace (`EXT-*`)
 
@@ -520,8 +528,8 @@ v1; §9's phase table maps them to milestones.
 **Authoring/export**
 
 - **AC-32** Given a REAPER project with two events and one invalid segment, when export runs, then it
-  fails, names the offending region and the fix, and the destination bundle is unchanged.
-- **AC-33** Given a successful export, when the bundle is validated and loaded in the reference
+  fails, names the offending region and the fix, and no bank in the destination changes.
+- **AC-33** Given a successful export, when each bundle is validated and loaded in the reference
   runtime, then both event types play, each variation in a playlist triggers, and the segment and jump
   sequence matches the expected observation log for the same parameter inputs and call schedule.
 - **AC-34** Given a track rename after export, when exporting again, then event and layer IDs are
@@ -554,6 +562,22 @@ v1; §9's phase table maps them to milestones.
   no spawn is realised and the layer is silent; raising the parameter again re-realises spawns without
   restarting the event's transport or phase.
 
+**Multi-bank authoring/export**
+
+- **AC-50** Given a project with `Core` and `Music` bank folders, when exporting all banks, then the
+  destination contains `core/` and `music/`, each with its own `bank.json`, distinct `bankId`s and
+  only the events nested under that bank.
+- **AC-51** Given an event folder outside any bank, when export runs, then it fails with
+  `EXP_EVENT_WITHOUT_BANK` naming the track, and nothing is published.
+- **AC-52** Given two banks where one contains an invalid event, when exporting all banks, then the
+  export fails and neither bank directory changes, including the valid one.
+- **AC-53** Given different bank-scoped `reverbSend` defaults in `Core` and `Music`, when exported,
+  then each bundle's `parameters` carries its own value and neither leaks into the other.
+- **AC-54** Given a subset export of `Core`, when it completes, then the `Music` bundle on disk is
+  unchanged and still loads.
+- **AC-55** Given the same source audio used by an event in two banks, when exporting, then each
+  bundle contains its own copy and the report lists the cross-bank duplication cost.
+
 ## 9. Milestones
 
 | Phase | Deliverable | Requirements satisfied |
@@ -564,7 +588,7 @@ v1; §9's phase table maps them to milestones.
 | P3 | Web Audio reference runtime with observation log | EVT-9, JMP-4, CON-3, SCT-*, AC-11 … AC-31, AC-41 … AC-45 |
 | P4 | Conformance fixtures + CI | CON-1 … CON-4, AC-6 |
 | P5 | Designer and implementer documentation | DOC-*, NFR-1 … NFR-8 |
-| P6 | REAPER front-end: authoring, preview and export | EXP-*, AC-32 … AC-40, AC-46 … AC-49 |
+| P6 | REAPER front-end: authoring, preview and multi-bank export | EXP-*, AC-32 … AC-40, AC-46 … AC-55 |
 | P7 | CsoundUnity adapter (outside this spec's v1 gate) | G2 evidence |
 
 ## 10. Decisions
@@ -621,6 +645,7 @@ predictably or explained to a designer.
 | Q24 | Is scatter a v1.0.0 layer mode or a v1.1 addition? | **v1.0.0.** A third layer variant reusing playlist items, selection state and parameters, and the case that forces preview to be more than linear playback. | **Resolved** | — |
 | Q25 | When a parameter enables a scatter, does the spawn schedule restart, or only change density? | Only density. The schedule stays anchored to the layer's timeline start, so the phase is deterministic, re-enabling cannot fire a burst (missed intervals are dropped), and preview matches the runtime (SCT-8). | **Resolved** | — |
 | Q26 | Should v1.0.0 include automatic transitions (on_exit/window triggers, parameter conditions, priorities)? | **No; deferred to v1.1** (Appendix A). Segments and loops stay; the host calls `gotoSegment`. This keeps the runtime and preview free of condition evaluation, latching and priority resolution. | **Resolved** | — |
+| Q27 | How are multiple banks authored and exported from one project? | Banks are top-level folders; an event belongs to exactly one bank; bank parameters live on the bank folder; export writes one bundle per bank under `<root>/<slug>/` and is atomic across the set; subset export is allowed. | **Resolved** | — |
 
 ### 10.3 Q11 — the front-end is a native C++ extension
 

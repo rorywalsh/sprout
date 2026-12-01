@@ -43,6 +43,7 @@ referenced from `tasks.md`.
 | D13 | **Scatter is a third layer variant** (audio, playlist, scatter) in v1.0.0. | Playlists cover per-trigger choice; scatter covers generative beds (rain, crickets, chatter). It reuses `PlaylistItem`, selection state and parameter targeting, so it is a variant rather than a subsystem — and it is the case that proves preview cannot be linear playback. | Medium |
 | D14 | **Preview is REAPER conducted:** escalate conduct → realise → render, only as far as the event requires. | Uses REAPER's mixer, FX and transport instead of reimplementing them; `realise` needs no rendering (it writes items), and `render` is reserved for overlapping playheads and non-mappable parameters. | Easy |
 | D15 | **Segments are host-driven; no automatic transitions in v1.0.0.** The bank declares segments and `loop`; the host calls `gotoSegment`. | Q26. Removes condition evaluation, windows, latching and priority resolution from the runtime, preview and fixtures, while keeping music sections and stingers. Automatic transitions are additive in v1.1 (spec Appendix A). | Easy |
+| D16 | **One project, many banks.** Banks are top-level folders; an event belongs to exactly one bank; export writes one bundle per bank under `<root>/<slug>/`, atomically across the set. | Q27. Matches the real workflow — one project per game title — and keeps the bank as a load group without forcing multiple projects. The schema is unchanged: a bank is still one bundle. | Hard (P6 structure) |
 
 ## 3. Repository layout
 
@@ -381,24 +382,28 @@ preview audio mechanism is Q21/Q22, both proposed with defaults.
 - `src/model/` is a single C++ implementation of the bank model and of segment/jump/parameter logic,
   shared by export and preview. This is the main defence against preview drifting from export
   (EXP-17).
-- Event metadata lives in `P_EXT` keys defined in `model/keys.h`: `SPROUT_EVENT_ID`,
-  `SPROUT_EVENT_TYPE`, per-region `SPROUT_SEGMENT_ID` and `SPROUT_SEGMENT_LOOP`.
-  Projects stay readable and portable (`EXP-5`).
+- Bank metadata lives on the top-level bank folder: `SPROUT_BANK_ID`, `SPROUT_BANK_NAME`, plus
+  bank-scoped parameters in extension state. Event metadata lives inside a bank: `SPROUT_EVENT_ID`,
+  `SPROUT_EVENT_TYPE`, per-region `SPROUT_SEGMENT_ID` and `SPROUT_SEGMENT_LOOP`. Projects stay
+  readable and portable (`EXP-5`, `EXP-25`).
 - UI: SWELL, or a bundled ReaImGui if UI velocity matters more than zero dependencies (T5).
 - `protocol/` exposes the JSON-lines adapter (§7.1), so the preview engine is held to the same
   fixtures as any runtime (EXP-17).
 
 ### 8.2 Authoring workflow (designer-facing)
 
-1. Create event (action or timeline) → new folder track, styled, cursor at 0 (`EXP-2`, `EXP-20`).
-2. Add layers as child tracks. A playlist layer stacks one variation per lane; a scatter layer's items
+1. Create or select a bank folder → top-level folder holding the bank ID, name and bank parameters
+   (`EXP-25`…`EXP-27`).
+2. Create an event inside that bank (action or timeline) → new folder track, styled, cursor at 0
+   (`EXP-2`, `EXP-20`).
+3. Add layers as child tracks. A playlist layer stacks one variation per lane; a scatter layer's items
    are its spawn pool (`LAY-1`, `LAY-2`, `PLA-*`, `SCT-1`).
-3. For timelines: draw regions for segments (`EXP-4`) and set the start segment and loop flags in the
+4. For timelines: draw regions for segments (`EXP-4`) and set the start segment and loop flags in the
    inspector. There is no transition editor in v1.0.0.
-4. Preview with the cheapest mode the event needs (§8.3, `EXP-24`).
-5. Validate: the inspector runs the validator and lists problems against tracks, regions and markers.
-6. Export: choose a destination directory and audio format, then render, validate and write the bundle
-   atomically (`EXP-6`, `EXP-7`).
+5. Preview with the cheapest mode the event needs (§8.3, `EXP-24`).
+6. Validate: the inspector runs the validator and lists problems against tracks, regions and markers.
+7. Export: choose a destination root, the banks to publish and the audio format, then render, validate
+   and swap the whole set atomically (`EXP-6`, `EXP-7`, `EXP-29`).
 
 ### 8.3 Preview architecture — conduct, realise, render
 
@@ -451,13 +456,14 @@ If real-time scrubbing later becomes mandatory, the upgrade is a hosted VST/CLAP
 
 | Step | Mechanism | Notes |
 | :--- | :--- | :--- |
-| Collect sources | Walk event folder → group folders → layer tracks → variation lanes (playlist) or pool items (scatter) | Stable slugs assigned before rendering (`EXP-9`, `EXP-20`). |
-| Render | REAPER render matrix (stems) into a temp dir, or offline per-item apply-FX into temp tracks | Fixed settings: target sample rate 48 kHz, no normalisation, no dither, tail off. Shared with preview. |
-| Encode | WAV 24-bit default; Vorbis/Opus via REAPER's encoder or an external encoder | Must preserve loopable length: no padding on the tail (BANK-11); verify by re-reading the header. |
+| Enumerate banks | Walk top-level bank folders; every event must be a descendant of exactly one | Orphan events fail export (`EXP-25`, AC-51). |
+| Collect sources | Per bank: event folder → group folders → layer tracks → variation lanes (playlist) or pool items (scatter) | Stable slugs assigned before rendering (`EXP-9`, `EXP-20`). |
+| Render | Per bank into its own staging directory | Fixed settings: 48 kHz, no normalisation, no dither, tail off. |
+| Encode | WAV 24-bit default; Vorbis/Opus via REAPER's encoder or an external encoder | Preserve loopable length: no tail padding (BANK-11); verify by re-reading the header. |
 | Bake FX | REAPER FX are part of the bounce (`EXP-11`) | Bank FX never come from track FX. |
-| Validate | Call the validator on the staged bundle | Blocks the swap on any error (`EXP-12`). |
-| Swap | Move staged dir into place, keep the previous bundle on failure | `EXP-7`, `EXP-13`. |
-| Report | Tool version, destination, format, counts, voice budget, size, duplicate savings, warnings | `EXP-14`, the only provenance. |
+| Validate | Run the validator on every staged bundle, then set-level checks (bank slugs, IDs, collisions) | One failure blocks the whole set (`EXP-12`, `EXP-29`, AC-52). |
+| Swap | Move all staged bank directories into place together; on any failure keep the previous set | `EXP-7`, `EXP-13`, `EXP-29`. |
+| Report | Tool version, destination, format, per-bank counts, size, duplicate savings, warnings, set totals | `EXP-14`, the only provenance. |
 
 ### 8.5 Risks specific to this phase
 
@@ -474,6 +480,8 @@ If real-time scrubbing later becomes mandatory, the upgrade is a hosted VST/CLAP
   WAV (T9).
 - *Region editing race.* The inspector re-reads regions when `GetProjectStateChangeCount` changes,
   otherwise segments reference deleted regions.
+- *Bank set atomicity.* Publishing one bank before the others have validated leaves a mixed set on
+  disk. Stage every selected bank, validate all, then swap once (`EXP-29`).
 - *Lane API surface.* Free item positioning and fixed lanes have different item-placement APIs; probe
   capabilities instead of assuming REAPER 7 lanes.
 - *Language barrier.* Every validation code must carry a REAPER-side instruction, not just a JSON
@@ -514,7 +522,7 @@ CI matrix: Node LTS on Windows/macOS/Linux for validator + player; REAPER-depend
 | **P3** Player | Loader, graph, FX mapping, playlists + cooldown, scatter spawner, transport, crossfade/edge fades, params, observation log, headless mode | `AC-11`…`AC-31`, `AC-41`…`AC-45` pass; demo bank plays in a browser with WAV and Vorbis assets; 64-voice stress test passes. |
 | **P4** Conformance | Fixture generator (WAV + Vorbis), runner, TS adapter interface + JSON-lines protocol, CI wiring | `CON-1`…`CON-4`; `AC-6`; a C++ adapter can be driven over the protocol and fails informatively. |
 | **P5** Docs | Designer guide, implementer guide, codes reference, README | `DOC-1`…`DOC-4`; a non-programmer can follow the guide to export and play the demo. |
-| **P6** REAPER | Native extension: CMake/SDK, menus, styling, inspector, conduct/realise/render preview, validator gate, render, atomic export | `EXP-*`, `AC-32`…`AC-40`, `AC-46`…`AC-48`; preview realisation matches the fixture spawn log; first external designer export. |
+| **P6** REAPER | Native extension: CMake/SDK, banks, menus, styling, inspector, conduct/realise/render preview, validator gate, per-bank render, atomic multi-bank export | `EXP-*`, `AC-32`…`AC-40`, `AC-46`…`AC-55`; preview realisation matches the fixture spawn log; first external designer export |
 | **P7** CsoundUnity | Adapter implementing `BankAdapter` against the fixtures; `csound` extension block for `.csd` | All conformance fixtures pass on the Unity adapter; `EXT-*` used for Csound specifics only. |
 
 P1–P2 are serial. P3 can start once the schema can load the showcase; P4 depends on P3's observation
@@ -540,6 +548,9 @@ decision.
 | R13 | Scatter spawns are non-deterministic across runtimes because PRNG draw order or interval maths differs. | Rain sounds different in the game than in the editor, and fixtures cannot pin it. | Fixed draw order (interval, item, pan, gain, pitch) and integer-friendly interval maths; spawn logs compared verbatim in fixtures. |
 | R14 | Preview realisation and the runtime disagree, so what a designer hears is not what ships. | Erodes trust faster than a crash. | Realisation is generated by `src/model/` and compared against the fixture spawn log (AC-48); the runtime's log is the oracle. |
 | R15 | Host-driven jumps mean the bank cannot express musical rules; the game must own the state machine. | Designers expect automatic branching from other middleware and may read it as a missing feature. | Document the recommended pattern (parameters + host policy); automatic transitions are the additive v1.1 answer (spec Appendix A). |
+| R16 | An event outside a bank, or nested ambiguously, is silently omitted from export. | Missing audio in the game. | Export gate rejects orphan events (`EXP-25`, AC-51). |
+| R17 | Publishing banks one at a time leaves a mixed set when one fails. | Runtime loads mismatched banks. | Stage and validate the whole set, swap once (`EXP-29`, AC-52). |
+| R18 | Cross-bank audio duplication inflates download size. | Bandwidth and memory. | Report set-level duplication; designers group by load policy (`EXP-10`, AC-55). |
 
 ## 12. Open technical questions
 

@@ -27,7 +27,12 @@ const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`)
     let pathname = decodeURIComponent(url.pathname)
 
-    if (pathname === '/') pathname = '/packages/player/demo/index.html'
+    // Redirect so the page's base URL is its real location; relative imports
+    // such as ../dist/index.js would otherwise resolve against the root.
+    if (pathname === '/') {
+      response.writeHead(302, { location: `/packages/player/demo/index.html${url.search}` }).end()
+      return
+    }
 
     const file = resolve(root, `.${pathname}`)
     if (file !== root && !file.startsWith(`${root}${sep}`)) {

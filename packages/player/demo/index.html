@@ -243,9 +243,30 @@
       a {
         color: var(--accent);
       }
+
+      #boot-error {
+        margin: 0;
+        padding: 12px 20px;
+        background: #7f1d1d;
+        color: #fff;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
+      }
     </style>
   </head>
   <body>
+    <div id="boot-error" hidden></div>
+    <script>
+      // If the module fails to load, show why instead of leaving a dead button.
+      const showBootError = (message) => {
+        const element = document.getElementById('boot-error')
+        element.hidden = false
+        element.textContent = String(message)
+      }
+      window.addEventListener('error', (event) => showBootError(event.message))
+      window.addEventListener('unhandledrejection', (event) => showBootError(event.reason))
+    </script>
     <header>
       <div>
         <h1>Sprout player demo</h1>
@@ -551,15 +572,21 @@
           await stopRuntime()
 
           context = new AudioContext({ latencyHint: 'interactive' })
-          await context.resume()
+          // Never block loading on resume: browsers may keep the context suspended
+          // until the next gesture, but decoding works either way.
+          context.resume().catch(() => {})
 
           const base = `/conformance/fixtures/${bundle}/`
           bank = await fetchJson(`${base}bank.json`)
+
+          log('bank loaded, decoding audio…')
 
           runtime = await createRuntime(context, bank, {
             seed,
             loader: makeLoader(base),
           })
+
+          log('audio ready')
 
           bundleNameElement.textContent = `${bank.name} · ${bank.events.length} event(s)`
           renderEvents()
@@ -589,6 +616,23 @@
       }
 
       loadButton.addEventListener('click', loadBundle)
+
+      const params = new URLSearchParams(window.location.search)
+      const requested = params.get('bundle')
+      if (requested !== null && BUNDLES.some((bundle) => bundle.id === requested)) {
+        bundleSelect.value = requested
+      }
+      if (params.get('autoload') === '1') void loadBundle()
+
+      // If the module itself failed to load, leave a visible explanation rather
+      // than a select and button that do nothing.
+      setTimeout(() => {
+        if (bundleSelect.options.length === 0) {
+          document.getElementById('boot-error').hidden = false
+          document.getElementById('boot-error').textContent =
+            'The player module did not load. Open the browser console, and make sure the demo is served from the repository root (pnpm demo).'
+        }
+      }, 2000)
 
       window.addEventListener('beforeunload', () => {
         if (timer !== null) clearInterval(timer)

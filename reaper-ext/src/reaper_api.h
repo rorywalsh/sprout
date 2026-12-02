@@ -15,6 +15,7 @@
 #define REAPERAPI_WANT_CountTrackMediaItems
 #define REAPERAPI_WANT_GetTrackMediaItem
 #define REAPERAPI_WANT_GetMediaItemInfo_Value
+#define REAPERAPI_WANT_SetMediaItemInfo_Value
 #define REAPERAPI_WANT_GetTrackGUID
 #define REAPERAPI_WANT_guidToString
 #define REAPERAPI_WANT_GetActiveTake
@@ -39,6 +40,15 @@
 #define REAPERAPI_WANT_GetSetProjectInfo_String
 #define REAPERAPI_WANT_Undo_BeginBlock
 #define REAPERAPI_WANT_Undo_EndBlock
+#define REAPERAPI_WANT_Undo_BeginBlock2
+#define REAPERAPI_WANT_Undo_EndBlock2
+#define REAPERAPI_WANT_Undo_DoUndo2
+#define REAPERAPI_WANT_Main_OnCommand
+#define REAPERAPI_WANT_CountSelectedMediaItems
+#define REAPERAPI_WANT_GetSelectedMediaItem
+#define REAPERAPI_WANT_SetMediaItemSelected
+#define REAPERAPI_WANT_SetMediaItemTakeInfo_Value
+#define REAPERAPI_WANT_kbd_getTextFromCmd
 #define REAPERAPI_WANT_UpdateArrange
 #define REAPERAPI_WANT_ShowConsoleMsg
 

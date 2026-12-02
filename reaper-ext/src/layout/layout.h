@@ -35,7 +35,11 @@ struct LayoutVariation {
   double startOffset = 0;
   double playrate = 1;
   bool loop = false;
+  /** Source length in seconds, before any item trimming. */
+  double sourceLength = 0;
   int takeFxCount = 0;
+  /** Opaque MediaItem* for the extension; null in portable tests. */
+  void* item = nullptr;
 };
 
 /** One track as the REAPER adapter sees it; the parser itself has no REAPER types. */
@@ -62,6 +66,8 @@ struct TrackSnapshot {
   /** Audio items in project order. */
   std::vector<LayoutVariation> variations;
   int trackFxCount = 0;
+  /** FX on any folder ancestor (group or event folder). */
+  int parentFxCount = 0;
 };
 
 struct LayoutLayer {
@@ -74,6 +80,7 @@ struct LayoutLayer {
   int laneCount = 0;
   int fixedLanes = 0;
   int trackFxCount = 0;
+  int parentFxCount = 0;
   std::vector<LayoutVariation> variations;
 };
 

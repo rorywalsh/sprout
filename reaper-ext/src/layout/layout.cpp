@@ -54,6 +54,7 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
   layer.laneCount = track.laneCount;
   layer.fixedLanes = track.fixedLanes;
   layer.trackFxCount = track.trackFxCount;
+  layer.parentFxCount = track.parentFxCount;
 
   layer.id = track.layerId.empty() ? "(no id)" : track.layerId;
   if (track.layerId.empty()) {

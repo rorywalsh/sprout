@@ -85,13 +85,27 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
   const int count = CountTracks(nullptr);
   snapshots.reserve(static_cast<std::size_t>(count));
 
+  std::vector<int> deltas(static_cast<std::size_t>(count), 0);
+  for (int index = 0; index < count; index += 1) {
+    MediaTrack* track = GetTrack(nullptr, index);
+    if (track != nullptr) {
+      deltas[static_cast<std::size_t>(index)] =
+          static_cast<int>(GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH"));
+    }
+  }
+
+  std::vector<int> parentFxStack;
+
   for (int index = 0; index < count; index += 1) {
     MediaTrack* track = GetTrack(nullptr, index);
     if (track == nullptr) continue;
 
     layout::TrackSnapshot snapshot;
     snapshot.name = trackName(track);
-    snapshot.folderDelta = static_cast<int>(GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH"));
+    snapshot.folderDelta = deltas[static_cast<std::size_t>(index)];
+    int parentFxCount = 0;
+    for (const int fxCount : parentFxStack) parentFxCount += fxCount;
+    snapshot.parentFxCount = parentFxCount;
     snapshot.bankId = extensionString(track, metadata::kBankIdKey);
     snapshot.bankName = extensionString(track, metadata::kBankNameKey);
     snapshot.eventId = extensionString(track, metadata::kEventIdKey);
@@ -140,6 +154,12 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
       variation.audio = takeSourceFile(take);
       variation.name = takeString(take, "P_NAME");
       if (variation.name.empty()) variation.name = baseName(variation.audio);
+      PCM_source* source =
+          take != nullptr && GetMediaItemTake_Source != nullptr
+              ? GetMediaItemTake_Source(take)
+              : nullptr;
+      variation.sourceLength = source != nullptr ? source->GetLength() : 0;
+      variation.item = item;
       variation.position = GetMediaItemInfo_Value(item, "D_POSITION");
       variation.length = GetMediaItemInfo_Value(item, "D_LENGTH");
       variation.loop = GetMediaItemInfo_Value(item, "B_LOOPSRC") != 0;
@@ -154,6 +174,17 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.laneCount = static_cast<int>(lanes.size());
 
     snapshots.push_back(snapshot);
+
+    const int delta = deltas[static_cast<std::size_t>(index)];
+    if (delta > 0) {
+      for (int level = 0; level < delta; level += 1) {
+        parentFxStack.push_back(snapshot.trackFxCount);
+      }
+    } else if (delta < 0) {
+      for (int level = 0; level < -delta && !parentFxStack.empty(); level += 1) {
+        parentFxStack.pop_back();
+      }
+    }
   }
 
   return snapshots;

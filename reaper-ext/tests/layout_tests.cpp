@@ -456,6 +456,7 @@ void testLayerSources() {
 
   tracks[4].layerId = "lyr_scatter";
   tracks[4].layerSlug = "scatter";
+  tracks[4].parentFxCount = 1;
   tracks[4].variations = {
       {"var_s1", "s1", "s1", "s1.ogg", 0, 0, 1},
       {"var_s2", "s2", "s2", "s2.ogg", 0, 2, 1},
@@ -474,6 +475,7 @@ void testLayerSources() {
   CHECK(layers[1].variations.size() == 3);
   CHECK(layers[2].mode == "scatter");
   CHECK(layers[2].variations.size() == 3);
+  CHECK(layers[2].parentFxCount == 1);
 
   CHECK(layout.banks[0].events[0].slug == "event");
   CHECK(layers[0].slug == "audio");

@@ -227,6 +227,150 @@ bool renderVariation(const layout::LayoutVariation& variation,
   return exporting::verifyWav(output.string(), channels, 48000, info, error);
 }
 
+std::string takeSourcePath(MediaItem_Take* take) {
+  if (take == nullptr || GetMediaItemTake_Source == nullptr ||
+      GetMediaSourceFileName == nullptr) {
+    return {};
+  }
+  PCM_source* source = GetMediaItemTake_Source(take);
+  if (source == nullptr) return {};
+  char buffer[2048] = {};
+  GetMediaSourceFileName(source, buffer, static_cast<int>(sizeof(buffer)));
+  return std::string(buffer);
+}
+
+bool applyFxActionAvailable(std::string& error) {
+  if (kbd_getTextFromCmd == nullptr) return true;
+  const char* text = kbd_getTextFromCmd(40209, nullptr);
+  if (text == nullptr ||
+      std::string(text).find("Apply track/take FX") == std::string::npos) {
+    error =
+        "REAPER action 40209 is not \"Apply track/take FX to items\"; FX baking "
+        "is unavailable on this build";
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Bake REAPER FX with the stock "Apply track/take FX to items as new take"
+ * action, stage the resulting take, then undo the action so the project is
+ * left untouched.
+ */
+bool stageFxVariation(const layout::LayoutVariation& variation,
+                      const std::filesystem::path& output, std::string& error,
+                      std::string& warning) {
+  if (variation.item == nullptr) {
+    error = "\"" + variation.name + "\" has no REAPER item for FX baking";
+    return false;
+  }
+  if (Main_OnCommand == nullptr || Undo_BeginBlock2 == nullptr ||
+      Undo_EndBlock2 == nullptr || Undo_DoUndo2 == nullptr ||
+      CountSelectedMediaItems == nullptr || GetSelectedMediaItem == nullptr ||
+      SetMediaItemSelected == nullptr) {
+    error = "this REAPER build is missing the FX-baking APIs";
+    return false;
+  }
+  if (!applyFxActionAvailable(error)) return false;
+
+  MediaItem* item = static_cast<MediaItem*>(variation.item);
+
+  std::vector<MediaItem*> previousSelection;
+  const int selectedCount = CountSelectedMediaItems(nullptr);
+  for (int index = 0; index < selectedCount; index += 1) {
+    MediaItem* selected = GetSelectedMediaItem(nullptr, index);
+    if (selected != nullptr) previousSelection.push_back(selected);
+  }
+  for (MediaItem* selected : previousSelection) SetMediaItemSelected(selected, false);
+  SetMediaItemSelected(item, true);
+
+  const std::string originalAudio = variation.audio;
+  const double savedItemVolume =
+      GetMediaItemInfo_Value != nullptr ? GetMediaItemInfo_Value(item, "D_VOL") : 1.0;
+  MediaItem_Take* originalTake = GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
+  const double savedTakeVolume =
+      originalTake != nullptr && GetMediaItemTakeInfo_Value != nullptr
+          ? GetMediaItemTakeInfo_Value(originalTake, "D_VOL")
+          : 1.0;
+  const double savedTakePan =
+      originalTake != nullptr && GetMediaItemTakeInfo_Value != nullptr
+          ? GetMediaItemTakeInfo_Value(originalTake, "D_PAN")
+          : 0.0;
+
+  Undo_BeginBlock2(nullptr);
+
+  // Apply FX includes item gain; the bank carries that as layer/variation gain,
+  // so neutralise both item and take gain for the temporary bake.
+  if (SetMediaItemInfo_Value != nullptr) {
+    SetMediaItemInfo_Value(item, "D_VOL", 1.0);
+  }
+  if (originalTake != nullptr && SetMediaItemTakeInfo_Value != nullptr) {
+    SetMediaItemTakeInfo_Value(originalTake, "D_VOL", 1.0);
+    SetMediaItemTakeInfo_Value(originalTake, "D_PAN", 0.0);
+  }
+
+  Main_OnCommand(40209, 0);
+
+  MediaItem_Take* bakedTake = GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
+  const std::string bakedSource = takeSourcePath(bakedTake);
+
+  bool ok = false;
+  if (bakedSource.empty() || bakedSource == originalAudio) {
+    error = "REAPER did not create a baked take for \"" + variation.name + "\"";
+  } else {
+    const std::uint64_t frames = exporting::outputFrameCount(
+        variation.length, variation.sourceLength, variation.startOffset,
+        variation.loop, 48000);
+    if (frames == 0) {
+      error = "\"" + variation.name + "\" has no frames to bake";
+    } else {
+      layout::LayoutVariation baked;
+      baked.audio = bakedSource;
+      baked.name = variation.name;
+      baked.length = static_cast<double>(frames) / 48000.0;
+      baked.loop = false;
+      baked.startOffset = 0;
+      baked.playrate = 1;
+      ok = renderVariation(baked, output, error, warning);
+    }
+  }
+
+  Undo_EndBlock2(nullptr, "Sprout: bake FX", -1);
+  const int undone = Undo_DoUndo2(nullptr);
+  if (undone == 0 && ok) {
+    ok = false;
+    error = "baked \"" + variation.name +
+            "\" but could not undo the temporary FX apply; use REAPER undo";
+  }
+  if (UpdateArrange != nullptr) UpdateArrange();
+
+  // Undo normally restores these; patch them if a nested undo only reverted the
+  // apply-FX step.
+  if (GetMediaItemInfo_Value != nullptr && SetMediaItemInfo_Value != nullptr) {
+    const double current = GetMediaItemInfo_Value(item, "D_VOL");
+    if (std::fabs(current - savedItemVolume) > 1e-9) {
+      SetMediaItemInfo_Value(item, "D_VOL", savedItemVolume);
+    }
+  }
+  MediaItem_Take* restoredTake = GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
+  if (restoredTake != nullptr && GetMediaItemTakeInfo_Value != nullptr &&
+      SetMediaItemTakeInfo_Value != nullptr) {
+    const double currentVolume = GetMediaItemTakeInfo_Value(restoredTake, "D_VOL");
+    if (std::fabs(currentVolume - savedTakeVolume) > 1e-9) {
+      SetMediaItemTakeInfo_Value(restoredTake, "D_VOL", savedTakeVolume);
+    }
+    const double currentPan = GetMediaItemTakeInfo_Value(restoredTake, "D_PAN");
+    if (std::fabs(currentPan - savedTakePan) > 1e-9) {
+      SetMediaItemTakeInfo_Value(restoredTake, "D_PAN", savedTakePan);
+    }
+  }
+
+  SetMediaItemSelected(item, false);
+  for (MediaItem* selected : previousSelection) SetMediaItemSelected(selected, true);
+
+  return ok;
+}
+
 void writeStagingReport(const std::filesystem::path& bankDirectory,
                         const layout::LayoutBank& bank,
                         const std::map<std::string, std::string>& variationAudio) {
@@ -303,29 +447,6 @@ StagingResult renderSelectedBankToStaging() {
   const std::filesystem::path root = stagingRoot();
   const std::filesystem::path bankDirectory = root / bank.slug;
 
-  int fxVariations = 0;
-  const auto countFx = [&](const layout::LayoutEvent& event) {
-    for (const auto& layer : event.layers) {
-      for (const auto& variation : layer.variations) {
-        if (layer.trackFxCount > 0 || variation.takeFxCount > 0) fxVariations += 1;
-      }
-    }
-    for (const auto& group : event.groups) {
-      for (const auto& layer : group.layers) {
-        for (const auto& variation : layer.variations) {
-          if (layer.trackFxCount > 0 || variation.takeFxCount > 0) fxVariations += 1;
-        }
-      }
-    }
-  };
-  for (const auto& event : bank.events) countFx(event);
-
-  if (fxVariations > 0) {
-    return {false, "Sprout: " + std::to_string(fxVariations) +
-                       " variation(s) use REAPER FX. FX baking is not implemented "
-                       "yet; nothing was staged."};
-  }
-
   std::error_code errorCode;
   std::filesystem::remove_all(bankDirectory, errorCode);
   std::filesystem::create_directories(bankDirectory / "audio", errorCode);
@@ -336,6 +457,7 @@ StagingResult renderSelectedBankToStaging() {
 
   int rendered = 0;
   int deduped = 0;
+  int fxBaked = 0;
   std::uint64_t bytes = 0;
   std::map<std::string, std::string> staged;
   std::map<std::string, std::string> variationAudio;
@@ -345,6 +467,11 @@ StagingResult renderSelectedBankToStaging() {
 
   const auto renderLayer = [&](const layout::LayoutEvent& event,
                                const layout::LayoutLayer& layer) -> bool {
+    if (layer.parentFxCount > 0) {
+      error = "layer \"" + layer.name +
+              "\" has FX on a parent/group folder; that is not supported yet";
+      return false;
+    }
     for (const auto& variation : layer.variations) {
       const std::string relative =
           exporting::audioFileName(event.slug, layer.slug, variation.slug);
@@ -361,8 +488,11 @@ StagingResult renderSelectedBankToStaging() {
         return false;
       }
 
+      const bool hasFx = layer.trackFxCount > 0 || variation.takeFxCount > 0;
       std::ostringstream key;
-      key << hash << ':' << std::setprecision(17) << variation.startOffset << ':'
+      key << hash << ':' << (hasFx ? layer.id : std::string()) << ':'
+          << (variation.takeFxCount > 0 ? variation.id : std::string()) << ':'
+          << std::setprecision(17) << variation.startOffset << ':'
           << variation.length << ':' << variation.playrate;
       const auto existing = staged.find(key.str());
       if (existing != staged.end()) {
@@ -373,12 +503,16 @@ StagingResult renderSelectedBankToStaging() {
 
       const std::filesystem::path output = bankDirectory / relative;
       std::string warning;
-      if (!renderVariation(variation, output, error, warning)) return false;
+      const bool stagedOk = hasFx
+                                ? stageFxVariation(variation, output, error, warning)
+                                : renderVariation(variation, output, error, warning);
+      if (!stagedOk) return false;
       if (!warning.empty() && firstWarning.empty()) firstWarning = warning;
 
       staged[key.str()] = relative;
       variationAudio[variationKey] = relative;
       rendered += 1;
+      if (hasFx) fxBaked += 1;
 
       const std::uint64_t size = std::filesystem::file_size(output, errorCode);
       if (!errorCode) bytes += size;
@@ -403,6 +537,10 @@ StagingResult renderSelectedBankToStaging() {
                         bankDirectory.string() + " (" + std::to_string(rendered) +
                         " file(s), " + std::to_string(deduped) + " deduped, " +
                         std::to_string(bytes) + " bytes).";
+  if (fxBaked > 0) {
+    message += " " + std::to_string(fxBaked) +
+               " variation(s) baked through REAPER FX.";
+  }
   if (!firstWarning.empty()) message += " " + firstWarning + ".";
   return {true, message};
 }

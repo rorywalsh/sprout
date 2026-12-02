@@ -204,9 +204,11 @@ its header. A non-looping item stages the source up to the item length; a loopin
 source to fill the item length. Identical sources within the bank are staged once and counted as
 deduplicated. No tail padding or normalisation is applied.
 
-REAPER FX are **not baked yet**: if a layer or take has FX, the command reports how many variations
-are affected and stages nothing, rather than producing unprocessed audio. FX baking and the export
-dialog remain for the next T071 slice / T072.
+Layer-track and take FX are baked with REAPER's stock **Apply track/take FX to items**
+action, then the temporary take changes are undone so the project is left untouched. Item and take
+gain are neutralised for the bake because the bank carries those as layer/variation gain. FX on a
+group or event folder is detected and blocks the render with a clear message; parent-folder FX
+baking is still pending.
 
 ## The extension is missing from REAPER
 

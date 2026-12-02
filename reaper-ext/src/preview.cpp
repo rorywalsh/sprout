@@ -266,6 +266,7 @@ void applyPlaylistPass(int pass) {
     request.mode = layer.playlist.mode;
     request.avoidImmediateRepeat = layer.playlist.avoidImmediateRepeat;
     request.cooldownSec = layer.playlist.cooldownSec;
+    request.retriggerSec = layer.playlist.retriggerSec;
     request.now = now;
 
     model::Rng rng(model::hashSeed(0, eventKey, layer.layerId, pass));
@@ -298,6 +299,14 @@ void applyPlaylistPass(int pass) {
       if (result.cooldownOverridden) {
         message += " (cooldown override: all candidates cooling)";
       }
+      ShowConsoleMsg((message + "\n").c_str());
+    } else if (ShowConsoleMsg != nullptr && result.retriggerSkipped) {
+      std::string message =
+          "Sprout: preview pass " + std::to_string(pass + 1) + " at " +
+          formatSeconds(now) + " s, layer \"" +
+          (layer.layerName.empty() ? layer.layerId : layer.layerName) +
+          "\" -> silence (retrigger gap " +
+          formatSeconds(layer.playlist.retriggerSec) + " s)";
       ShowConsoleMsg((message + "\n").c_str());
     }
   }
@@ -336,6 +345,7 @@ void buildPlaylists(const layout::LayoutEvent& event) {
     preview.playlist.mode = playlistMode(layer.playlistMode);
     preview.playlist.avoidImmediateRepeat = layer.avoidImmediateRepeat;
     preview.playlist.cooldownSec = layer.playlistCooldownSec;
+    preview.playlist.retriggerSec = layer.playlistRetriggerSec;
 
     std::set<int> lanes;
     for (const auto& variation : layer.variations) {
@@ -367,7 +377,12 @@ void buildPlaylists(const layout::LayoutEvent& event) {
       summary << "Sprout: playlist \""
               << (layer.name.empty() ? layer.id : layer.name)
               << "\", layer cooldown " << formatSeconds(layer.playlistCooldownSec)
-              << " s:";
+              << " s";
+      if (layer.playlistRetriggerSec > 0) {
+        summary << ", retrigger gap "
+                << formatSeconds(layer.playlistRetriggerSec) << " s";
+      }
+      summary << ":";
       for (const auto& item : preview.playlist.items) {
         const auto name = preview.nameById.find(item.id);
         const double cooldown =

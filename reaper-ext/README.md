@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t077b1 (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t077b2 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -140,6 +140,7 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Layer | `SPROUT_LAYER_SLUG` | Stable export slug, unique within the event |
 | Layer | `SPROUT_PLAYLIST_MODE` | `random`, `shuffle`, `round_robin` or `concurrent` |
 | Layer | `SPROUT_PLAYLIST_COOLDOWN` | Playlist cooldown in seconds |
+| Layer | `SPROUT_PLAYLIST_RETRIGGER` | Minimum seconds between any two plays; early triggers are silent |
 | Layer | `SPROUT_PLAYLIST_AVOID_REPEAT` | `1` or `0` |
 | Layer | `SPROUT_SCATTER_RATE` | Spawns per second |
 | Layer | `SPROUT_SCATTER_RATE_RANDOM` | Interval jitter fraction, 0..1 |
@@ -281,20 +282,24 @@ cooldown and `avoidImmediateRepeat` come from the layer/variation `P_EXT` keys a
 fixed lane changes to the selected variation and the console logs the pick, for example:
 
 ```
-Sprout: playlist "Footsteps", layer cooldown 1.00 s: soft x2.00 / 1.00 s, medium x1.00 / 1.50 s, hard x1.00 / 1.00 s
-Sprout: preview pass 2 at 0.80 s, layer "Footsteps" -> hard
+Sprout: playlist "Footsteps", layer cooldown 1.00 s, retrigger gap 1.00 s: soft x2.00 / 1.00 s, medium x1.00 / 1.50 s, hard x1.00 / 1.00 s
+Sprout: preview pass 2 at 0.80 s, layer "Footsteps" -> silence (retrigger gap 1.00 s)
 Sprout: preview pass 3 at 1.60 s, layer "Footsteps" -> medium
 ```
 
-Cooldown is measured from each variation's last start. A cooldown shorter than the loop span cannot
-prevent the next pass, and when every candidate is still cooling the shared model ignores the
-cooldown (PLA-9); the pass log then ends with
-`(cooldown override: all candidates cooling)`. The startup line shows the effective cooldown for
-every variation, so it is easy to see whether an override is being applied.
+There are two separate timing controls:
+
+- **Cooldown** (`cooldownSec`, per variation or item override) is measured from each variation's
+  last start. A cooldown shorter than the loop span cannot prevent the next pass, and when every
+  candidate is still cooling the shared model ignores the cooldown (PLA-9); the pass log then ends
+  with `(cooldown override: all candidates cooling)`.
+- **Retrigger gap** (`retriggerSec`, layer-level) gates the whole playlist. A trigger inside the gap
+  is ignored, so the layer is silent — this is the delay between any two plays. It is independent of
+  which variation would have been chosen.
 
 In `shuffle`, each variation is dealt once per cycle, so a cooldown may not change the audible order
-until the cycle wraps. Use `random` mode with a cooldown longer than the loop span to hear the
-cooldown directly.
+until the cycle wraps. The retrigger gap is easier to hear in any mode because it silences complete
+passes.
 
 Lane play states are saved on preview start and restored on stop. `concurrent` playlists keep all
 variations playing.
@@ -310,8 +315,8 @@ deletes every realised item and restores the pool mutes.
 Right-click a layer track in the track control panel to edit its runtime settings without JSON:
 
 - **Sprout: Playlist properties...** — mode (`random`, `shuffle`, `round_robin`, `concurrent`),
-  layer cooldown, avoid-repeat, and per-variation weight/cooldown. Pick a variation from the
-  selector; **Use layer cooldown** leaves that variation inheriting the layer value.
+  layer cooldown, retrigger gap, avoid-repeat, and per-variation weight/cooldown. Pick a variation
+  from the selector; **Use layer cooldown** leaves that variation inheriting the layer value.
 - **Sprout: Scatter properties...** — spawn rate, rate jitter, max count/concurrent, pan spread,
   gain/pitch randomisation, cooldown and avoid-repeat.
 - **Sprout: Preview event** / **Sprout: Stop preview** — when the track is inside an event.

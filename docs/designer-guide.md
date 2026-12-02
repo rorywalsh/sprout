@@ -104,7 +104,8 @@ The native extension auditions an event inside your project instead of starting 
   stop. Buses and returns keep their state.
 - **Loop** repeats the active segment.
 - **Switch variations** during a playlist event follows the same weighted/cooldown choice the game
-  runtime will make.
+  runtime will make. The retrigger gap silences whole passes until the minimum time between plays has
+  elapsed.
 - **Scatter preview** creates one item per scheduled spawn, with the same seed the runtime will use,
   so what you hear is what the runtime will schedule.
 - **Jumps** and non-reproducible parameter targets are previewed by rendering the relevant segments;
@@ -146,7 +147,7 @@ The exported folder plus its audio is the bank your game loads.
 | Event | ID, name, type | Action or timeline; timeline also needs a duration |
 | Layer | ID, mode | Exactly one of file, playlist, scatter |
 | Layer timing | start time, duration | Absolute on the event timeline; duration truncates |
-| Playlist | mode, weights, cooldown | Weights must be positive |
+| Playlist | mode, weights, cooldown, retrigger gap | Weights must be positive |
 | Scatter | rate, jitter, concurrency, spread | Needs a finite layer duration |
 | Segment | ID, name, start, end, loop | Half-open spans; gaps are allowed |
 | Group | ID, name, FX chain | Optional routing bus |

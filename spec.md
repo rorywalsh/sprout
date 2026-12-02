@@ -198,6 +198,7 @@ Three layers, strictly separated:
 | PLA-8 | `playlist.cooldownSec` (default 0) sets a minimum interval before the **same** variation may be selected again, measured from its last start. An item may override it with its own `cooldownSec`. Cooldown is tracked per item per PLA-6 state. |
 | PLA-9 | Cooldown is **best effort**: items inside their cooldown window are excluded from selection for `random`, `shuffle` and `round_robin`; `round_robin` skips them and advances its cursor. If every candidate is cooling down, cooldown is ignored, the normal mode decides, and an observation is logged. |
 | PLA-10 | Cooldown subsumes `avoidImmediateRepeat` when both are set; designers do not need both. Setting a cooldown on a single-item playlist makes repeated triggers deterministic but still spaced, never silent. |
+| PLA-11 | `playlist.retriggerSec` (default 0) sets a global minimum interval between the start of any two plays of that playlist, independent of variation choice. A trigger inside the gap is ignored: the layer produces no sound and a `retrigger_gap` observation is logged. When the gap has elapsed, normal selection resumes and the per-variation cooldown from PLA-8/PLA-9 still applies. |
 
 **Scatter (`SCT-*`).** A playlist chooses one variation per trigger, like a multi-instrument. A
 **scatter** keeps emitting variations while the playhead is inside its span, and its spawns overlap:
@@ -475,6 +476,8 @@ v1; §9's phase table maps them to milestones.
   exclusion rather than a silent trigger.
 - **AC-17** Given every item cooling down at once, when triggered, then the cooldown is ignored, a
   variation is chosen by the normal mode, and an observation notes the override.
+- **AC-18** Given `retriggerSec: 1.0`, when the event is triggered at 0, 0.5 and 1.0 s, then the
+  0.5 s trigger produces no variation and logs `retrigger_gap`, and the 1.0 s trigger plays normally.
 
 **Scatter layers**
 

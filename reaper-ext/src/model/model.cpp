@@ -75,6 +75,7 @@ Playlist parsePlaylist(const Json* value) {
   playlist.mode = parseMode(stringValue(member(value, "mode"), "random"));
   playlist.avoidImmediateRepeat = boolValue(member(value, "avoidImmediateRepeat"), true);
   playlist.cooldownSec = numberValue(member(value, "cooldownSec"), 0.0);
+  playlist.retriggerSec = numberValue(member(value, "retriggerSec"), 0.0);
 
   const Json* items = member(value, "items");
   for (int index = 0; index < arraySize(items); index += 1) {
@@ -344,7 +345,10 @@ SelectionState withPicks(const SelectionState& state, const std::vector<Playlist
                          double now, std::optional<int> roundRobinIndex = std::nullopt) {
   SelectionState next = state;
   for (const auto& pick : picks) next.lastStart[pick.id] = now;
-  if (!picks.empty()) next.lastPickId = picks.back().id;
+  if (!picks.empty()) {
+    next.lastPickId = picks.back().id;
+    next.lastPlayAt = now;
+  }
   if (roundRobinIndex.has_value()) next.roundRobinIndex = *roundRobinIndex;
   return next;
 }
@@ -479,13 +483,18 @@ std::uint32_t hashSeed(std::uint32_t seed, const std::string& eventId, const std
 SelectionResult selectVariations(const SelectionState& state, const SelectionRequest& request,
                                  Rng& rng) {
   if (request.items == nullptr || request.items->empty()) {
-    return {{}, state, false};
+    return {{}, state, false, false};
   }
 
   const std::vector<PlaylistItem>& items = *request.items;
 
+  if (request.retriggerSec > 0 && state.lastPlayAt.has_value() &&
+      request.now < *state.lastPlayAt + request.retriggerSec) {
+    return {{}, state, false, true};
+  }
+
   if (request.mode == PlaylistMode::Concurrent) {
-    return {items, withPicks(state, items, request.now), false};
+    return {items, withPicks(state, items, request.now), false, false};
   }
 
   if (request.mode == PlaylistMode::RoundRobin) {
@@ -509,7 +518,8 @@ SelectionResult selectVariations(const SelectionState& state, const SelectionReq
     const PlaylistItem choice = picked.has_value() ? *picked : items[static_cast<std::size_t>(start)];
     const int nextIndex = (pickedIndex + 1) % count;
 
-    return {{choice}, withPicks(state, {choice}, request.now, nextIndex), overridden};
+    return {{choice}, withPicks(state, {choice}, request.now, nextIndex), overridden,
+            false};
   }
 
   const Eligible available = eligible(state, request);
@@ -518,7 +528,8 @@ SelectionResult selectVariations(const SelectionState& state, const SelectionReq
 
   if (request.mode == PlaylistMode::Random) {
     const PlaylistItem choice = weightedPick(pool, rng);
-    return {{choice}, withPicks(state, {choice}, request.now), available.overridden};
+    return {{choice}, withPicks(state, {choice}, request.now), available.overridden,
+            false};
   }
 
   std::map<std::string, PlaylistItem> byId;
@@ -547,7 +558,7 @@ SelectionResult selectVariations(const SelectionState& state, const SelectionReq
   SelectionState next = withPicks(state, {choice}, request.now);
   next.shuffleOrder = remaining;
   next.shuffleOrder.erase(next.shuffleOrder.begin());
-  return {{choice}, next, available.overridden};
+  return {{choice}, next, available.overridden, false};
 }
 
 ScatterPlan planScatter(const ScatterConfig& config, const SelectionState& previous) {

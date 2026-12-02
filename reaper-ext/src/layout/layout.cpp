@@ -59,6 +59,7 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
   layer.pan = track.pan;
   layer.playlistMode = track.playlistMode;
   layer.playlistCooldownSec = track.playlistCooldownSec;
+  layer.playlistRetriggerSec = track.playlistRetriggerSec;
   layer.avoidImmediateRepeat = track.avoidImmediateRepeat;
   layer.scatterRate = track.scatterRate;
   layer.scatterRateRandom = track.scatterRateRandom;
@@ -109,6 +110,11 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
     if (layer.playlistCooldownSec < 0) {
       layout.errors.push_back("layer \"" + track.name + "\": " +
                               metadata::kPlaylistCooldownKey +
+                              " must be zero or positive");
+    }
+    if (layer.playlistRetriggerSec < 0) {
+      layout.errors.push_back("layer \"" + track.name + "\": " +
+                              metadata::kPlaylistRetriggerKey +
                               " must be zero or positive");
     }
   }

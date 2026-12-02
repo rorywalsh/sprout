@@ -181,6 +181,10 @@ bool writeBankManifest(const layout::LayoutBank& bank,
           layerJson << "          \"cooldownSec\": " << number(layer.playlistCooldownSec)
                     << ",\n";
         }
+        if (layer.playlistRetriggerSec > 0) {
+          layerJson << "          \"retriggerSec\": "
+                    << number(layer.playlistRetriggerSec) << ",\n";
+        }
         layerJson << "          \"items\": [\n";
         for (std::size_t index = 0; index < layer.variations.size(); index += 1) {
           const auto& variation = layer.variations[index];

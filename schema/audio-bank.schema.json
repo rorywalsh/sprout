@@ -532,6 +532,12 @@
           "default": 0,
           "description": "Minimum time before the same variation may play again (PLA-8)."
         },
+        "retriggerSec": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "Minimum time between the start of any two plays of this playlist; earlier triggers are silent (PLA-11)."
+        },
         "items": {
           "type": "array",
           "minItems": 1,

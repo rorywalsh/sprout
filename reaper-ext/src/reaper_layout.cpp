@@ -139,6 +139,8 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.playlistMode = playlistMode.empty() ? "random" : playlistMode;
     snapshot.playlistCooldownSec = parseDouble(
         extensionString(track, metadata::kPlaylistCooldownKey), 0.0);
+    snapshot.playlistRetriggerSec = parseDouble(
+        extensionString(track, metadata::kPlaylistRetriggerKey), 0.0);
     const std::string avoidRepeat =
         extensionString(track, metadata::kPlaylistAvoidRepeatKey);
     snapshot.avoidImmediateRepeat =

@@ -97,6 +97,11 @@ Cooldown (`playlist.cooldownSec`, item override) excludes a variation until its 
 every candidate is cooling, ignore cooldown, pick normally and log `cooldown_override`
 (`PLA-8`, `PLA-9`). Selection state survives one-shot triggers (`PLA-6`).
 
+The global retrigger gap (`playlist.retriggerSec`) is separate: it gates the whole playlist. A trigger
+before the gap has elapsed since the last play is ignored, so the layer is silent and logs
+`retrigger_gap`; only after the gap does normal selection (including per-variation cooldown) run
+(`PLA-11`). The gap is per event/layer state and survives one-shot triggers.
+
 ## Scatter
 
 Scatter keeps spawning items while the playhead is inside the layer span (`SCT-1`). Schedule from

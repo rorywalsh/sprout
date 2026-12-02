@@ -115,6 +115,7 @@ the fixture clock. The log is semantic, never audio samples (`CON-2`).
 | `voice_start` | `at`, `eventId`, `instanceId`, `layerId`, `itemId?`, `gainDb`, `pitchSemitones` |
 | `voice_stolen` | `at`, `eventId`, `instanceId`, `victimInstanceId`, `policy` |
 | `cooldown_override` | `at`, `layerId` |
+| `retrigger_gap` | `at`, `layerId` |
 | `diagnostic` | `at`, `code`, `message` |
 
 Semantic fixtures are reviewed by hand; `--update` exists to pin regressions, not to define expected

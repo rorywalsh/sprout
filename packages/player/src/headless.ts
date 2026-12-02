@@ -305,11 +305,17 @@ export function createHeadlessRuntime(bank: Bank, options: HeadlessOptions = {})
             mode: layer.playlist.mode,
             avoidImmediateRepeat: layer.playlist.avoidImmediateRepeat,
             cooldownSec: layer.playlist.cooldownSec,
+            retriggerSec: layer.playlist.retriggerSec,
             now: at,
           },
           rng,
         )
         selection.set(key, result.state)
+
+        if (result.retriggerSkipped) {
+          log.record({ type: 'retrigger_gap', at, layerId: layer.id })
+          continue
+        }
 
         if (result.cooldownOverridden) {
           log.record({ type: 'cooldown_override', at, layerId: layer.id })

@@ -195,13 +195,16 @@ Result editPlaylistText(MediaTrack* track) {
   std::string mode = trackString(track, metadata::kPlaylistModeKey);
   if (mode.empty()) mode = "random";
   const std::string cooldown = trackString(track, metadata::kPlaylistCooldownKey);
+  const std::string retrigger =
+      trackString(track, metadata::kPlaylistRetriggerKey);
   const std::string avoid = trackString(track, metadata::kPlaylistAvoidRepeatKey);
 
   std::ostringstream captions;
   captions << "Mode (random/shuffle/round_robin/concurrent),Cooldown seconds,"
-              "Avoid repeat (yes/no)";
+              "Retrigger gap seconds,Avoid repeat (yes/no)";
   std::ostringstream values;
   values << mode << ',' << (cooldown.empty() ? "0" : cooldown) << ','
+         << (retrigger.empty() ? "0" : retrigger) << ','
          << (avoid.empty() || avoid != "0" ? "yes" : "no");
 
   for (const auto& ref : items) {
@@ -218,13 +221,13 @@ Result editPlaylistText(MediaTrack* track) {
   std::vector<char> buffer(valueText.begin(), valueText.end());
   buffer.push_back('\0');
   if (!GetUserInputs("Sprout: Playlist properties",
-                     static_cast<int>(3 + items.size() * 2), captions.str().c_str(),
+                     static_cast<int>(4 + items.size() * 2), captions.str().c_str(),
                      buffer.data(), static_cast<int>(buffer.size()))) {
     return {true, "Sprout: playlist properties unchanged."};
   }
 
   const std::vector<std::string> fields = splitCsv(buffer.data());
-  if (fields.size() < 3 + items.size() * 2) {
+  if (fields.size() < 4 + items.size() * 2) {
     return {false, "Sprout: the playlist dialog returned an unexpected value."};
   }
 
@@ -237,10 +240,14 @@ Result editPlaylistText(MediaTrack* track) {
   if (newCooldown < 0) {
     return {false, "Sprout: playlist cooldown must be zero or positive."};
   }
+  const double newRetrigger = parseNumber(fields[2], 0);
+  if (newRetrigger < 0) {
+    return {false, "Sprout: playlist retrigger gap must be zero or positive."};
+  }
 
   for (std::size_t index = 0; index < items.size(); index += 1) {
-    const std::string weightText = fields[3 + index * 2];
-    const std::string cooldownText = fields[4 + index * 2];
+    const std::string weightText = fields[4 + index * 2];
+    const std::string cooldownText = fields[5 + index * 2];
     if (parseNumber(weightText, 1) <= 0) {
       return {false, "Sprout: playlist weights must be greater than zero."};
     }
@@ -251,14 +258,16 @@ Result editPlaylistText(MediaTrack* track) {
 
   setTrackString(track, metadata::kPlaylistModeKey, newMode);
   setTrackString(track, metadata::kPlaylistCooldownKey, formatNumber(newCooldown));
+  setTrackString(track, metadata::kPlaylistRetriggerKey,
+                 formatNumber(newRetrigger));
   setTrackString(track, metadata::kPlaylistAvoidRepeatKey,
-                 isYes(fields[2]) ? "1" : "0");
+                 isYes(fields[3]) ? "1" : "0");
 
   for (std::size_t index = 0; index < items.size(); index += 1) {
     setItemString(items[index].item, metadata::kVariationWeightKey,
-                  formatNumber(parseNumber(fields[3 + index * 2], 1)));
+                  formatNumber(parseNumber(fields[4 + index * 2], 1)));
     setItemString(items[index].item, metadata::kVariationCooldownKey,
-                  fields[4 + index * 2]);
+                  fields[5 + index * 2]);
   }
 
   std::string message = "Sprout: playlist properties updated (" +
@@ -1055,11 +1064,6 @@ Result editPlaylistDialog(MediaTrack* track) {
       60.0);
   dialog.sliders.push_back(layerCooldown);
 
-  dialog.rows.push_back({RowType::ModeCombo, -1, "Mode"});
-  dialog.rows.push_back({RowType::Slider, 0, {}});
-  dialog.rows.push_back(
-      {RowType::Checkbox, -1, "Avoid immediate repeat"});
-
   if (dialog.showVariations) {
     for (const ItemRef& ref : items) {
       VariationState variation;
@@ -1075,7 +1079,6 @@ Result editPlaylistDialog(MediaTrack* track) {
           cooldownText.empty() ? 0 : std::clamp(parseNumber(cooldownText, 0), 0.0, 60.0);
       dialog.variations.push_back(variation);
     }
-
     SliderSpec weight;
     weight.label = "Variation weight";
     weight.min = 0.1;
@@ -1094,7 +1097,28 @@ Result editPlaylistDialog(MediaTrack* track) {
     variationCooldown.suffix = " s";
     variationCooldown.value = dialog.variations.front().cooldownSec;
     dialog.sliders.push_back(variationCooldown);
+  }
 
+  SliderSpec retrigger;
+  retrigger.label = "Retrigger gap";
+  retrigger.min = 0;
+  retrigger.max = 60;
+  retrigger.step = 0.01;
+  retrigger.decimals = 2;
+  retrigger.suffix = " s";
+  retrigger.value = std::clamp(
+      parseNumber(trackString(track, metadata::kPlaylistRetriggerKey), 0), 0.0,
+      60.0);
+  const std::size_t retriggerIndex = dialog.sliders.size();
+  dialog.sliders.push_back(retrigger);
+
+  dialog.rows.push_back({RowType::ModeCombo, -1, "Mode"});
+  dialog.rows.push_back({RowType::Slider, 0, {}});
+  dialog.rows.push_back(
+      {RowType::Slider, static_cast<int>(retriggerIndex), {}});
+  dialog.rows.push_back(
+      {RowType::Checkbox, -1, "Avoid immediate repeat"});
+  if (dialog.showVariations) {
     dialog.rows.push_back({RowType::Heading, -1, "Variations"});
     dialog.rows.push_back({RowType::VariationCombo, -1, "Variation"});
     dialog.rows.push_back({RowType::Slider, 1, {}});
@@ -1103,7 +1127,7 @@ Result editPlaylistDialog(MediaTrack* track) {
         {RowType::InheritCheckbox, -1, "Use layer cooldown"});
   }
 
-  dialog.onApply = [&dialog, track](std::string& message) {
+  dialog.onApply = [&dialog, track, retriggerIndex](std::string& message) {
     if (dialog.showVariations) saveVariationFromRows(dialog);
 
     const std::string mode = dialog.mode;
@@ -1117,6 +1141,8 @@ Result editPlaylistDialog(MediaTrack* track) {
     setTrackString(track, metadata::kPlaylistModeKey, mode);
     setTrackString(track, metadata::kPlaylistCooldownKey,
                    formatNumber(dialog.sliders[0].value));
+    setTrackString(track, metadata::kPlaylistRetriggerKey,
+                   formatNumber(dialog.sliders[retriggerIndex].value));
     setTrackString(track, metadata::kPlaylistAvoidRepeatKey,
                    dialog.checkboxValue ? "1" : "0");
 

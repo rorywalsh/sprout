@@ -59,6 +59,7 @@ export type Observation =
       readonly message: string
     }
   | { readonly type: 'cooldown_override'; readonly at: number; readonly layerId: string }
+  | { readonly type: 'retrigger_gap'; readonly at: number; readonly layerId: string }
 
 export interface ObservationLog {
   readonly entries: readonly Observation[]

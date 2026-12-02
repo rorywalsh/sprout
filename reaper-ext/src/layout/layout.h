@@ -80,6 +80,7 @@ struct TrackSnapshot {
   /** Playlist settings, defaulted when the track has no metadata. */
   std::string playlistMode = "random";
   double playlistCooldownSec = 0;
+  double playlistRetriggerSec = 0;
   bool avoidImmediateRepeat = true;
   double scatterRate = 4;
   double scatterRateRandom = 0.25;
@@ -107,6 +108,7 @@ struct LayoutLayer {
   double pan = 0;
   std::string playlistMode = "random";
   double playlistCooldownSec = 0;
+  double playlistRetriggerSec = 0;
   bool avoidImmediateRepeat = true;
   double scatterRate = 4;
   double scatterRateRandom = 0.25;

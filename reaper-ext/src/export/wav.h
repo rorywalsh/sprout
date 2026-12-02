@@ -42,4 +42,12 @@ std::string hashFile(const std::string& path);
 std::string audioFileName(const std::string& eventSlug, const std::string& layerSlug,
                           const std::string& variationSlug);
 
+/**
+ * Frames to stage for one item. A non-looping item stops at the source end or
+ * the item length, whichever comes first; a looping item repeats the source to
+ * fill the item length.
+ */
+std::uint64_t outputFrameCount(double itemLength, double sourceLength,
+                               double startOffset, bool loop, int sampleRate);
+
 }  // namespace sprout::exporting

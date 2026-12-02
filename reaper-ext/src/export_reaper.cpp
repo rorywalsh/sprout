@@ -146,15 +146,16 @@ bool renderVariation(const layout::LayoutVariation& variation,
   if (channels > 2) channels = 2;
 
   const double sourceLength = source->GetLength();
-  double duration = variation.length > 0 ? variation.length : sourceLength;
-  if (duration <= 0) {
+  const double startOffset = std::max(0.0, variation.startOffset);
+  if (sourceLength <= startOffset) {
     delete source;
-    error = "\"" + variation.name + "\" has no length";
+    error = "\"" + variation.name + "\" starts beyond the end of its source";
     return false;
   }
 
-  const std::int64_t totalFrames =
-      static_cast<std::int64_t>(std::llround(duration * 48000.0));
+  const std::int64_t totalFrames = static_cast<std::int64_t>(
+      exporting::outputFrameCount(variation.length, sourceLength, startOffset,
+                                  variation.loop, 48000));
   if (totalFrames <= 0) {
     delete source;
     error = "\"" + variation.name + "\" is shorter than one sample";
@@ -171,8 +172,9 @@ bool renderVariation(const layout::LayoutVariation& variation,
   std::vector<double> buffer(static_cast<std::size_t>(kBlockFrames) * channels);
   std::int64_t written = 0;
 
-  double time = std::max(0.0, variation.startOffset);
+  double time = startOffset;
   const double playrate = variation.playrate > 0 ? variation.playrate : 1;
+  bool retriedLoop = false;
 
   while (written < totalFrames) {
     const int frames = static_cast<int>(
@@ -187,7 +189,15 @@ bool renderVariation(const layout::LayoutVariation& variation,
     block.samples_out = 0;
 
     source->GetSamples(&block);
-    if (block.samples_out <= 0) break;
+    if (block.samples_out <= 0) {
+      if (variation.loop && !retriedLoop) {
+        time = startOffset;
+        retriedLoop = true;
+        continue;
+      }
+      break;
+    }
+    retriedLoop = false;
 
     if (!writer.writeFrames(buffer.data(), static_cast<std::size_t>(block.samples_out),
                             error)) {
@@ -197,6 +207,7 @@ bool renderVariation(const layout::LayoutVariation& variation,
 
     written += block.samples_out;
     time += static_cast<double>(block.samples_out) / 48000.0 * playrate;
+    if (variation.loop && time >= sourceLength) time = startOffset;
   }
 
   delete source;
@@ -207,7 +218,7 @@ bool renderVariation(const layout::LayoutVariation& variation,
     return false;
   }
   if (written < totalFrames) {
-    warning = "\"" + variation.name + "\" is shorter than its item; staged " +
+    warning = "\"" + variation.name + "\" ended before its requested duration; staged " +
               std::to_string(written) + " of " + std::to_string(totalFrames) +
               " frames";
   }

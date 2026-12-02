@@ -142,6 +142,7 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
       if (variation.name.empty()) variation.name = baseName(variation.audio);
       variation.position = GetMediaItemInfo_Value(item, "D_POSITION");
       variation.length = GetMediaItemInfo_Value(item, "D_LENGTH");
+      variation.loop = GetMediaItemInfo_Value(item, "B_LOOPSRC") != 0;
       if (take != nullptr && GetMediaItemTakeInfo_Value != nullptr) {
         variation.startOffset = GetMediaItemTakeInfo_Value(take, "D_STARTOFFS");
         variation.playrate = GetMediaItemTakeInfo_Value(take, "D_PLAYRATE");

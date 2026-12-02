@@ -200,8 +200,9 @@ The staging root is `build/export-staging` under REAPER's working directory; ove
 ```
 
 Each WAV is 48 kHz, 24-bit PCM, written from the variation's active take and verified by re-reading
-its header. Identical sources within the bank are staged once and counted as deduplicated. No tail
-padding or normalisation is applied.
+its header. A non-looping item stages the source up to the item length; a looping item repeats the
+source to fill the item length. Identical sources within the bank are staged once and counted as
+deduplicated. No tail padding or normalisation is applied.
 
 REAPER FX are **not baked yet**: if a layer or take has FX, the command reports how many variations
 are affected and stages nothing, rather than producing unprocessed audio. FX baking and the export

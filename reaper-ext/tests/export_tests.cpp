@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -77,6 +78,20 @@ void testVerificationRejectsDamage() {
   std::filesystem::remove_all(directory);
 }
 
+void testOutputFrameCount() {
+  using sprout::exporting::outputFrameCount;
+
+  CHECK(outputFrameCount(0.8, 0.489, 0, false, 48000) ==
+        static_cast<std::uint64_t>(std::llround(0.489 * 48000)));
+  CHECK(outputFrameCount(0.5, 2.0, 0, false, 48000) == 24000);
+  CHECK(outputFrameCount(2.0, 0.5, 0, true, 48000) == 96000);
+  CHECK(outputFrameCount(2.0, 0.5, 0.1, false, 48000) ==
+        static_cast<std::uint64_t>(std::llround(0.4 * 48000)));
+  CHECK(outputFrameCount(0, 0.5, 0, false, 48000) == 24000);
+  CHECK(outputFrameCount(1.0, 0.5, 0.6, false, 48000) == 0);
+  CHECK(outputFrameCount(1.0, 0.5, 0, false, 0) == 0);
+}
+
 void testHashAndNames() {
   const std::filesystem::path directory = testDirectory();
   std::filesystem::remove_all(directory);
@@ -114,6 +129,7 @@ void testHashAndNames() {
 int main() {
   testWavRoundTrip();
   testVerificationRejectsDamage();
+  testOutputFrameCount();
   testHashAndNames();
 
   if (g_failures != 0) {

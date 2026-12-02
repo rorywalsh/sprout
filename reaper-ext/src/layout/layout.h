@@ -34,6 +34,7 @@ struct LayoutVariation {
   double length = 0;
   double startOffset = 0;
   double playrate = 1;
+  bool loop = false;
   int takeFxCount = 0;
 };
 

@@ -226,4 +226,19 @@ std::string audioFileName(const std::string& eventSlug, const std::string& layer
   return "audio/" + eventSlug + "__" + layerSlug + "__" + variationSlug + ".wav";
 }
 
+std::uint64_t outputFrameCount(double itemLength, double sourceLength,
+                               double startOffset, bool loop, int sampleRate) {
+  if (sampleRate <= 0) return 0;
+
+  const double available = sourceLength - std::max(0.0, startOffset);
+  if (available <= 0) return 0;
+
+  const double requested = itemLength > 0 ? itemLength : available;
+  const double duration = loop ? requested : std::min(requested, available);
+  if (duration <= 0) return 0;
+
+  const long long frames = std::llround(duration * sampleRate);
+  return frames > 0 ? static_cast<std::uint64_t>(frames) : 0;
+}
+
 }  // namespace sprout::exporting

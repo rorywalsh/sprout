@@ -32,6 +32,9 @@ struct LayoutVariation {
   int lane = 0;
   double position = 0;
   double length = 0;
+  double startOffset = 0;
+  double playrate = 1;
+  int takeFxCount = 0;
 };
 
 /** One track as the REAPER adapter sees it; the parser itself has no REAPER types. */
@@ -57,6 +60,7 @@ struct TrackSnapshot {
   std::map<std::string, TrackSegment> segments;
   /** Audio items in project order. */
   std::vector<LayoutVariation> variations;
+  int trackFxCount = 0;
 };
 
 struct LayoutLayer {
@@ -68,6 +72,7 @@ struct LayoutLayer {
   int itemCount = 0;
   int laneCount = 0;
   int fixedLanes = 0;
+  int trackFxCount = 0;
   std::vector<LayoutVariation> variations;
 };
 
@@ -98,6 +103,7 @@ struct LayoutEvent {
 
 struct LayoutBank {
   std::string id;
+  std::string slug;
   std::string name;
   std::vector<LayoutEvent> events;
 };

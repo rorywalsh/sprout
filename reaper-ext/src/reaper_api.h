@@ -22,6 +22,11 @@
 #define REAPERAPI_WANT_GetMediaSourceFileName
 #define REAPERAPI_WANT_GetSetMediaItemInfo_String
 #define REAPERAPI_WANT_GetSetMediaItemTakeInfo_String
+#define REAPERAPI_WANT_GetMediaItemTakeInfo_Value
+#define REAPERAPI_WANT_TrackFX_GetCount
+#define REAPERAPI_WANT_TakeFX_GetCount
+#define REAPERAPI_WANT_PCM_Source_CreateFromFile
+#define REAPERAPI_WANT_EnumProjects
 #define REAPERAPI_WANT_InsertTrackAtIndex
 #define REAPERAPI_WANT_SetTrackColor
 #define REAPERAPI_WANT_ColorToNative

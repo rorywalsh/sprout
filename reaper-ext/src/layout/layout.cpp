@@ -53,6 +53,7 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
   layer.itemCount = track.itemCount;
   layer.laneCount = track.laneCount;
   layer.fixedLanes = track.fixedLanes;
+  layer.trackFxCount = track.trackFxCount;
 
   layer.id = track.layerId.empty() ? "(no id)" : track.layerId;
   if (track.layerId.empty()) {
@@ -195,6 +196,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
     LayoutBank bank;
     bank.id = bankMetadata.id.empty() ? "(no id)" : bankMetadata.id;
     bank.name = bankMetadata.name.empty() ? track.name : bankMetadata.name;
+    bank.slug = slugify(bank.name);
     consumed[index] = true;
 
     std::set<std::string> eventIds;

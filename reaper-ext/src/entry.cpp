@@ -3,13 +3,14 @@
 
 #include "authoring.h"
 #include "capabilities.h"
+#include "export_reaper.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
 #include "reaper_regions.h"
 #include "ui.h"
 
 namespace {
-constexpr const char* kVersion = "0.1.0-t070";
+constexpr const char* kVersion = "0.1.0-t071";
 
 reaper_plugin_info_t* g_reaper = nullptr;
 int g_show_command = 0;
@@ -22,6 +23,7 @@ int g_toggle_loop_command = 0;
 int g_set_start_command = 0;
 int g_clear_segment_command = 0;
 int g_prepare_ids_command = 0;
+int g_render_bank_command = 0;
 SproutUiHost g_host{};
 
 struct MenuItem {
@@ -74,6 +76,7 @@ void menuHook(const char* menu_id, void* menu, int flag) {
       {&g_set_start_command, "Sprout: Set start segment"},
       {&g_clear_segment_command, "Sprout: Clear segment"},
       {&g_prepare_ids_command, "Sprout: Prepare stable IDs"},
+      {&g_render_bank_command, "Sprout: Render bank to staging"},
   };
 
   int offset = 0;
@@ -156,6 +159,13 @@ int commandHook(int command, int flag) {
     return 1;
   }
 
+  if (command == g_render_bank_command) {
+    const sprout::exporter::StagingResult result =
+        sprout::exporter::renderSelectedBankToStaging();
+    logLine((result.message + "\n").c_str());
+    return 1;
+  }
+
   return 0;
 }
 
@@ -178,6 +188,7 @@ void registerActions() {
   static gaccel_register_t set_start_accelerator{};
   static gaccel_register_t clear_segment_accelerator{};
   static gaccel_register_t prepare_ids_accelerator{};
+  static gaccel_register_t render_bank_accelerator{};
 
   registerAction("SPROUT_SHOW_BROWSER", "Sprout: Show browser", &g_show_command,
                  &show_accelerator);
@@ -199,6 +210,8 @@ void registerActions() {
                  &g_clear_segment_command, &clear_segment_accelerator);
   registerAction("SPROUT_PREPARE_IDS", "Sprout: Prepare stable IDs",
                  &g_prepare_ids_command, &prepare_ids_accelerator);
+  registerAction("SPROUT_RENDER_BANK", "Sprout: Render bank to staging",
+                 &g_render_bank_command, &render_bank_accelerator);
 
   g_reaper->Register("hookcommand", reinterpret_cast<void*>(commandHook));
 }
@@ -233,11 +246,12 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
 
   if (AddExtensionsMainMenu != nullptr) AddExtensionsMainMenu();
 
-  char message[768];
+  char message[900];
   std::snprintf(message, sizeof(message),
                 "Sprout native %s (%s, %s): extensions menu %s, dock window %s, "
                 "actions show=%d inspect=%d bank=%d action=%d timeline=%d "
-                "segment=%d loop=%d start=%d clear=%d prepare=%d, region API %s.\n",
+                "segment=%d loop=%d start=%d clear=%d prepare=%d render=%d, "
+                "region API %s.\n",
                 kVersion, sproutPlatformName(), sproutArchName(),
                 AddExtensionsMainMenu != nullptr ? "available" : "missing",
                 (g_host.dockWindowAddEx != nullptr || g_host.dockWindowAdd != nullptr)
@@ -246,7 +260,7 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
                 g_show_command, g_inspect_command, g_create_bank_command,
                 g_create_action_command, g_create_timeline_command,
                 g_assign_segment_command, g_toggle_loop_command, g_set_start_command,
-                g_clear_segment_command, g_prepare_ids_command,
+                g_clear_segment_command, g_prepare_ids_command, g_render_bank_command,
                 sprout::regions::available() ? "available" : "missing");
   logLine(message);
 

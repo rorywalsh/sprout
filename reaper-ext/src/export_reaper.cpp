@@ -1,0 +1,391 @@
+#include "export_reaper.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "authoring.h"
+#include "export/wav.h"
+#include "layout/layout.h"
+#include "reaper_api.h"
+#include "reaper_layout.h"
+
+namespace sprout::exporter {
+namespace {
+
+std::vector<int> trackDepths(int count) {
+  std::vector<int> depths(static_cast<std::size_t>(count), 0);
+  int depth = 0;
+
+  for (int index = 0; index < count; index += 1) {
+    MediaTrack* track = GetTrack(nullptr, index);
+    if (track == nullptr) continue;
+    depths[static_cast<std::size_t>(index)] = depth;
+    depth += static_cast<int>(GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH"));
+    if (depth < 0) depth = 0;
+  }
+  return depths;
+}
+
+int subtreeEndAtDepth(const std::vector<int>& depths, int start) {
+  const int depth = depths[static_cast<std::size_t>(start)];
+  int end = start;
+  for (std::size_t index = static_cast<std::size_t>(start + 1); index < depths.size();
+       index += 1) {
+    if (depths[index] <= depth) break;
+    end = static_cast<int>(index);
+  }
+  return end;
+}
+
+std::string trackExtension(MediaTrack* track, const char* key) {
+  char buffer[512] = {};
+  const std::string fullKey = std::string("P_EXT:") + key;
+  if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return {};
+  if (!GetSetMediaTrackInfo_String(track, fullKey.c_str(), buffer, false)) return {};
+  return std::string(buffer);
+}
+
+int selectedTrackIndex(int count) {
+  if (GetSelectedTrack == nullptr) return -1;
+  MediaTrack* selected = GetSelectedTrack(nullptr, 0);
+  if (selected == nullptr) return -1;
+
+  for (int index = 0; index < count; index += 1) {
+    if (GetTrack(nullptr, index) == selected) return index;
+  }
+  return -1;
+}
+
+int selectedBankOrdinal(const layout::ProjectLayout& projectLayout) {
+  const int count = CountTracks(nullptr);
+  const std::vector<int> depths = trackDepths(count);
+  const int selected = selectedTrackIndex(count);
+
+  int ordinal = -1;
+  int current = -1;
+
+  for (int index = 0; index < count; index += 1) {
+    if (depths[static_cast<std::size_t>(index)] != 0) continue;
+    MediaTrack* track = GetTrack(nullptr, index);
+    if (track == nullptr || trackExtension(track, "SPROUT_BANK_ID").empty()) continue;
+
+    current += 1;
+    const int end = subtreeEndAtDepth(depths, index);
+    if (selected >= index && selected <= end) ordinal = current;
+    index = end;
+  }
+
+  if (ordinal >= 0 && ordinal < static_cast<int>(projectLayout.banks.size())) {
+    return ordinal;
+  }
+  return static_cast<int>(projectLayout.banks.size()) - 1;
+}
+
+std::filesystem::path stagingRoot() {
+  if (const char* overridePath = std::getenv("SPROUT_STAGING_ROOT")) {
+    if (overridePath[0] != '\0') return std::filesystem::path(overridePath);
+  }
+
+  std::filesystem::path start;
+  if (EnumProjects != nullptr) {
+    char projectFile[2048] = {};
+    if (EnumProjects(-1, projectFile, static_cast<int>(sizeof(projectFile))) != nullptr) {
+      start = std::filesystem::path(projectFile).parent_path();
+    }
+  }
+  if (start.empty()) start = std::filesystem::current_path();
+
+  for (auto directory = start; !directory.empty();) {
+    std::error_code code;
+    if (std::filesystem::exists(directory / ".git", code) ||
+        std::filesystem::exists(directory / "pnpm-workspace.yaml", code)) {
+      return directory / "build" / "export-staging";
+    }
+    const std::filesystem::path parent = directory.parent_path();
+    if (parent == directory) break;
+    directory = parent;
+  }
+
+  return std::filesystem::current_path() / "build" / "export-staging";
+}
+
+bool renderVariation(const layout::LayoutVariation& variation,
+                     const std::filesystem::path& output, std::string& error,
+                     std::string& warning) {
+  if (variation.audio.empty()) {
+    error = "variation \"" + variation.name + "\" has no audio source";
+    return false;
+  }
+  if (PCM_Source_CreateFromFile == nullptr) {
+    error = "this REAPER build cannot read media sources";
+    return false;
+  }
+
+  PCM_source* source = PCM_Source_CreateFromFile(variation.audio.c_str());
+  if (source == nullptr || !source->IsAvailable()) {
+    if (source != nullptr) delete source;
+    error = "could not read " + variation.audio;
+    return false;
+  }
+
+  int channels = source->GetNumChannels();
+  if (channels < 1) {
+    delete source;
+    error = "\"" + variation.name + "\" has no audio channels";
+    return false;
+  }
+  if (channels > 2) channels = 2;
+
+  const double sourceLength = source->GetLength();
+  double duration = variation.length > 0 ? variation.length : sourceLength;
+  if (duration <= 0) {
+    delete source;
+    error = "\"" + variation.name + "\" has no length";
+    return false;
+  }
+
+  const std::int64_t totalFrames =
+      static_cast<std::int64_t>(std::llround(duration * 48000.0));
+  if (totalFrames <= 0) {
+    delete source;
+    error = "\"" + variation.name + "\" is shorter than one sample";
+    return false;
+  }
+
+  exporting::WavWriter writer;
+  if (!writer.open(output.string(), channels, 48000, error)) {
+    delete source;
+    return false;
+  }
+
+  constexpr int kBlockFrames = 4096;
+  std::vector<double> buffer(static_cast<std::size_t>(kBlockFrames) * channels);
+  std::int64_t written = 0;
+
+  double time = std::max(0.0, variation.startOffset);
+  const double playrate = variation.playrate > 0 ? variation.playrate : 1;
+
+  while (written < totalFrames) {
+    const int frames = static_cast<int>(
+        std::min<std::int64_t>(kBlockFrames, totalFrames - written));
+
+    PCM_source_transfer_t block{};
+    block.time_s = time;
+    block.samplerate = 48000;
+    block.nch = channels;
+    block.length = frames;
+    block.samples = buffer.data();
+    block.samples_out = 0;
+
+    source->GetSamples(&block);
+    if (block.samples_out <= 0) break;
+
+    if (!writer.writeFrames(buffer.data(), static_cast<std::size_t>(block.samples_out),
+                            error)) {
+      delete source;
+      return false;
+    }
+
+    written += block.samples_out;
+    time += static_cast<double>(block.samples_out) / 48000.0 * playrate;
+  }
+
+  delete source;
+
+  if (!writer.close(error)) return false;
+  if (written == 0) {
+    error = "\"" + variation.name + "\" produced no audio";
+    return false;
+  }
+  if (written < totalFrames) {
+    warning = "\"" + variation.name + "\" is shorter than its item; staged " +
+              std::to_string(written) + " of " + std::to_string(totalFrames) +
+              " frames";
+  }
+
+  exporting::WavInfo info;
+  return exporting::verifyWav(output.string(), channels, 48000, info, error);
+}
+
+void writeStagingReport(const std::filesystem::path& bankDirectory,
+                        const layout::LayoutBank& bank,
+                        const std::map<std::string, std::string>& variationAudio) {
+  std::ofstream report(bankDirectory / "staging.txt", std::ios::trunc);
+  if (!report) return;
+
+  const auto writeVariation = [&report, &variationAudio](const std::string& eventSlug,
+                                                         const std::string& layerSlug,
+                                                         const std::string& variationSlug) {
+    const std::string key = eventSlug + "__" + layerSlug + "__" + variationSlug;
+    report << "    variation " << variationSlug;
+    const auto entry = variationAudio.find(key);
+    if (entry != variationAudio.end()) report << " -> " << entry->second;
+    report << "\n";
+  };
+
+  report << "Sprout staging\n";
+  report << "bank " << bank.slug << "\n";
+  for (const auto& event : bank.events) {
+    report << "event " << event.slug << "\n";
+    for (const auto& layer : event.layers) {
+      report << "  layer " << layer.slug << " (" << layer.mode << ")\n";
+      for (const auto& variation : layer.variations) {
+        writeVariation(event.slug, layer.slug, variation.slug);
+      }
+    }
+    for (const auto& group : event.groups) {
+      report << "  group\n";
+      for (const auto& layer : group.layers) {
+        report << "  layer " << layer.slug << " (" << layer.mode << ")\n";
+        for (const auto& variation : layer.variations) {
+          writeVariation(event.slug, layer.slug, variation.slug);
+        }
+      }
+    }
+  }
+}
+
+}  // namespace
+
+StagingResult renderSelectedBankToStaging() {
+  if (CountTracks == nullptr || GetTrack == nullptr ||
+      GetMediaTrackInfo_Value == nullptr || GetSetMediaTrackInfo_String == nullptr ||
+      PCM_Source_CreateFromFile == nullptr) {
+    return {false, "Sprout: this REAPER build is missing export APIs."};
+  }
+
+  const authoring::CreationResult prepared = authoring::prepareStableIds();
+  if (!prepared.ok) return {false, "Sprout: " + prepared.message};
+
+  const layout::ProjectLayout projectLayout = detectReaperLayout();
+  if (!projectLayout.errors.empty()) {
+    return {false, "Sprout: fix the layout before rendering: " +
+                       projectLayout.errors.front()};
+  }
+  if (projectLayout.banks.empty()) {
+    return {false, "Sprout: no banks found. Create a bank first."};
+  }
+
+  const int bankOrdinal = selectedBankOrdinal(projectLayout);
+  if (bankOrdinal < 0 || bankOrdinal >= static_cast<int>(projectLayout.banks.size())) {
+    return {false, "Sprout: could not find the bank to render."};
+  }
+
+  const layout::LayoutBank& bank = projectLayout.banks[static_cast<std::size_t>(bankOrdinal)];
+  const std::filesystem::path root = stagingRoot();
+  const std::filesystem::path bankDirectory = root / bank.slug;
+
+  int fxVariations = 0;
+  const auto countFx = [&](const layout::LayoutEvent& event) {
+    for (const auto& layer : event.layers) {
+      for (const auto& variation : layer.variations) {
+        if (layer.trackFxCount > 0 || variation.takeFxCount > 0) fxVariations += 1;
+      }
+    }
+    for (const auto& group : event.groups) {
+      for (const auto& layer : group.layers) {
+        for (const auto& variation : layer.variations) {
+          if (layer.trackFxCount > 0 || variation.takeFxCount > 0) fxVariations += 1;
+        }
+      }
+    }
+  };
+  for (const auto& event : bank.events) countFx(event);
+
+  if (fxVariations > 0) {
+    return {false, "Sprout: " + std::to_string(fxVariations) +
+                       " variation(s) use REAPER FX. FX baking is not implemented "
+                       "yet; nothing was staged."};
+  }
+
+  std::error_code errorCode;
+  std::filesystem::remove_all(bankDirectory, errorCode);
+  std::filesystem::create_directories(bankDirectory / "audio", errorCode);
+  if (errorCode) {
+    return {false, "Sprout: could not create " + bankDirectory.string() + ": " +
+                       errorCode.message()};
+  }
+
+  int rendered = 0;
+  int deduped = 0;
+  std::uint64_t bytes = 0;
+  std::map<std::string, std::string> staged;
+  std::map<std::string, std::string> variationAudio;
+  std::set<std::string> outputNames;
+  std::string firstWarning;
+  std::string error;
+
+  const auto renderLayer = [&](const layout::LayoutEvent& event,
+                               const layout::LayoutLayer& layer) -> bool {
+    for (const auto& variation : layer.variations) {
+      const std::string relative =
+          exporting::audioFileName(event.slug, layer.slug, variation.slug);
+      const std::string variationKey =
+          event.slug + "__" + layer.slug + "__" + variation.slug;
+      if (!outputNames.insert(relative).second) {
+        error = "two variations would write " + relative;
+        return false;
+      }
+
+      const std::string hash = exporting::hashFile(variation.audio);
+      if (hash.empty()) {
+        error = "could not hash " + variation.audio;
+        return false;
+      }
+
+      std::ostringstream key;
+      key << hash << ':' << std::setprecision(17) << variation.startOffset << ':'
+          << variation.length << ':' << variation.playrate;
+      const auto existing = staged.find(key.str());
+      if (existing != staged.end()) {
+        deduped += 1;
+        variationAudio[variationKey] = existing->second;
+        continue;
+      }
+
+      const std::filesystem::path output = bankDirectory / relative;
+      std::string warning;
+      if (!renderVariation(variation, output, error, warning)) return false;
+      if (!warning.empty() && firstWarning.empty()) firstWarning = warning;
+
+      staged[key.str()] = relative;
+      variationAudio[variationKey] = relative;
+      rendered += 1;
+
+      const std::uint64_t size = std::filesystem::file_size(output, errorCode);
+      if (!errorCode) bytes += size;
+    }
+    return true;
+  };
+
+  for (const auto& event : bank.events) {
+    for (const auto& layer : event.layers) {
+      if (!renderLayer(event, layer)) return {false, "Sprout: " + error};
+    }
+    for (const auto& group : event.groups) {
+      for (const auto& layer : group.layers) {
+        if (!renderLayer(event, layer)) return {false, "Sprout: " + error};
+      }
+    }
+  }
+
+  writeStagingReport(bankDirectory, bank, variationAudio);
+
+  std::string message = "Sprout: staged \"" + bank.name + "\" to " +
+                        bankDirectory.string() + " (" + std::to_string(rendered) +
+                        " file(s), " + std::to_string(deduped) + " deduped, " +
+                        std::to_string(bytes) + " bytes).";
+  if (!firstWarning.empty()) message += " " + firstWarning + ".";
+  return {true, message};
+}
+
+}  // namespace sprout::exporter

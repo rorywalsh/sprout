@@ -100,6 +100,7 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.layerSlug = extensionString(track, metadata::kLayerSlugKey);
     snapshot.layerId = extensionString(track, metadata::kLayerIdKey);
     if (snapshot.layerId.empty()) snapshot.layerId = trackGuid(track);
+    snapshot.trackFxCount = TrackFX_GetCount != nullptr ? TrackFX_GetCount(track) : 0;
 
     if (!snapshot.eventId.empty()) {
       snapshot.startSegmentId = extensionString(track, metadata::kStartSegmentKey);
@@ -134,11 +135,19 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
       if (variation.id.empty()) variation.id = itemGuid(item);
       variation.slug = itemExtensionString(item, metadata::kVariationSlugKey);
       variation.lane = lane;
-      variation.audio = takeSourceFile(GetActiveTake(item));
-      variation.name = takeString(GetActiveTake(item), "P_NAME");
+
+      MediaItem_Take* take = GetActiveTake(item);
+      variation.audio = takeSourceFile(take);
+      variation.name = takeString(take, "P_NAME");
       if (variation.name.empty()) variation.name = baseName(variation.audio);
       variation.position = GetMediaItemInfo_Value(item, "D_POSITION");
       variation.length = GetMediaItemInfo_Value(item, "D_LENGTH");
+      if (take != nullptr && GetMediaItemTakeInfo_Value != nullptr) {
+        variation.startOffset = GetMediaItemTakeInfo_Value(take, "D_STARTOFFS");
+        variation.playrate = GetMediaItemTakeInfo_Value(take, "D_PLAYRATE");
+        if (variation.playrate <= 0) variation.playrate = 1;
+        if (TakeFX_GetCount != nullptr) variation.takeFxCount = TakeFX_GetCount(take);
+      }
       snapshot.variations.push_back(variation);
     }
     snapshot.laneCount = static_cast<int>(lanes.size());

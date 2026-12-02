@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t070 (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t071 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -179,6 +179,30 @@ The modern region API is resolved at load. REAPER 7.34 and older fall back to th
 APIs: regions are then chosen by the edit cursor (those builds have no region-selection query), but
 assignment, loop flags, the start segment and validation all work the same.
 
+## Rendering to staging (T071)
+
+T071 stages one bank at a time so export can be tested locally without touching a destination:
+
+1. Run **Sprout: Prepare stable IDs** once.
+2. Select a track inside the bank (or leave no selection to use the last bank).
+3. Run **Sprout: Render bank to staging**.
+
+The staging root is `build/export-staging` under REAPER's working directory; override it with
+`SPROUT_STAGING_ROOT=/path/to/staging`. `build/` is already git-ignored. Output is:
+
+```
+<root>/<bank-slug>/audio/<event>__<layer>__<variation>.wav
+<root>/<bank-slug>/staging.txt
+```
+
+Each WAV is 48 kHz, 24-bit PCM, written from the variation's active take and verified by re-reading
+its header. Identical sources within the bank are staged once and counted as deduplicated. No tail
+padding or normalisation is applied.
+
+REAPER FX are **not baked yet**: if a layer or take has FX, the command reports how many variations
+are affected and stages nothing, rather than producing unprocessed audio. FX baking and the export
+dialog remain for the next T071 slice / T072.
+
 ## The extension is missing from REAPER
 
 Check these in order:
@@ -235,10 +259,13 @@ on a three-segment timeline graph with a loop and a gap.
 | `src/capabilities.cpp` | Platform and architecture probes |
 | `src/model/` | Portable bank model: loading, selection, scatter, transport, envelopes |
 | `src/metadata/` | Canonical metadata keys, validation and serialise/deserialise round-trip |
+| `src/export/` | Portable 24-bit WAV writer/verifier, content hash and staging paths |
+| `src/export_reaper.cpp` | REAPER source staging: 48 kHz conversion, dedupe, header verification |
 | `src/layout/` | Portable authoring-layout parser (banks, events, segments, layers, variations) |
 | `src/reaper_layout.cpp` | REAPER track, region and item snapshot adapter |
 | `tests/model_tests.cpp` | Model checks against the conformance fixtures |
 | `tests/metadata_tests.cpp` | Metadata key rules, validation messages and round-trip |
+| `tests/export_tests.cpp` | WAV header round-trip, damage rejection, hashing and naming |
 | `tests/layout_tests.cpp` | Layout checks for banks, events, segments, groups and lanes |
 | `cmake/FetchDependencies.cmake` | Pinned SDK/WDL fetches |
 | `.github/workflows/native.yml` | macOS universal + Windows MSVC matrix |

@@ -75,6 +75,7 @@ void testTwoBankLayout() {
 
   const auto& core = layout.banks[0];
   CHECK(core.id == "bank_core");
+  CHECK(core.slug == "core-sound");
   CHECK(core.name == "Core Sound");
   CHECK(core.events.size() == 1);
   CHECK(core.events[0].id == "evt_step");

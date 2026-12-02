@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t077a (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t077b (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -298,15 +298,20 @@ deletes every realised item and restores the pool mutes.
 Right-click a layer track in the track control panel to edit its runtime settings without JSON:
 
 - **Sprout: Playlist properties...** — mode (`random`, `shuffle`, `round_robin`, `concurrent`),
-  layer cooldown, avoid-repeat, and per-variation weight/cooldown (up to 12 variations).
+  layer cooldown, avoid-repeat, and per-variation weight/cooldown. Pick a variation from the
+  selector; **Use layer cooldown** leaves that variation inheriting the layer value.
 - **Sprout: Scatter properties...** — spawn rate, rate jitter, max count/concurrent, pan spread,
   gain/pitch randomisation, cooldown and avoid-repeat.
 - **Sprout: Preview event** / **Sprout: Stop preview** — when the track is inside an event.
 
-The same dialogs are available under **Extensions > Sprout**. Values are validated before anything
-is written; changes go straight to `P_EXT`. If a preview is running it restarts so the new playlist
-or scatter settings apply immediately. Without an active preview the edits simply update the
-project for the next run.
+The same dialogs are available under **Extensions > Sprout**. On Windows they are slider windows:
+drag a trackbar or type an exact value in its number field, then **Apply**. **Revert** restores the
+values from when the window opened; **Close** discards changes. Values are validated before anything
+is written and changes go straight to `P_EXT`. If a preview is running it restarts so the new
+playlist or scatter settings apply immediately. Without an active preview the edits simply update
+the project for the next run.
+
+macOS currently uses the text prompt for the same fields (slider parity is tracked as T077c).
 
 ## The extension is missing from REAPER
 

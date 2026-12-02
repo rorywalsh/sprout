@@ -40,6 +40,7 @@
 #define REAPERAPI_WANT_GetLastTouchedTrack
 #define REAPERAPI_WANT_GetMousePosition
 #define REAPERAPI_WANT_GetTrackFromPoint
+#define REAPERAPI_WANT_GetMainHwnd
 #define REAPERAPI_WANT_SetEditCurPos
 #define REAPERAPI_WANT_GetCursorPosition
 #define REAPERAPI_WANT_GetSet_LoopTimeRange

@@ -56,6 +56,7 @@ set(SPROUT_SOURCES
   src/export_reaper.cpp
   src/inspector.cpp
   src/preview.cpp
+  src/properties_ui.cpp
 )
 
 add_library(sprout_model STATIC src/model/model.cpp)
@@ -143,7 +144,7 @@ elseif(WIN32)
     _CRT_SECURE_NO_WARNINGS
   )
   target_include_directories(reaper_sprout SYSTEM PRIVATE "${REAPER_SDK_DIR}")
-  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_export sprout_preview user32 gdi32)
+  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_export sprout_preview user32 gdi32 comctl32)
   set_target_properties(reaper_sprout PROPERTIES
     PREFIX ""
     SUFFIX ".dll"

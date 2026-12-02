@@ -1,0 +1,1198 @@
+#include "properties_ui.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <iomanip>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#ifdef _WIN32
+#include <commctrl.h>
+#endif
+
+#include "metadata/metadata.h"
+#include "preview.h"
+#include "reaper_api.h"
+
+namespace sprout::properties_ui {
+namespace {
+
+std::string trackString(MediaTrack* track, const char* key) {
+  if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return {};
+  char buffer[1024] = {};
+  const std::string fullKey = std::string("P_EXT:") + key;
+  if (!GetSetMediaTrackInfo_String(track, fullKey.c_str(), buffer, false)) return {};
+  return std::string(buffer);
+}
+
+void setTrackString(MediaTrack* track, const char* key, const std::string& value) {
+  if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return;
+  const std::string fullKey = std::string("P_EXT:") + key;
+  GetSetMediaTrackInfo_String(track, fullKey.c_str(),
+                              const_cast<char*>(value.c_str()), true);
+}
+
+std::string itemString(MediaItem* item, const char* key) {
+  if (item == nullptr || GetSetMediaItemInfo_String == nullptr) return {};
+  char buffer[1024] = {};
+  const std::string fullKey = std::string("P_EXT:") + key;
+  if (!GetSetMediaItemInfo_String(item, fullKey.c_str(), buffer, false)) return {};
+  return std::string(buffer);
+}
+
+void setItemString(MediaItem* item, const char* key, const std::string& value) {
+  if (item == nullptr || GetSetMediaItemInfo_String == nullptr) return;
+  const std::string fullKey = std::string("P_EXT:") + key;
+  GetSetMediaItemInfo_String(item, fullKey.c_str(),
+                             const_cast<char*>(value.c_str()), true);
+}
+
+std::string takeName(MediaItem* item) {
+  if (item == nullptr || GetActiveTake == nullptr ||
+      GetSetMediaItemTakeInfo_String == nullptr) {
+    return {};
+  }
+  MediaItem_Take* take = GetActiveTake(item);
+  if (take == nullptr) return {};
+  char buffer[512] = {};
+  if (!GetSetMediaItemTakeInfo_String(take, "P_NAME", buffer, false)) return {};
+  return std::string(buffer);
+}
+
+double parseNumber(const std::string& text, double fallback) {
+  if (text.empty()) return fallback;
+  char* end = nullptr;
+  const double value = std::strtod(text.c_str(), &end);
+  return end == text.c_str() ? fallback : value;
+}
+
+std::string formatNumber(double value) {
+  std::ostringstream out;
+  out.precision(9);
+  out << value;
+  return out.str();
+}
+
+bool isYes(const std::string& value) {
+  return value == "yes" || value == "true" || value == "1";
+}
+
+std::string sanitizeCaption(std::string value) {
+  for (char& character : value) {
+    if (character == ',' || character == '\n' || character == '\r') character = ' ';
+  }
+  if (value.size() > 32) value.resize(32);
+  return value;
+}
+
+std::vector<std::string> splitCsv(const std::string& value) {
+  std::vector<std::string> fields;
+  std::string current;
+  for (const char character : value) {
+    if (character == ',') {
+      fields.push_back(current);
+      current.clear();
+    } else {
+      current.push_back(character);
+    }
+  }
+  fields.push_back(current);
+  return fields;
+}
+
+struct ItemRef {
+  MediaItem* item = nullptr;
+  int lane = 0;
+  std::string name;
+};
+
+std::vector<ItemRef> playlistItems(MediaTrack* track) {
+  std::vector<ItemRef> items;
+  const int itemCount = CountTrackMediaItems(track);
+  for (int index = 0; index < itemCount; index += 1) {
+    MediaItem* item = GetTrackMediaItem(track, index);
+    if (item == nullptr) continue;
+    ItemRef ref;
+    ref.item = item;
+    ref.lane = static_cast<int>(GetMediaItemInfo_Value(item, "I_FIXEDLANE"));
+    ref.name = sanitizeCaption(takeName(item));
+    if (ref.name.empty()) ref.name = "variation";
+    ref.name = "L" + std::to_string(ref.lane + 1) + " " + ref.name;
+    items.push_back(ref);
+  }
+  std::sort(items.begin(), items.end(),
+            [](const ItemRef& left, const ItemRef& right) {
+              return left.lane < right.lane;
+            });
+  return items;
+}
+
+std::string previewNote(const char* prefix) {
+  std::string message = prefix;
+  if (preview::isActive()) {
+    const preview::PreviewResult result = preview::restart();
+    message += result.ok ? " Preview restarted." : " " + result.message;
+  }
+  return message;
+}
+
+#ifndef _WIN32
+
+Result editPlaylistText(MediaTrack* track) {
+  if (GetUserInputs == nullptr) {
+    return {false, "Sprout: this REAPER build has no input dialog."};
+  }
+
+  std::vector<ItemRef> items = playlistItems(track);
+  constexpr std::size_t kMaxEditedVariations = 12;
+  const bool truncated = items.size() > kMaxEditedVariations;
+  if (truncated) items.resize(kMaxEditedVariations);
+
+  std::string mode = trackString(track, metadata::kPlaylistModeKey);
+  if (mode.empty()) mode = "random";
+  const std::string cooldown = trackString(track, metadata::kPlaylistCooldownKey);
+  const std::string avoid = trackString(track, metadata::kPlaylistAvoidRepeatKey);
+
+  std::ostringstream captions;
+  captions << "Mode (random/shuffle/round_robin/concurrent),Cooldown seconds,"
+              "Avoid repeat (yes/no)";
+  std::ostringstream values;
+  values << mode << ',' << (cooldown.empty() ? "0" : cooldown) << ','
+         << (avoid.empty() || avoid != "0" ? "yes" : "no");
+
+  for (const auto& ref : items) {
+    captions << ",Weight: " << ref.name << ",Cooldown: " << ref.name;
+    const std::string weight = itemString(ref.item, metadata::kVariationWeightKey);
+    const std::string itemCooldown =
+        itemString(ref.item, metadata::kVariationCooldownKey);
+    values << ',' << (weight.empty() ? "1" : weight) << ',' << itemCooldown;
+  }
+
+  const std::string valueText = values.str();
+  std::vector<char> buffer(valueText.begin(), valueText.end());
+  buffer.push_back('\0');
+  if (!GetUserInputs("Sprout: Playlist properties",
+                     static_cast<int>(3 + items.size() * 2), captions.str().c_str(),
+                     buffer.data(), static_cast<int>(buffer.size()))) {
+    return {true, "Sprout: playlist properties unchanged."};
+  }
+
+  const std::vector<std::string> fields = splitCsv(buffer.data());
+  if (fields.size() < 3 + items.size() * 2) {
+    return {false, "Sprout: the playlist dialog returned an unexpected value."};
+  }
+
+  const std::string newMode = fields[0];
+  if (newMode != "random" && newMode != "shuffle" &&
+      newMode != "round_robin" && newMode != "concurrent") {
+    return {false, "Sprout: playlist mode must be random, shuffle, round_robin or concurrent."};
+  }
+  const double newCooldown = parseNumber(fields[1], 0);
+  if (newCooldown < 0) {
+    return {false, "Sprout: playlist cooldown must be zero or positive."};
+  }
+
+  for (std::size_t index = 0; index < items.size(); index += 1) {
+    const std::string weightText = fields[3 + index * 2];
+    const std::string cooldownText = fields[4 + index * 2];
+    if (parseNumber(weightText, 1) <= 0) {
+      return {false, "Sprout: playlist weights must be greater than zero."};
+    }
+    if (!cooldownText.empty() && parseNumber(cooldownText, 0) < 0) {
+      return {false, "Sprout: variation cooldowns must be zero or positive."};
+    }
+  }
+
+  setTrackString(track, metadata::kPlaylistModeKey, newMode);
+  setTrackString(track, metadata::kPlaylistCooldownKey, formatNumber(newCooldown));
+  setTrackString(track, metadata::kPlaylistAvoidRepeatKey,
+                 isYes(fields[2]) ? "1" : "0");
+
+  for (std::size_t index = 0; index < items.size(); index += 1) {
+    setItemString(items[index].item, metadata::kVariationWeightKey,
+                  formatNumber(parseNumber(fields[3 + index * 2], 1)));
+    setItemString(items[index].item, metadata::kVariationCooldownKey,
+                  fields[4 + index * 2]);
+  }
+
+  std::string message = "Sprout: playlist properties updated (" +
+                        std::to_string(items.size()) + " variation(s))";
+  if (truncated) message += "; only the first 12 lanes were edited";
+  return {true, previewNote((message + ".").c_str())};
+}
+
+Result editScatterText(MediaTrack* track) {
+  if (GetUserInputs == nullptr) {
+    return {false, "Sprout: this REAPER build has no input dialog."};
+  }
+
+  const char* keys[] = {
+      metadata::kScatterRateKey,       metadata::kScatterRateRandomKey,
+      metadata::kScatterMaxCountKey,   metadata::kScatterMaxConcurrentKey,
+      metadata::kScatterPanSpreadKey,  metadata::kScatterGainRandomKey,
+      metadata::kScatterPitchRandomKey, metadata::kScatterCooldownKey,
+      metadata::kScatterAvoidRepeatKey,
+  };
+  const char* captions[] = {
+      "Spawn rate per second", "Rate random (0..1)", "Max count (0 = unlimited)",
+      "Max concurrent",        "Pan spread (0..1)",  "Gain random dB",
+      "Pitch random semitones", "Cooldown seconds",  "Avoid repeat (yes/no)",
+  };
+  const char* defaults[] = {"4", "0.25", "0", "8", "0.5", "0", "0", "0", "yes"};
+
+  std::ostringstream captionText;
+  std::ostringstream valueText;
+  for (std::size_t index = 0; index < 9; index += 1) {
+    if (index > 0) {
+      captionText << ',';
+      valueText << ',';
+    }
+    captionText << captions[index];
+    std::string value = trackString(track, keys[index]);
+    if (index == 8) value = (value.empty() || isYes(value)) ? "yes" : "no";
+    valueText << (value.empty() ? defaults[index] : value);
+  }
+
+  char buffer[2048] = {};
+  std::snprintf(buffer, sizeof(buffer), "%s", valueText.str().c_str());
+  if (!GetUserInputs("Sprout: Scatter properties", 9, captionText.str().c_str(),
+                     buffer, static_cast<int>(sizeof(buffer)))) {
+    return {true, "Sprout: scatter properties unchanged."};
+  }
+
+  const std::vector<std::string> fields = splitCsv(buffer);
+  if (fields.size() < 9) {
+    return {false, "Sprout: the scatter dialog returned an unexpected value."};
+  }
+
+  const double rate = parseNumber(fields[0], 4);
+  const double rateRandom = parseNumber(fields[1], 0.25);
+  const double maxCount = parseNumber(fields[2], 0);
+  const double maxConcurrent = parseNumber(fields[3], 8);
+  const double panSpread = parseNumber(fields[4], 0.5);
+  const double gainRandom = parseNumber(fields[5], 0);
+  const double pitchRandom = parseNumber(fields[6], 0);
+  const double cooldown = parseNumber(fields[7], 0);
+
+  if (rate < 0 || rateRandom < 0 || rateRandom > 1 || maxCount < 0 ||
+      maxConcurrent < 0 || panSpread < 0 || panSpread > 1 || gainRandom < 0 ||
+      pitchRandom < 0 || cooldown < 0) {
+    return {false, "Sprout: scatter values are outside their allowed ranges."};
+  }
+
+  const std::string values[] = {
+      formatNumber(rate),      formatNumber(rateRandom), formatNumber(maxCount),
+      formatNumber(maxConcurrent), formatNumber(panSpread), formatNumber(gainRandom),
+      formatNumber(pitchRandom), formatNumber(cooldown),
+      isYes(fields[8]) ? "1" : "0",
+  };
+  for (std::size_t index = 0; index < 9; index += 1) {
+    setTrackString(track, keys[index], values[index]);
+  }
+
+  return {true, previewNote("Sprout: scatter properties updated.")};
+}
+
+#else  // _WIN32
+
+constexpr int kRange = 10000;
+constexpr int kIdApply = 1001;
+constexpr int kIdRevert = 1002;
+constexpr int kIdClose = 1003;
+constexpr int kIdCheckbox = 1004;
+constexpr int kIdMode = 1005;
+constexpr int kIdVariation = 1006;
+constexpr int kIdInherit = 1007;
+constexpr int kIdReadoutBase = 3000;
+
+struct SliderSpec {
+  std::string label;
+  double min = 0;
+  double max = 1;
+  double step = 0;
+  int decimals = 2;
+  std::string suffix;
+  double value = 0;
+  bool unlimitedZero = false;
+};
+
+struct VariationState {
+  MediaItem* item = nullptr;
+  std::string label;
+  double weight = 1;
+  bool useLayerCooldown = true;
+  double cooldownSec = 0;
+};
+
+enum class RowType {
+  Slider,
+  ModeCombo,
+  Checkbox,
+  VariationCombo,
+  InheritCheckbox,
+  Heading,
+};
+
+struct RowSpec {
+  RowType type = RowType::Slider;
+  int slider = -1;
+  std::string text;
+};
+
+struct Dialog {
+  std::string title;
+  std::vector<RowSpec> rows;
+  std::vector<SliderSpec> sliders;
+  std::vector<VariationState> variations;
+  std::vector<std::string> modes;
+  std::string mode = "random";
+  bool checkboxValue = true;
+  bool showVariations = false;
+  int selectedVariation = 0;
+  bool done = false;
+  bool applied = false;
+  std::string message;
+  std::function<bool(std::string&)> onApply;
+
+  HWND window = nullptr;
+  HWND modeCombo = nullptr;
+  HWND checkbox = nullptr;
+  HWND variationCombo = nullptr;
+  HWND inheritCheckbox = nullptr;
+  std::vector<HWND> sliderTracks;
+  std::vector<HWND> sliderReadouts;
+
+  std::vector<SliderSpec> initialSliders;
+  std::vector<VariationState> initialVariations;
+  std::string initialMode;
+  bool initialCheckbox = true;
+  int initialSelectedVariation = 0;
+};
+
+std::wstring wide(const std::string& text) {
+  if (text.empty()) return {};
+  const int length =
+      MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
+  if (length <= 0) return {};
+  std::vector<wchar_t> buffer(static_cast<std::size_t>(length));
+  MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, buffer.data(), length);
+  return std::wstring(buffer.data());
+}
+
+std::string narrow(const std::wstring& text) {
+  if (text.empty()) return {};
+  const int length = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, nullptr,
+                                         0, nullptr, nullptr);
+  if (length <= 0) return {};
+  std::vector<char> buffer(static_cast<std::size_t>(length));
+  WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, buffer.data(), length,
+                      nullptr, nullptr);
+  return std::string(buffer.data());
+}
+
+int positionFromValue(const SliderSpec& slider) {
+  if (slider.max <= slider.min) return 0;
+  double ratio = (slider.value - slider.min) / (slider.max - slider.min);
+  ratio = std::clamp(ratio, 0.0, 1.0);
+  return static_cast<int>(std::lround(ratio * kRange));
+}
+
+double valueFromPosition(const SliderSpec& slider, int position) {
+  const double ratio = static_cast<double>(position) / kRange;
+  double value = slider.min + (slider.max - slider.min) * ratio;
+  if (slider.step > 0) value = std::round(value / slider.step) * slider.step;
+  return std::clamp(value, slider.min, slider.max);
+}
+
+std::string sliderText(const SliderSpec& slider) {
+  if (slider.unlimitedZero && slider.value <= 0) return "unlimited";
+  std::ostringstream out;
+  out << std::fixed << std::setprecision(slider.decimals) << slider.value
+      << slider.suffix;
+  return out.str();
+}
+
+void loadVariationIntoRows(Dialog& dialog);
+
+void updateCooldownEnabled(Dialog& dialog) {
+  if (!dialog.showVariations || dialog.sliders.size() < 3 ||
+      dialog.inheritCheckbox == nullptr || dialog.sliderTracks.size() < 3 ||
+      dialog.sliderReadouts.size() < 3) {
+    return;
+  }
+  const bool inherit =
+      SendMessageW(dialog.inheritCheckbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
+  EnableWindow(dialog.sliderTracks[2], inherit ? FALSE : TRUE);
+  EnableWindow(dialog.sliderReadouts[2], inherit ? FALSE : TRUE);
+  SetWindowTextW(dialog.sliderReadouts[2],
+                 inherit ? L"inherit" : wide(sliderText(dialog.sliders[2])).c_str());
+}
+
+void saveVariationFromRows(Dialog& dialog) {
+  if (!dialog.showVariations || dialog.variations.empty() ||
+      dialog.sliders.size() < 3) {
+    return;
+  }
+  VariationState& variation =
+      dialog.variations[static_cast<std::size_t>(dialog.selectedVariation)];
+  variation.weight = dialog.sliders[1].value;
+  variation.cooldownSec = dialog.sliders[2].value;
+  variation.useLayerCooldown =
+      SendMessageW(dialog.inheritCheckbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
+}
+
+void setSliderVisual(Dialog& dialog, std::size_t index) {
+  if (index >= dialog.sliders.size() || index >= dialog.sliderTracks.size() ||
+      index >= dialog.sliderReadouts.size()) {
+    return;
+  }
+  SendMessageW(dialog.sliderTracks[index], TBM_SETPOS, TRUE,
+               positionFromValue(dialog.sliders[index]));
+  SetWindowTextW(dialog.sliderReadouts[index],
+                 wide(sliderText(dialog.sliders[index])).c_str());
+}
+
+bool cooldownInherited(const Dialog& dialog) {
+  return dialog.showVariations && dialog.inheritCheckbox != nullptr &&
+         SendMessageW(dialog.inheritCheckbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
+}
+
+void updateValueFromReadout(Dialog& dialog, std::size_t index) {
+  if (index >= dialog.sliders.size() || index >= dialog.sliderTracks.size() ||
+      index >= dialog.sliderReadouts.size()) {
+    return;
+  }
+  if (index == 2 && cooldownInherited(dialog)) return;
+
+  wchar_t buffer[128] = {};
+  GetWindowTextW(dialog.sliderReadouts[index], buffer,
+                 static_cast<int>(sizeof(buffer) / sizeof(buffer[0])));
+  const std::string text = narrow(buffer);
+  SliderSpec& slider = dialog.sliders[index];
+  double value =
+      text == "unlimited" ? 0.0 : parseNumber(text, slider.value);
+  value = std::clamp(value, slider.min, slider.max);
+  if (slider.step > 0) value = std::round(value / slider.step) * slider.step;
+  slider.value = std::clamp(value, slider.min, slider.max);
+
+  SendMessageW(dialog.sliderTracks[index], TBM_SETPOS, TRUE,
+               positionFromValue(slider));
+  SetWindowTextW(dialog.sliderReadouts[index],
+                 wide(sliderText(slider)).c_str());
+
+  if (dialog.showVariations && !dialog.variations.empty()) {
+    VariationState& variation =
+        dialog.variations[static_cast<std::size_t>(dialog.selectedVariation)];
+    if (index == 1) variation.weight = slider.value;
+    if (index == 2) variation.cooldownSec = slider.value;
+  }
+}
+
+void readAllReadouts(Dialog& dialog) {
+  for (std::size_t index = 0; index < dialog.sliders.size(); index += 1) {
+    updateValueFromReadout(dialog, index);
+  }
+}
+
+void updateModeCombo(Dialog& dialog) {
+  if (dialog.modeCombo == nullptr) return;
+  int selected = 0;
+  for (std::size_t index = 0; index < dialog.modes.size(); index += 1) {
+    if (dialog.modes[index] == dialog.mode) {
+      selected = static_cast<int>(index);
+      break;
+    }
+  }
+  SendMessageW(dialog.modeCombo, CB_SETCURSEL, selected, 0);
+  dialog.mode = dialog.modes[static_cast<std::size_t>(selected)];
+}
+
+void readModeCombo(Dialog& dialog) {
+  if (dialog.modeCombo == nullptr || dialog.modes.empty()) return;
+  const int selected =
+      static_cast<int>(SendMessageW(dialog.modeCombo, CB_GETCURSEL, 0, 0));
+  if (selected >= 0 && selected < static_cast<int>(dialog.modes.size())) {
+    dialog.mode = dialog.modes[static_cast<std::size_t>(selected)];
+  }
+}
+
+void loadVariationIntoRows(Dialog& dialog) {
+  if (!dialog.showVariations || dialog.variations.empty() ||
+      dialog.sliders.size() < 3) {
+    return;
+  }
+  const VariationState& variation =
+      dialog.variations[static_cast<std::size_t>(dialog.selectedVariation)];
+  dialog.sliders[1].value = variation.weight;
+  dialog.sliders[2].value = variation.cooldownSec;
+  setSliderVisual(dialog, 1);
+  setSliderVisual(dialog, 2);
+  SendMessageW(dialog.inheritCheckbox, BM_SETCHECK,
+               variation.useLayerCooldown ? BST_CHECKED : BST_UNCHECKED, 0);
+  updateCooldownEnabled(dialog);
+}
+
+void applyDialog(Dialog& dialog) {
+  readAllReadouts(dialog);
+  if (dialog.showVariations) saveVariationFromRows(dialog);
+  readModeCombo(dialog);
+  if (dialog.checkbox != nullptr) {
+    dialog.checkboxValue =
+        SendMessageW(dialog.checkbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
+  }
+
+  std::string message;
+  if (dialog.onApply && dialog.onApply(message)) {
+    dialog.applied = true;
+    dialog.message = message;
+    dialog.done = true;
+  } else {
+    MessageBoxW(dialog.window, wide(message).c_str(), L"Sprout",
+                MB_OK | MB_ICONWARNING);
+  }
+}
+
+void revertDialog(Dialog& dialog) {
+  dialog.sliders = dialog.initialSliders;
+  dialog.variations = dialog.initialVariations;
+  dialog.mode = dialog.initialMode;
+  dialog.checkboxValue = dialog.initialCheckbox;
+  dialog.selectedVariation = dialog.initialSelectedVariation;
+
+  for (std::size_t index = 0; index < dialog.sliders.size(); index += 1) {
+    setSliderVisual(dialog, index);
+  }
+  updateModeCombo(dialog);
+  if (dialog.checkbox != nullptr) {
+    SendMessageW(dialog.checkbox, BM_SETCHECK,
+                 dialog.checkboxValue ? BST_CHECKED : BST_UNCHECKED, 0);
+  }
+  if (dialog.showVariations && !dialog.variations.empty()) {
+    SendMessageW(dialog.variationCombo, CB_SETCURSEL, dialog.selectedVariation, 0);
+    loadVariationIntoRows(dialog);
+  }
+}
+
+LRESULT CALLBACK dialogProc(HWND window, UINT message, WPARAM wParam,
+                            LPARAM lParam) {
+  Dialog* dialog =
+      reinterpret_cast<Dialog*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+
+  switch (message) {
+    case WM_CREATE:
+      SetWindowLongPtrW(
+          window, GWLP_USERDATA,
+          reinterpret_cast<LONG_PTR>(
+              reinterpret_cast<CREATESTRUCTW*>(lParam)->lpCreateParams));
+      return 0;
+
+    case WM_HSCROLL:
+      if (dialog != nullptr) {
+        HWND track = reinterpret_cast<HWND>(lParam);
+        const int token = static_cast<int>(GetWindowLongPtrW(track, GWLP_USERDATA));
+        const int index = token - 1;
+        if (index >= 0 && index < static_cast<int>(dialog->sliders.size())) {
+          const int position = static_cast<int>(SendMessageW(track, TBM_GETPOS, 0, 0));
+          dialog->sliders[static_cast<std::size_t>(index)].value =
+              valueFromPosition(dialog->sliders[static_cast<std::size_t>(index)],
+                                position);
+          if (index == 2 && dialog->showVariations &&
+              !dialog->variations.empty()) {
+            dialog->variations[static_cast<std::size_t>(dialog->selectedVariation)]
+                .cooldownSec = dialog->sliders[2].value;
+            updateCooldownEnabled(*dialog);
+          } else {
+            SetWindowTextW(
+                dialog->sliderReadouts[static_cast<std::size_t>(index)],
+                wide(sliderText(dialog->sliders[static_cast<std::size_t>(index)]))
+                    .c_str());
+            if (index == 1 && dialog->showVariations &&
+                !dialog->variations.empty()) {
+              dialog->variations[static_cast<std::size_t>(dialog->selectedVariation)]
+                  .weight = dialog->sliders[1].value;
+            }
+          }
+        }
+      }
+      return 0;
+
+    case WM_COMMAND: {
+      const int id = LOWORD(wParam);
+      const int notification = HIWORD(wParam);
+      if (dialog == nullptr) return 0;
+
+      if (id >= kIdReadoutBase &&
+          id < kIdReadoutBase + static_cast<int>(dialog->sliders.size())) {
+        if (notification == EN_KILLFOCUS) {
+          updateValueFromReadout(*dialog,
+                                 static_cast<std::size_t>(id - kIdReadoutBase));
+        }
+        return 0;
+      }
+
+      if (id == kIdApply || id == IDOK) {
+        applyDialog(*dialog);
+        return 0;
+      }
+      if (id == kIdRevert) {
+        revertDialog(*dialog);
+        return 0;
+      }
+      if (id == kIdClose || id == IDCANCEL) {
+        dialog->done = true;
+        return 0;
+      }
+      if (id == kIdCheckbox) {
+        dialog->checkboxValue =
+            SendMessageW(dialog->checkbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
+        return 0;
+      }
+      if (id == kIdInherit) {
+        if (dialog->showVariations && !dialog->variations.empty()) {
+          dialog->variations[static_cast<std::size_t>(dialog->selectedVariation)]
+              .useLayerCooldown =
+              SendMessageW(dialog->inheritCheckbox, BM_GETCHECK, 0, 0) ==
+              BST_CHECKED;
+        }
+        updateCooldownEnabled(*dialog);
+        return 0;
+      }
+      if (id == kIdVariation && notification == CBN_SELCHANGE) {
+        const int selected =
+            static_cast<int>(SendMessageW(dialog->variationCombo, CB_GETCURSEL, 0, 0));
+        if (selected >= 0 &&
+            selected < static_cast<int>(dialog->variations.size()) &&
+            selected != dialog->selectedVariation) {
+          readAllReadouts(*dialog);
+          saveVariationFromRows(*dialog);
+          dialog->selectedVariation = selected;
+          loadVariationIntoRows(*dialog);
+        }
+        return 0;
+      }
+      return 0;
+    }
+
+    case WM_KEYDOWN:
+      if (dialog != nullptr && wParam == VK_ESCAPE) {
+        dialog->done = true;
+        return 0;
+      }
+      break;
+
+    case WM_CLOSE:
+      if (dialog != nullptr) dialog->done = true;
+      return 0;
+
+    case WM_DESTROY:
+      if (dialog != nullptr) dialog->done = true;
+      return 0;
+
+    case WM_CTLCOLORSTATIC:
+      SetBkMode(reinterpret_cast<HDC>(wParam), TRANSPARENT);
+      return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_BTNFACE));
+
+    default:
+      break;
+  }
+  return DefWindowProcW(window, message, wParam, lParam);
+}
+
+const wchar_t* kWindowClass = L"SproutPropertiesWindow";
+
+void ensureWindowClass() {
+  static bool registered = false;
+  if (registered) return;
+
+  INITCOMMONCONTROLSEX controls{};
+  controls.dwSize = sizeof(controls);
+  controls.dwICC = ICC_BAR_CLASSES | ICC_STANDARD_CLASSES;
+  InitCommonControlsEx(&controls);
+
+  WNDCLASSEXW windowClass{};
+  windowClass.cbSize = sizeof(windowClass);
+  windowClass.style = CS_DBLCLKS;
+  windowClass.lpfnWndProc = dialogProc;
+  windowClass.hInstance = GetModuleHandleW(nullptr);
+  windowClass.hCursor =
+      LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
+  windowClass.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+  windowClass.lpszClassName = kWindowClass;
+  RegisterClassExW(&windowClass);
+  registered = true;
+}
+
+int rowHeightFor(RowType type, int dpi) {
+  switch (type) {
+    case RowType::Checkbox:
+    case RowType::InheritCheckbox:
+    case RowType::Heading:
+      return MulDiv(24, dpi, 96);
+    default:
+      return MulDiv(30, dpi, 96);
+  }
+}
+
+void addFont(HWND control, HFONT font) {
+  if (control != nullptr) SendMessageW(control, WM_SETFONT,
+                                       reinterpret_cast<WPARAM>(font), TRUE);
+}
+
+HWND createLabel(HWND parent, const std::wstring& text, int x, int y, int width,
+                 int height, DWORD style, HFONT font) {
+  HWND control = CreateWindowExW(
+      0, L"STATIC", text.c_str(), WS_CHILD | WS_VISIBLE | style, x, y, width,
+      height, parent, nullptr, GetModuleHandleW(nullptr), nullptr);
+  addFont(control, font);
+  return control;
+}
+
+HWND createButton(HWND parent, const std::wstring& text, int id, int x, int y,
+                  int width, int height, bool defaultButton, HFONT font) {
+  HWND control = CreateWindowExW(
+      0, L"BUTTON", text.c_str(),
+      WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+          (defaultButton ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON),
+      x, y, width, height, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+      GetModuleHandleW(nullptr), nullptr);
+  addFont(control, font);
+  return control;
+}
+
+void createSliderControl(Dialog& dialog, HWND parent, std::size_t index, int x,
+                         int y, int labelWidth, int trackWidth, int valueWidth,
+                         int rowHeight, int dpi, HFONT font) {
+  const int gap = MulDiv(8, dpi, 96);
+  SliderSpec& slider = dialog.sliders[index];
+
+  createLabel(parent, wide(slider.label), x, y, labelWidth, rowHeight,
+              SS_RIGHT | SS_CENTERIMAGE, font);
+
+  HWND track = CreateWindowExW(
+      0, L"msctls_trackbar32", L"",
+      WS_CHILD | WS_VISIBLE | TBS_HORZ | TBS_NOTICKS | WS_TABSTOP,
+      x + labelWidth + gap, y, trackWidth, rowHeight, parent, nullptr,
+      GetModuleHandleW(nullptr), nullptr);
+  SendMessageW(track, TBM_SETRANGE, TRUE, MAKELONG(0, kRange));
+  SetWindowLongPtrW(track, GWLP_USERDATA,
+                    static_cast<LONG_PTR>(static_cast<int>(index) + 1));
+  dialog.sliderTracks[index] = track;
+
+  const int editInset = MulDiv(3, dpi, 96);
+  HWND readout = CreateWindowExW(
+      0, L"EDIT", wide(sliderText(slider)).c_str(),
+      WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_RIGHT | ES_AUTOHSCROLL,
+      x + labelWidth + gap + trackWidth + gap, y + editInset, valueWidth,
+      rowHeight - editInset * 2, parent,
+      reinterpret_cast<HMENU>(static_cast<INT_PTR>(
+          kIdReadoutBase + static_cast<int>(index))),
+      GetModuleHandleW(nullptr), nullptr);
+  addFont(readout, font);
+  dialog.sliderReadouts[index] = readout;
+
+  SendMessageW(track, TBM_SETPOS, TRUE, positionFromValue(slider));
+}
+
+bool showDialog(Dialog& dialog) {
+  ensureWindowClass();
+
+  const int dpi = [] {
+    HDC dc = GetDC(nullptr);
+    const int value = dc != nullptr ? GetDeviceCaps(dc, LOGPIXELSX) : 96;
+    if (dc != nullptr) ReleaseDC(nullptr, dc);
+    return std::max(96, value);
+  }();
+
+  const int margin = MulDiv(16, dpi, 96);
+  const int gap = MulDiv(8, dpi, 96);
+  const int labelWidth = MulDiv(170, dpi, 96);
+  const int trackWidth = MulDiv(300, dpi, 96);
+  const int valueWidth = MulDiv(100, dpi, 96);
+  const int buttonWidth = MulDiv(90, dpi, 96);
+  const int buttonHeight = MulDiv(30, dpi, 96);
+  const int clientWidth =
+      margin * 2 + labelWidth + gap + trackWidth + gap + valueWidth;
+
+  int clientHeight = margin;
+  for (const RowSpec& row : dialog.rows) {
+    clientHeight += rowHeightFor(row.type, dpi);
+  }
+  clientHeight += gap + buttonHeight + margin;
+
+  dialog.sliderTracks.assign(dialog.sliders.size(), nullptr);
+  dialog.sliderReadouts.assign(dialog.sliders.size(), nullptr);
+  dialog.initialSliders = dialog.sliders;
+  dialog.initialVariations = dialog.variations;
+  dialog.initialMode = dialog.mode;
+  dialog.initialCheckbox = dialog.checkboxValue;
+  dialog.initialSelectedVariation = dialog.selectedVariation;
+
+  RECT windowRect{0, 0, clientWidth, clientHeight};
+  const DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+  const DWORD extendedStyle = WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT;
+  AdjustWindowRectEx(&windowRect, style, FALSE, extendedStyle);
+
+  HWND parent = GetMainHwnd != nullptr ? GetMainHwnd() : nullptr;
+  int x = CW_USEDEFAULT;
+  int y = CW_USEDEFAULT;
+  if (parent != nullptr) {
+    RECT parentRect{};
+    if (GetWindowRect(parent, &parentRect)) {
+      x = parentRect.left +
+          ((parentRect.right - parentRect.left) -
+           (windowRect.right - windowRect.left)) /
+              2;
+      y = parentRect.top +
+          ((parentRect.bottom - parentRect.top) -
+           (windowRect.bottom - windowRect.top)) /
+              2;
+    }
+  }
+
+  HWND window = CreateWindowExW(
+      extendedStyle, kWindowClass, wide(dialog.title).c_str(), style, x, y,
+      windowRect.right - windowRect.left, windowRect.bottom - windowRect.top,
+      parent, nullptr, GetModuleHandleW(nullptr), &dialog);
+  if (window == nullptr) {
+    dialog.message = "Sprout: could not create the properties window.";
+    return false;
+  }
+  dialog.window = window;
+
+  HFONT font = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+  int yPos = margin;
+  for (const RowSpec& row : dialog.rows) {
+    const int rowHeight = rowHeightFor(row.type, dpi);
+    switch (row.type) {
+      case RowType::Slider:
+        if (row.slider >= 0 &&
+            row.slider < static_cast<int>(dialog.sliders.size())) {
+          createSliderControl(dialog, window,
+                              static_cast<std::size_t>(row.slider), margin,
+                              yPos, labelWidth, trackWidth, valueWidth, rowHeight,
+                              dpi, font);
+        }
+        break;
+
+      case RowType::ModeCombo: {
+        createLabel(window, wide(row.text), margin, yPos, labelWidth, rowHeight,
+                    SS_RIGHT | SS_CENTERIMAGE, font);
+        HWND combo = CreateWindowExW(
+            0, L"COMBOBOX", L"",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
+            margin + labelWidth + gap, yPos, trackWidth + valueWidth + gap,
+            MulDiv(200, dpi, 96), window, reinterpret_cast<HMENU>(
+                                             static_cast<INT_PTR>(kIdMode)),
+            GetModuleHandleW(nullptr), nullptr);
+        addFont(combo, font);
+        for (const std::string& mode : dialog.modes) {
+          SendMessageW(combo, CB_ADDSTRING, 0,
+                       reinterpret_cast<LPARAM>(wide(mode).c_str()));
+        }
+        dialog.modeCombo = combo;
+        updateModeCombo(dialog);
+        break;
+      }
+
+      case RowType::Checkbox:
+      case RowType::InheritCheckbox: {
+        const int id = row.type == RowType::Checkbox ? kIdCheckbox : kIdInherit;
+        HWND check = CreateWindowExW(
+            0, L"BUTTON", wide(row.text).c_str(),
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, margin, yPos,
+            trackWidth + labelWidth, rowHeight, window,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+            GetModuleHandleW(nullptr), nullptr);
+        addFont(check, font);
+        if (row.type == RowType::Checkbox) {
+          dialog.checkbox = check;
+          SendMessageW(check, BM_SETCHECK,
+                       dialog.checkboxValue ? BST_CHECKED : BST_UNCHECKED, 0);
+        } else {
+          dialog.inheritCheckbox = check;
+        }
+        break;
+      }
+
+      case RowType::VariationCombo: {
+        createLabel(window, wide(row.text), margin, yPos, labelWidth, rowHeight,
+                    SS_RIGHT | SS_CENTERIMAGE, font);
+        HWND combo = CreateWindowExW(
+            0, L"COMBOBOX", L"",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
+            margin + labelWidth + gap, yPos, trackWidth + valueWidth + gap,
+            MulDiv(240, dpi, 96), window,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdVariation)),
+            GetModuleHandleW(nullptr), nullptr);
+        addFont(combo, font);
+        for (const VariationState& variation : dialog.variations) {
+          SendMessageW(combo, CB_ADDSTRING, 0,
+                       reinterpret_cast<LPARAM>(wide(variation.label).c_str()));
+        }
+        dialog.variationCombo = combo;
+        if (!dialog.variations.empty()) {
+          SendMessageW(combo, CB_SETCURSEL, dialog.selectedVariation, 0);
+        }
+        break;
+      }
+
+      case RowType::Heading:
+        createLabel(window, wide(row.text), margin, yPos, clientWidth - margin * 2,
+                    rowHeight, SS_LEFT | SS_CENTERIMAGE, font);
+        break;
+    }
+    yPos += rowHeight;
+  }
+
+  const int buttonY = clientHeight - margin - buttonHeight;
+  int buttonX = clientWidth - margin - buttonWidth;
+  createButton(window, L"Close", kIdClose, buttonX, buttonY, buttonWidth,
+               buttonHeight, false, font);
+  buttonX -= buttonWidth + gap;
+  createButton(window, L"Revert", kIdRevert, buttonX, buttonY, buttonWidth,
+               buttonHeight, false, font);
+  buttonX -= buttonWidth + gap;
+  createButton(window, L"Apply", kIdApply, buttonX, buttonY, buttonWidth,
+               buttonHeight, true, font);
+
+  if (dialog.showVariations && !dialog.variations.empty()) {
+    loadVariationIntoRows(dialog);
+  }
+
+  if (parent != nullptr) EnableWindow(parent, FALSE);
+  ShowWindow(window, SW_SHOW);
+  UpdateWindow(window);
+  SetForegroundWindow(window);
+
+  MSG message{};
+  while (!dialog.done) {
+    const BOOL result = GetMessageW(&message, nullptr, 0, 0);
+    if (result <= 0) break;
+    if (!IsDialogMessageW(window, &message)) {
+      TranslateMessage(&message);
+      DispatchMessageW(&message);
+    }
+  }
+
+  if (parent != nullptr) EnableWindow(parent, TRUE);
+  if (IsWindow(window)) DestroyWindow(window);
+  return dialog.applied;
+}
+
+Result editPlaylistDialog(MediaTrack* track) {
+  std::vector<ItemRef> items = playlistItems(track);
+
+  Dialog dialog;
+  dialog.title = "Sprout: Playlist properties";
+  dialog.modes = {"random", "shuffle", "round_robin", "concurrent"};
+  dialog.mode = trackString(track, metadata::kPlaylistModeKey);
+  if (std::find(dialog.modes.begin(), dialog.modes.end(), dialog.mode) ==
+      dialog.modes.end()) {
+    dialog.mode = "random";
+  }
+  const std::string avoid =
+      trackString(track, metadata::kPlaylistAvoidRepeatKey);
+  dialog.checkboxValue = avoid != "0" && avoid != "false";
+  dialog.showVariations = !items.empty();
+
+  SliderSpec layerCooldown;
+  layerCooldown.label = "Layer cooldown";
+  layerCooldown.min = 0;
+  layerCooldown.max = 60;
+  layerCooldown.step = 0.01;
+  layerCooldown.decimals = 2;
+  layerCooldown.suffix = " s";
+  layerCooldown.value = std::clamp(
+      parseNumber(trackString(track, metadata::kPlaylistCooldownKey), 0), 0.0,
+      60.0);
+  dialog.sliders.push_back(layerCooldown);
+
+  dialog.rows.push_back({RowType::ModeCombo, -1, "Mode"});
+  dialog.rows.push_back({RowType::Slider, 0, {}});
+  dialog.rows.push_back(
+      {RowType::Checkbox, -1, "Avoid immediate repeat"});
+
+  if (dialog.showVariations) {
+    for (const ItemRef& ref : items) {
+      VariationState variation;
+      variation.item = ref.item;
+      variation.label = ref.name;
+      variation.weight = std::clamp(
+          parseNumber(itemString(ref.item, metadata::kVariationWeightKey), 1),
+          0.1, 16.0);
+      const std::string cooldownText =
+          itemString(ref.item, metadata::kVariationCooldownKey);
+      variation.useLayerCooldown = cooldownText.empty();
+      variation.cooldownSec =
+          cooldownText.empty() ? 0 : std::clamp(parseNumber(cooldownText, 0), 0.0, 60.0);
+      dialog.variations.push_back(variation);
+    }
+
+    SliderSpec weight;
+    weight.label = "Variation weight";
+    weight.min = 0.1;
+    weight.max = 16;
+    weight.step = 0.01;
+    weight.decimals = 2;
+    weight.value = dialog.variations.front().weight;
+    dialog.sliders.push_back(weight);
+
+    SliderSpec variationCooldown;
+    variationCooldown.label = "Variation cooldown";
+    variationCooldown.min = 0;
+    variationCooldown.max = 60;
+    variationCooldown.step = 0.01;
+    variationCooldown.decimals = 2;
+    variationCooldown.suffix = " s";
+    variationCooldown.value = dialog.variations.front().cooldownSec;
+    dialog.sliders.push_back(variationCooldown);
+
+    dialog.rows.push_back({RowType::Heading, -1, "Variations"});
+    dialog.rows.push_back({RowType::VariationCombo, -1, "Variation"});
+    dialog.rows.push_back({RowType::Slider, 1, {}});
+    dialog.rows.push_back({RowType::Slider, 2, {}});
+    dialog.rows.push_back(
+        {RowType::InheritCheckbox, -1, "Use layer cooldown"});
+  }
+
+  dialog.onApply = [&dialog, track](std::string& message) {
+    if (dialog.showVariations) saveVariationFromRows(dialog);
+
+    const std::string mode = dialog.mode;
+    if (mode != "random" && mode != "shuffle" && mode != "round_robin" &&
+        mode != "concurrent") {
+      message =
+          "Sprout: playlist mode must be random, shuffle, round_robin or concurrent.";
+      return false;
+    }
+
+    setTrackString(track, metadata::kPlaylistModeKey, mode);
+    setTrackString(track, metadata::kPlaylistCooldownKey,
+                   formatNumber(dialog.sliders[0].value));
+    setTrackString(track, metadata::kPlaylistAvoidRepeatKey,
+                   dialog.checkboxValue ? "1" : "0");
+
+    for (const VariationState& variation : dialog.variations) {
+      setItemString(variation.item, metadata::kVariationWeightKey,
+                    formatNumber(variation.weight));
+      if (variation.useLayerCooldown) {
+        setItemString(variation.item, metadata::kVariationCooldownKey, "");
+      } else {
+        setItemString(variation.item, metadata::kVariationCooldownKey,
+                      formatNumber(variation.cooldownSec));
+      }
+    }
+
+    message = previewNote(
+        ("Sprout: playlist properties updated (" +
+         std::to_string(dialog.variations.size()) + " variation(s)).")
+            .c_str());
+    return true;
+  };
+
+  if (!showDialog(dialog)) {
+    if (!dialog.message.empty()) return {false, dialog.message};
+    return {true, "Sprout: playlist properties unchanged."};
+  }
+  return {true, dialog.message};
+}
+
+Result editScatterDialog(MediaTrack* track) {
+  struct ScatterSlider {
+    const char* key;
+    const char* label;
+    double min;
+    double max;
+    double step;
+    int decimals;
+    const char* suffix;
+    double fallback;
+    bool unlimitedZero;
+  };
+  const ScatterSlider sliders[] = {
+      {metadata::kScatterRateKey, "Spawn rate", 0, 100, 0.01, 2, " /s", 4, false},
+      {metadata::kScatterRateRandomKey, "Rate random", 0, 1, 0.01, 2, "", 0.25,
+       false},
+      {metadata::kScatterMaxCountKey, "Max count", 0, 1000, 1, 0, "", 0, true},
+      {metadata::kScatterMaxConcurrentKey, "Max concurrent", 0, 256, 1, 0, "", 8,
+       false},
+      {metadata::kScatterPanSpreadKey, "Pan spread", 0, 1, 0.01, 2, "", 0.5,
+       false},
+      {metadata::kScatterGainRandomKey, "Gain random", 0, 60, 0.1, 1, " dB", 0,
+       false},
+      {metadata::kScatterPitchRandomKey, "Pitch random", 0, 48, 0.01, 2, " st", 0,
+       false},
+      {metadata::kScatterCooldownKey, "Cooldown", 0, 60, 0.01, 2, " s", 0, false},
+  };
+
+  Dialog dialog;
+  dialog.title = "Sprout: Scatter properties";
+
+  for (std::size_t index = 0; index < 8; index += 1) {
+    const ScatterSlider& spec = sliders[index];
+    SliderSpec slider;
+    slider.label = spec.label;
+    slider.min = spec.min;
+    slider.max = spec.max;
+    slider.step = spec.step;
+    slider.decimals = spec.decimals;
+    slider.suffix = spec.suffix;
+    slider.value = std::clamp(
+        parseNumber(trackString(track, spec.key), spec.fallback), slider.min,
+        slider.max);
+    slider.unlimitedZero = spec.unlimitedZero;
+    dialog.sliders.push_back(slider);
+    dialog.rows.push_back(
+        {RowType::Slider, static_cast<int>(index), {}});
+  }
+
+  const std::string avoid =
+      trackString(track, metadata::kScatterAvoidRepeatKey);
+  dialog.checkboxValue = avoid != "0" && avoid != "false";
+  dialog.rows.push_back(
+      {RowType::Checkbox, -1, "Avoid immediate repeat"});
+
+  dialog.onApply = [&](std::string& message) {
+    for (std::size_t index = 0; index < 8; index += 1) {
+      setTrackString(track, sliders[index].key,
+                     formatNumber(dialog.sliders[index].value));
+    }
+    setTrackString(track, metadata::kScatterAvoidRepeatKey,
+                   dialog.checkboxValue ? "1" : "0");
+    message = previewNote("Sprout: scatter properties updated.");
+    return true;
+  };
+
+  if (!showDialog(dialog)) {
+    if (!dialog.message.empty()) return {false, dialog.message};
+    return {true, "Sprout: scatter properties unchanged."};
+  }
+  return {true, dialog.message};
+}
+
+#endif  // _WIN32
+
+}  // namespace
+
+Result editPlaylist(MediaTrack* track) {
+#ifdef _WIN32
+  return editPlaylistDialog(track);
+#else
+  return editPlaylistText(track);
+#endif
+}
+
+Result editScatter(MediaTrack* track) {
+#ifdef _WIN32
+  return editScatterDialog(track);
+#else
+  return editScatterText(track);
+#endif
+}
+
+}  // namespace sprout::properties_ui

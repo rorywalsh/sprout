@@ -114,9 +114,11 @@ All bank/event/layer/variation identity and playlist settings are stored in `P_E
 double weight. Previewing the event loops its content span and logs the chosen variation each pass.
 
 This is the best project for checking weights/cooldown selection and for exporting a complete
-playlist manifest. Right-click the `Footsteps` track and choose **Sprout: Playlist properties...** to
-change the mode (for example `round_robin`), cooldowns, weights and avoid-repeat; if preview is
-running it restarts with the new settings.
+playlist manifest. Right-click the `Footsteps` track and choose **Sprout: Playlist properties...**
+to open the slider window: change the mode (for example `round_robin`), drag the layer cooldown,
+then pick `soft`, `medium` or `hard` in the variation selector to adjust its weight and cooldown.
+Leave **Use layer cooldown** checked on `soft`/`hard`; uncheck it on `medium` to keep its own
+`1.5 s` cooldown. If preview is running it restarts with the new settings.
 
 ## `sprout-scatter.rpp` — a scatter layer
 
@@ -143,9 +145,10 @@ items per pass. The console logs each spawn with time, item, pan, gain and pitch
 spawn rate with **Sprout: Preview scatter settings...**; rate 0 realises nothing and the layer is
 silent. Stopping preview removes every realised item and restores the pool mutes.
 
-Right-click `Drips` and choose **Sprout: Scatter properties...** to edit the spawn rate, jitter,
-counts, pan/gain/pitch randomisation and cooldown in place. The dialog works whether or not preview
-is running; an active preview restarts so the change is heard immediately.
+Right-click `Drips` and choose **Sprout: Scatter properties...** to open the slider window and edit
+the spawn rate, jitter, counts, pan/gain/pitch randomisation and cooldown in place. Drag a slider or
+type an exact value in its number field, then click **Apply**. The dialog works whether or not
+preview is running; an active preview restarts so the change is heard immediately.
 
 ## Media
 

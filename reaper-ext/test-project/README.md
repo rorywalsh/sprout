@@ -98,6 +98,24 @@ The inspector should report three segments in start order, `start segment: seg_i
 `loop`, and no warnings. The gap is allowed by SEG-2; the marker proves only regions become
 segments.
 
+## `sprout-playlist.rpp` — a fully labelled playlist
+
+```
+Playlist Bank              bank folder
+  Footstep                 action event
+    Footsteps              playlist layer, three fixed lanes
+      soft                 weight 2
+      medium               weight 1, cooldown 1.5 s
+      hard                 weight 1
+```
+
+All bank/event/layer/variation identity and playlist settings are stored in `P_EXT`. The layer uses
+`shuffle`, cooldown `0.5`, avoid-repeat `1`; `medium` has its own `1.5 s` cooldown and `soft` has
+double weight. Previewing the event loops its content span and logs the chosen variation each pass.
+
+This is the best project for checking weights/cooldown selection and for exporting a complete
+playlist manifest.
+
 ## `sprout-scatter.rpp` — a scatter layer
 
 ```

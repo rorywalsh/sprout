@@ -86,8 +86,33 @@ std::string sanitizeCaption(std::string value) {
   for (char& character : value) {
     if (character == ',' || character == '\n' || character == '\r') character = ' ';
   }
-  if (value.size() > 32) value.resize(32);
   return value;
+}
+
+std::string itemName(MediaItem* item) {
+  if (item == nullptr || GetSetMediaItemInfo_String == nullptr) return {};
+  char buffer[1024] = {};
+  if (!GetSetMediaItemInfo_String(item, "P_NAME", buffer, false)) return {};
+  return std::string(buffer);
+}
+
+std::string sourceBaseName(MediaItem* item) {
+  if (item == nullptr || GetActiveTake == nullptr ||
+      GetMediaItemTake_Source == nullptr || GetMediaSourceFileName == nullptr) {
+    return {};
+  }
+  MediaItem_Take* take = GetActiveTake(item);
+  if (take == nullptr) return {};
+  PCM_source* source = GetMediaItemTake_Source(take);
+  if (source == nullptr) return {};
+  char buffer[2048] = {};
+  GetMediaSourceFileName(source, buffer, static_cast<int>(sizeof(buffer)));
+  std::string path(buffer);
+  const std::size_t slash = path.find_last_of("\\/");
+  if (slash != std::string::npos) path = path.substr(slash + 1);
+  const std::size_t dot = path.find_last_of('.');
+  if (dot != std::string::npos && dot > 0) path = path.substr(0, dot);
+  return path;
 }
 
 std::vector<std::string> splitCsv(const std::string& value) {
@@ -109,6 +134,8 @@ struct ItemRef {
   MediaItem* item = nullptr;
   int lane = 0;
   std::string name;
+  std::string file;
+  std::string display;
 };
 
 std::vector<ItemRef> playlistItems(MediaTrack* track) {
@@ -120,9 +147,21 @@ std::vector<ItemRef> playlistItems(MediaTrack* track) {
     ItemRef ref;
     ref.item = item;
     ref.lane = static_cast<int>(GetMediaItemInfo_Value(item, "I_FIXEDLANE"));
+    ref.file = sanitizeCaption(sourceBaseName(item));
+
     ref.name = sanitizeCaption(takeName(item));
+    if (ref.name.empty()) ref.name = sanitizeCaption(itemName(item));
+    if (ref.name.empty()) {
+      ref.name = sanitizeCaption(
+          itemString(item, metadata::kVariationSlugKey));
+    }
+    if (ref.name.empty()) ref.name = ref.file;
     if (ref.name.empty()) ref.name = "variation";
-    ref.name = "L" + std::to_string(ref.lane + 1) + " " + ref.name;
+
+    ref.display = "L" + std::to_string(ref.lane + 1) + " " + ref.name;
+    if (!ref.file.empty() && ref.file != ref.name) {
+      ref.display += " - " + ref.file;
+    }
     items.push_back(ref);
   }
   std::sort(items.begin(), items.end(),
@@ -166,7 +205,9 @@ Result editPlaylistText(MediaTrack* track) {
          << (avoid.empty() || avoid != "0" ? "yes" : "no");
 
   for (const auto& ref : items) {
-    captions << ",Weight: " << ref.name << ",Cooldown: " << ref.name;
+    const std::string captionName =
+        ref.name.size() > 32 ? ref.name.substr(0, 32) : ref.name;
+    captions << ",Weight: " << captionName << ",Cooldown: " << captionName;
     const std::string weight = itemString(ref.item, metadata::kVariationWeightKey);
     const std::string itemCooldown =
         itemString(ref.item, metadata::kVariationCooldownKey);
@@ -924,7 +965,8 @@ bool showDialog(Dialog& dialog) {
                     SS_RIGHT | SS_CENTERIMAGE, font);
         HWND combo = CreateWindowExW(
             0, L"COMBOBOX", L"",
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL |
+                WS_HSCROLL,
             margin + labelWidth + gap, yPos, trackWidth + valueWidth + gap,
             MulDiv(240, dpi, 96), window,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdVariation)),
@@ -934,6 +976,7 @@ bool showDialog(Dialog& dialog) {
           SendMessageW(combo, CB_ADDSTRING, 0,
                        reinterpret_cast<LPARAM>(wide(variation.label).c_str()));
         }
+        SendMessageW(combo, CB_SETDROPPEDWIDTH, MulDiv(720, dpi, 96), 0);
         dialog.variationCombo = combo;
         if (!dialog.variations.empty()) {
           SendMessageW(combo, CB_SETCURSEL, dialog.selectedVariation, 0);
@@ -1021,7 +1064,7 @@ Result editPlaylistDialog(MediaTrack* track) {
     for (const ItemRef& ref : items) {
       VariationState variation;
       variation.item = ref.item;
-      variation.label = ref.name;
+      variation.label = ref.display;
       variation.weight = std::clamp(
           parseNumber(itemString(ref.item, metadata::kVariationWeightKey), 1),
           0.1, 16.0);

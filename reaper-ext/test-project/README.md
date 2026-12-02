@@ -110,8 +110,17 @@ Playlist Bank              bank folder
 ```
 
 All bank/event/layer/variation identity and playlist settings are stored in `P_EXT`. The layer uses
-`shuffle`, cooldown `0.5`, avoid-repeat `1`; `medium` has its own `1.5 s` cooldown and `soft` has
-double weight. Previewing the event loops its content span and logs the chosen variation each pass.
+`shuffle`, cooldown `1.0`, avoid-repeat `1`; `medium` has its own `1.5 s` cooldown and `soft` has
+double weight. Previewing the event loops its content span and logs the chosen variation with its
+pass time. With the 0.8 s loop, the 1.0 s layer cooldown prevents a variation from returning on the
+next pass, and `medium` stays out for longer because of its 1.5 s override. If every candidate is
+cooling, the log shows `(cooldown override: all candidates cooling)` rather than silently ignoring
+the cooldown.
+
+Because the sample is in `shuffle`, every variation is dealt once per cycle, so the cooldown may not
+change the order until the cycle wraps. To hear the cooldown clearly, use **Sprout: Playlist
+properties...** to switch the mode to `random`; then keep the layer cooldown above `0.8 s`. The
+startup log lists each variation's effective cooldown.
 
 This is the best project for checking weights/cooldown selection and for exporting a complete
 playlist manifest. Right-click the `Footsteps` track and choose **Sprout: Playlist properties...**

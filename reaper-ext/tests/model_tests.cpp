@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -292,6 +293,66 @@ void testTransportJumpAndUnknown() {
   CHECK(unknown.state.pass == start.pass);
 }
 
+void testPlaylistCooldownSpacing() {
+  std::vector<sprout::model::PlaylistItem> items;
+  sprout::model::PlaylistItem soft;
+  soft.id = "soft";
+  soft.weight = 2;
+  items.push_back(soft);
+
+  sprout::model::PlaylistItem medium;
+  medium.id = "medium";
+  medium.weight = 1;
+  medium.cooldownSec = 1.5;
+  items.push_back(medium);
+
+  sprout::model::PlaylistItem hard;
+  hard.id = "hard";
+  hard.weight = 1;
+  items.push_back(hard);
+
+  constexpr double kLayerCooldown = 0.5;
+  constexpr double kLoopDuration = 0.8;
+
+  SelectionState state;
+  Rng rng(42);
+  std::map<std::string, double> lastPick;
+  std::string previousPick;
+  bool consecutiveMedium = false;
+  bool immediateRepeat = false;
+
+  for (int pass = 0; pass < 40; pass += 1) {
+    const double now = pass * kLoopDuration;
+    const auto result = sprout::model::selectVariations(
+        state,
+        {&items, PlaylistMode::Shuffle, true, kLayerCooldown, now}, rng);
+    state = result.state;
+    CHECK(result.picks.size() == 1);
+    const auto& pick = result.picks.front();
+
+    const auto previous = lastPick.find(pick.id);
+    if (previous != lastPick.end()) {
+      const double cooldown = pick.cooldownSec.value_or(kLayerCooldown);
+      const double elapsed = now - previous->second;
+      if (elapsed + 1e-9 < cooldown && !result.cooldownOverridden) {
+        std::fprintf(stderr,
+                     "FAIL cooldown: %s picked after %.3fs with %.3fs cooldown\n",
+                     pick.id.c_str(), elapsed, cooldown);
+        g_failures += 1;
+      }
+      if (pick.id == "medium" && elapsed < kLoopDuration - 1e-9) {
+        consecutiveMedium = true;
+      }
+    }
+    if (pick.id == previousPick) immediateRepeat = true;
+    previousPick = pick.id;
+    lastPick[pick.id] = now;
+  }
+
+  CHECK(!consecutiveMedium);
+  CHECK(!immediateRepeat);
+}
+
 void testEnvelopeMirrorsExample() {
   Bank bank;
   std::string error;
@@ -318,6 +379,7 @@ int main() {
   testScatterPanSpread();
   testTransportLoop();
   testTransportJumpAndUnknown();
+  testPlaylistCooldownSpacing();
   testEnvelopeMirrorsExample();
 
   if (g_failures != 0) {

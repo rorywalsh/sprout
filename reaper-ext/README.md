@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t077b (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t077b1 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -281,8 +281,20 @@ cooldown and `avoidImmediateRepeat` come from the layer/variation `P_EXT` keys a
 fixed lane changes to the selected variation and the console logs the pick, for example:
 
 ```
-Sprout: preview pass 2, layer "lyr_footsteps" -> variation-28
+Sprout: playlist "Footsteps", layer cooldown 1.00 s: soft x2.00 / 1.00 s, medium x1.00 / 1.50 s, hard x1.00 / 1.00 s
+Sprout: preview pass 2 at 0.80 s, layer "Footsteps" -> hard
+Sprout: preview pass 3 at 1.60 s, layer "Footsteps" -> medium
 ```
+
+Cooldown is measured from each variation's last start. A cooldown shorter than the loop span cannot
+prevent the next pass, and when every candidate is still cooling the shared model ignores the
+cooldown (PLA-9); the pass log then ends with
+`(cooldown override: all candidates cooling)`. The startup line shows the effective cooldown for
+every variation, so it is easy to see whether an override is being applied.
+
+In `shuffle`, each variation is dealt once per cycle, so a cooldown may not change the audible order
+until the cycle wraps. Use `random` mode with a cooldown longer than the loop span to hear the
+cooldown directly.
 
 Lane play states are saved on preview start and restored on stop. `concurrent` playlists keep all
 variations playing.

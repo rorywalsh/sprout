@@ -259,12 +259,14 @@ void applyPlaylistPass(int pass) {
   for (auto& layer : g_session.playlists) {
     if (layer.playlist.items.empty() || layer.track == nullptr) continue;
 
+    const double now =
+        g_session.segmentStart + static_cast<double>(pass) * duration;
     model::SelectionRequest request;
     request.items = &layer.playlist.items;
     request.mode = layer.playlist.mode;
     request.avoidImmediateRepeat = layer.playlist.avoidImmediateRepeat;
     request.cooldownSec = layer.playlist.cooldownSec;
-    request.now = static_cast<double>(pass) * duration;
+    request.now = now;
 
     model::Rng rng(model::hashSeed(0, eventKey, layer.layerId, pass));
     const model::SelectionResult result =
@@ -285,12 +287,16 @@ void applyPlaylistPass(int pass) {
 
     if (ShowConsoleMsg != nullptr && !result.picks.empty()) {
       std::string message =
-          "Sprout: preview pass " + std::to_string(pass + 1) + ", layer \"" +
+          "Sprout: preview pass " + std::to_string(pass + 1) + " at " +
+          formatSeconds(now) + " s, layer \"" +
           (layer.layerName.empty() ? layer.layerId : layer.layerName) + "\" -> ";
       for (std::size_t index = 0; index < result.picks.size(); index += 1) {
         if (index > 0) message += ", ";
         const auto name = layer.nameById.find(result.picks[index].id);
         message += name != layer.nameById.end() ? name->second : result.picks[index].id;
+      }
+      if (result.cooldownOverridden) {
+        message += " (cooldown override: all candidates cooling)";
       }
       ShowConsoleMsg((message + "\n").c_str());
     }
@@ -353,6 +359,24 @@ void buildPlaylists(const layout::LayoutEvent& event) {
 
     for (const int lane : lanes) {
       preview.savedLanes.push_back({lane, readLanePlay(track, lane)});
+    }
+
+    if (ShowConsoleMsg != nullptr) {
+      std::ostringstream summary;
+      summary << std::fixed << std::setprecision(2);
+      summary << "Sprout: playlist \""
+              << (layer.name.empty() ? layer.id : layer.name)
+              << "\", layer cooldown " << formatSeconds(layer.playlistCooldownSec)
+              << " s:";
+      for (const auto& item : preview.playlist.items) {
+        const auto name = preview.nameById.find(item.id);
+        const double cooldown =
+            item.cooldownSec.value_or(layer.playlistCooldownSec);
+        summary << " " << (name != preview.nameById.end() ? name->second : item.id)
+                << " x" << item.weight << " / " << formatSeconds(cooldown) << " s";
+      }
+      summary << "\n";
+      ShowConsoleMsg(summary.str().c_str());
     }
 
     g_session.playlists.push_back(preview);

@@ -28,6 +28,57 @@ std::string extensionString(MediaTrack* track, const char* key) {
   return std::string(buffer);
 }
 
+std::string itemString(MediaItem* item, const char* key) {
+  char buffer[1024] = {};
+  if (item == nullptr || GetSetMediaItemInfo_String == nullptr) return {};
+  if (!GetSetMediaItemInfo_String(item, key, buffer, false)) return {};
+  return std::string(buffer);
+}
+
+std::string itemExtensionString(MediaItem* item, const char* key) {
+  const std::string fullKey = std::string("P_EXT:") + key;
+  return itemString(item, fullKey.c_str());
+}
+
+std::string takeString(MediaItem_Take* take, const char* key) {
+  char buffer[1024] = {};
+  if (take == nullptr || GetSetMediaItemTakeInfo_String == nullptr) return {};
+  if (!GetSetMediaItemTakeInfo_String(take, key, buffer, false)) return {};
+  return std::string(buffer);
+}
+
+std::string trackGuid(MediaTrack* track) {
+  if (track == nullptr || GetTrackGUID == nullptr || guidToString == nullptr) return {};
+  char buffer[64] = {};
+  guidToString(GetTrackGUID(track), buffer);
+  return metadata::normaliseGuid(buffer);
+}
+
+std::string itemGuid(MediaItem* item) {
+  return metadata::normaliseGuid(itemString(item, "GUID"));
+}
+
+std::string baseName(const std::string& path) {
+  const std::size_t separator = path.find_last_of("\\/");
+  std::string name =
+      separator == std::string::npos ? path : path.substr(separator + 1);
+  const std::size_t extension = name.find_last_of('.');
+  if (extension != std::string::npos && extension > 0) name.resize(extension);
+  return name;
+}
+
+std::string takeSourceFile(MediaItem_Take* take) {
+  if (take == nullptr || GetMediaItemTake_Source == nullptr ||
+      GetMediaSourceFileName == nullptr) {
+    return {};
+  }
+  PCM_source* source = GetMediaItemTake_Source(take);
+  if (source == nullptr) return {};
+  char buffer[2048] = {};
+  GetMediaSourceFileName(source, buffer, static_cast<int>(sizeof(buffer)));
+  return std::string(buffer);
+}
+
 std::vector<layout::TrackSnapshot> snapshotTracks(
     const std::vector<layout::RegionSnapshot>& regions) {
   std::vector<layout::TrackSnapshot> snapshots;
@@ -45,6 +96,10 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.bankName = extensionString(track, metadata::kBankNameKey);
     snapshot.eventId = extensionString(track, metadata::kEventIdKey);
     snapshot.eventType = extensionString(track, metadata::kEventTypeKey);
+    snapshot.eventSlug = extensionString(track, metadata::kEventSlugKey);
+    snapshot.layerSlug = extensionString(track, metadata::kLayerSlugKey);
+    snapshot.layerId = extensionString(track, metadata::kLayerIdKey);
+    if (snapshot.layerId.empty()) snapshot.layerId = trackGuid(track);
 
     if (!snapshot.eventId.empty()) {
       snapshot.startSegmentId = extensionString(track, metadata::kStartSegmentKey);
@@ -69,8 +124,22 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     for (int itemIndex = 0; itemIndex < snapshot.itemCount; itemIndex += 1) {
       MediaItem* item = GetTrackMediaItem(track, itemIndex);
       if (item == nullptr) continue;
-      const int lane = static_cast<int>(GetMediaItemInfo_Value(item, "I_FIXEDLANE"));
+
+      const int lane =
+          freeMode == 2 ? static_cast<int>(GetMediaItemInfo_Value(item, "I_FIXEDLANE")) : 0;
       if (freeMode == 2 && lane >= 0) lanes.insert(lane);
+
+      layout::LayoutVariation variation;
+      variation.id = itemExtensionString(item, metadata::kVariationIdKey);
+      if (variation.id.empty()) variation.id = itemGuid(item);
+      variation.slug = itemExtensionString(item, metadata::kVariationSlugKey);
+      variation.lane = lane;
+      variation.audio = takeSourceFile(GetActiveTake(item));
+      variation.name = takeString(GetActiveTake(item), "P_NAME");
+      if (variation.name.empty()) variation.name = baseName(variation.audio);
+      variation.position = GetMediaItemInfo_Value(item, "D_POSITION");
+      variation.length = GetMediaItemInfo_Value(item, "D_LENGTH");
+      snapshot.variations.push_back(variation);
     }
     snapshot.laneCount = static_cast<int>(lanes.size());
 

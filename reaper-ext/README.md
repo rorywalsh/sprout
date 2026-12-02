@@ -132,15 +132,25 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Bank | `SPROUT_PARAM_<name>` | Bank-scoped parameter value (format lands with T083) |
 | Event | `SPROUT_EVENT_ID` | Stable generated id, unique within its bank |
 | Event | `SPROUT_EVENT_TYPE` | `action` or `timeline` |
+| Event | `SPROUT_EVENT_SLUG` | Stable export slug, unique within the bank |
 | Event | `SPROUT_START_SEGMENT` | Segment id the timeline starts in |
 | Event | `SPROUT_SEGMENT_ID:<guid>` | Segment id for the region with that GUID (braces stripped) |
 | Event | `SPROUT_SEGMENT_LOOP:<guid>` | `0` or `1` for that region |
+| Layer | `SPROUT_LAYER_ID` | Stable generated id, unique within the event |
+| Layer | `SPROUT_LAYER_SLUG` | Stable export slug, unique within the event |
+| Variation (item) | `SPROUT_VARIATION_ID` | Stable generated id, unique within the layer |
+| Variation (item) | `SPROUT_VARIATION_SLUG` | Stable export slug, unique within the layer |
 
 Values are validated on load and reported against the named track or region; nothing is repaired
 silently. Invalid ids, an unknown event type, and duplicate bank/event ids are **errors** that block
 export. A missing bank name falls back to the track name and a missing event type falls back to
 `action`, each with an explicit warning. Segment metadata lives on the event track because REAPER
 regions have no `P_EXT` state; region names and bounds are still read live from REAPER.
+
+Ids and slugs are never derived from names once assigned. **Sprout: Prepare stable IDs** fills in any
+missing event/layer/variation id and slug, resolving collisions with `-2`, `-3`, … within the bank,
+event or layer. Re-running it is safe: existing values are left untouched. Renaming a track or item
+afterwards does not change its exported id or filename.
 
 This is the manual acceptance step for T067/T068: create a bank and both event types, optionally
 hand-edit a key to a bad value, then inspect the layout and confirm the console names the exact
@@ -199,6 +209,17 @@ Layers and lanes are different things, and the difference controls where gain li
 - Lanes are **alternatives**, not simultaneous content: one variation plays per pass. A multi-stem
   bed is therefore one child track per stem, not four lanes on one track.
 
+The inspector classifies a layer from its items:
+
+- one item on an ordinary track → `audio`
+- several items on an ordinary track → `scatter` pool
+- items in fixed lanes → `playlist`, one variation per lane
+
+Run **Sprout: Prepare stable IDs** once the tree is authored. It assigns ids and export slugs to
+events, layers and variations and resolves collisions; afterwards, renaming a track or item leaves
+the exported id and filename unchanged. **Sprout: Inspect layout** warns when a slug is missing,
+invalid or duplicated, and when a layer has no audio or a lane has more than one item.
+
 `test-project/sprout-timeline.rpp` is a four-stem timeline event built this way; open it and run
 **Sprout: Inspect layout** to see four layers. `test-project/sprout-layout.rpp` shows the playlist
 case, with three variations in fixed lanes on one layer. `test-project/sprout-segments.rpp` focuses
@@ -209,13 +230,13 @@ on a three-segment timeline graph with a loop and a gap.
 | Path | Purpose |
 | :--- | :--- |
 | `src/entry.cpp` | Entry point, action/menu registration, capability logging |
-| `src/authoring.cpp` | Bank/event creation and segment assignment: IDs, depth, colours, metadata |
+| `src/authoring.cpp` | Bank/event creation, segment assignment and stable id preparation |
 | `src/ui.cpp` | Placeholder dock window (SWELL on macOS, Win32 on Windows) |
 | `src/capabilities.cpp` | Platform and architecture probes |
 | `src/model/` | Portable bank model: loading, selection, scatter, transport, envelopes |
 | `src/metadata/` | Canonical metadata keys, validation and serialise/deserialise round-trip |
-| `src/layout/` | Portable authoring-layout parser (banks, events, segments, groups, layers, lanes) |
-| `src/reaper_layout.cpp` | REAPER track and region snapshot adapter for the layout parser |
+| `src/layout/` | Portable authoring-layout parser (banks, events, segments, layers, variations) |
+| `src/reaper_layout.cpp` | REAPER track, region and item snapshot adapter |
 | `tests/model_tests.cpp` | Model checks against the conformance fixtures |
 | `tests/metadata_tests.cpp` | Metadata key rules, validation messages and round-trip |
 | `tests/layout_tests.cpp` | Layout checks for banks, events, segments, groups and lanes |

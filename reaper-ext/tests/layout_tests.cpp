@@ -28,7 +28,7 @@ bool contains(const std::vector<std::string>& values, const std::string& needle)
 }
 
 std::vector<TrackSnapshot> twoBankProject() {
-  return {
+  std::vector<TrackSnapshot> tracks = {
       {"Core", 1, "bank_core", "Core Sound", "", "", 0, 0, 0},
       {"Footstep", 1, "", "", "evt_step", "action", 0, 0, 0},
       {"lyr_gravel", 0, "", "", "", "", 3, 3, 3},
@@ -39,6 +39,31 @@ std::vector<TrackSnapshot> twoBankProject() {
       {"Ambience", 1, "", "", "evt_ambience", "timeline", 0, 0, 0},
       {"lyr_bed", -3, "", "", "", "", 1, 0, 0},
   };
+
+  tracks[1].eventSlug = "footstep";
+  tracks[2].layerId = "lyr_gravel_id";
+  tracks[2].layerSlug = "footsteps";
+  tracks[2].variations = {
+      {"var_18", "variation-18", "variation_18", "footsteps/18.ogg", 0, 0, 0.8},
+      {"var_28", "variation-28", "variation_28", "footsteps/28.ogg", 1, 0, 0.8},
+      {"var_38", "variation-38", "variation_38", "footsteps/38.ogg", 2, 0, 0.8},
+  };
+
+  tracks[4].layerId = "lyr_soft_id";
+  tracks[4].layerSlug = "soft";
+  tracks[4].variations = {
+      {"var_soft_1", "soft-1", "soft_1", "soft/1.ogg", 0, 0, 1},
+      {"var_soft_2", "soft-2", "soft_2", "soft/2.ogg", 0, 1, 1},
+  };
+
+  tracks[6].eventSlug = "ambience";
+  tracks[7].layerId = "lyr_bed_id";
+  tracks[7].layerSlug = "bed";
+  tracks[7].variations = {
+      {"var_bed", "bed", "bed", "bed.ogg", 0, 0, 10},
+  };
+
+  return tracks;
 }
 
 void testTwoBankLayout() {
@@ -68,7 +93,11 @@ void testTwoBankLayout() {
 
   const std::string description = sprout::layout::describeLayout(layout);
   CHECK(description.find("bank \"Core Sound\" [bank_core]") != std::string::npos);
-  CHECK(description.find("playlist, 3 lane(s)") != std::string::npos);
+  CHECK(description.find("playlist, 3 variation(s)") != std::string::npos);
+  CHECK(description.find("slug=footsteps") != std::string::npos);
+  CHECK(description.find(
+            "variation \"variation_18\" [var_18] slug=variation-18 lane=0") !=
+        std::string::npos);
   CHECK(description.find("group \"Distance\"") != std::string::npos);
 }
 
@@ -207,9 +236,23 @@ void testTimelineLayerTracks() {
       {"Stem 3", 0, "", "", "", "", 1, 0, 0},
       {"Stem 4", -2, "", "", "", "", 1, 0, 0},
   };
+  tracks[1].eventSlug = "timeline-1";
   tracks[1].startSegmentId = "seg_intro";
   tracks[1].segments["{R1}"] = {"seg_intro", "0"};
   tracks[1].segments["{R2}"] = {"seg_bed", "1"};
+
+  tracks[2].layerId = "lyr_stem_1";
+  tracks[2].layerSlug = "stem-1";
+  tracks[2].variations = {{"var_stem_1", "stem-1", "stem 1", "stem-1.ogg", 0, 0, 30}};
+  tracks[3].layerId = "lyr_stem_2";
+  tracks[3].layerSlug = "stem-2";
+  tracks[3].variations = {{"var_stem_2", "stem-2", "stem 2", "stem-2.ogg", 0, 0, 30}};
+  tracks[4].layerId = "lyr_stem_3";
+  tracks[4].layerSlug = "stem-3";
+  tracks[4].variations = {{"var_stem_3", "stem-3", "stem 3", "stem-3.ogg", 0, 0, 30}};
+  tracks[5].layerId = "lyr_stem_4";
+  tracks[5].layerSlug = "stem-4";
+  tracks[5].variations = {{"var_stem_4", "stem-4", "stem 4", "stem-4.ogg", 0, 0, 30}};
 
   const std::vector<RegionSnapshot> regions = {
       {"{R1}", "Intro", 0, 16},
@@ -247,7 +290,8 @@ void testTimelineLayerTracks() {
         std::string::npos);
   CHECK(description.find("segment \"Bed\" [seg_bed] 16.000-40.000 loop") !=
         std::string::npos);
-  CHECK(description.find("items, 1 item(s)") != std::string::npos);
+  CHECK(description.find("audio, 1 item") != std::string::npos);
+  CHECK(description.find("slug=stem-1") != std::string::npos);
   CHECK(description.find("playlist") == std::string::npos);
 }
 
@@ -259,10 +303,18 @@ void testSegmentProject() {
       {"Pad", 0, "", "", "", "", 1, 0, 0},
       {"Pulse", -2, "", "", "", "", 1, 0, 0},
   };
+  tracks[1].eventSlug = "adaptive-music";
   tracks[1].startSegmentId = "seg_intro";
   tracks[1].segments["R1"] = {"seg_intro", "0"};
   tracks[1].segments["R2"] = {"seg_bed", "1"};
   tracks[1].segments["R3"] = {"seg_outro", "0"};
+
+  tracks[2].layerId = "lyr_pad";
+  tracks[2].layerSlug = "pad";
+  tracks[2].variations = {{"var_pad", "pad", "pad", "stem-1.ogg", 0, 0, 30}};
+  tracks[3].layerId = "lyr_pulse";
+  tracks[3].layerSlug = "pulse";
+  tracks[3].variations = {{"var_pulse", "pulse", "pulse", "stem-3.ogg", 0, 0, 34}};
 
   const std::vector<RegionSnapshot> regions = {
       {"R1", "Intro", 0, 8},
@@ -286,6 +338,12 @@ void testSegmentProject() {
   CHECK(event.segments[1].loop);
   CHECK(event.segments[2].id == "seg_outro");
   CHECK(event.segments[2].start == 18);
+  CHECK(event.slug == "adaptive-music");
+  CHECK(event.layers.size() == 2);
+  CHECK(event.layers[0].mode == "audio");
+  CHECK(event.layers[0].slug == "pad");
+  CHECK(event.layers[1].mode == "audio");
+  CHECK(event.layers[1].slug == "pulse");
 
   const std::string description = sprout::layout::describeLayout(layout);
   CHECK(description.find("segment \"Intro\" [seg_intro] 0.000-8.000") !=
@@ -373,6 +431,142 @@ void testInvalidMetadata() {
   CHECK(sprout::layout::hasBlockingErrors(layout));
 }
 
+void testLayerSources() {
+  std::vector<TrackSnapshot> tracks = {
+      {"Bank", 1, "bank_layers", "Bank", "", "", 0, 0, 0},
+      {"Event", 1, "", "", "evt_layers", "action", 0, 0, 0},
+      {"Audio Layer", 0, "", "", "", "", 1, 0, 0},
+      {"Playlist Layer", 0, "", "", "", "", 3, 3, 3},
+      {"Scatter Layer", -2, "", "", "", "", 3, 0, 0},
+  };
+  tracks[1].eventSlug = "event";
+
+  tracks[2].layerId = "lyr_audio";
+  tracks[2].layerSlug = "audio";
+  tracks[2].variations = {{"var_a", "audio", "audio", "audio.ogg", 0, 0, 5}};
+
+  tracks[3].layerId = "lyr_playlist";
+  tracks[3].layerSlug = "playlist";
+  tracks[3].variations = {
+      {"var_p1", "one", "one", "one.ogg", 0, 0, 5},
+      {"var_p2", "two", "two", "two.ogg", 1, 0, 5},
+      {"var_p3", "three", "three", "three.ogg", 2, 0, 5},
+  };
+
+  tracks[4].layerId = "lyr_scatter";
+  tracks[4].layerSlug = "scatter";
+  tracks[4].variations = {
+      {"var_s1", "s1", "s1", "s1.ogg", 0, 0, 1},
+      {"var_s2", "s2", "s2", "s2.ogg", 0, 2, 1},
+      {"var_s3", "s3", "s3", "s3.ogg", 0, 4, 1},
+  };
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(layout.errors.empty());
+  CHECK(layout.warnings.empty());
+
+  const auto& layers = layout.banks[0].events[0].layers;
+  CHECK(layers.size() == 3);
+  CHECK(layers[0].mode == "audio");
+  CHECK(layers[0].variations.size() == 1);
+  CHECK(layers[1].mode == "playlist");
+  CHECK(layers[1].variations.size() == 3);
+  CHECK(layers[2].mode == "scatter");
+  CHECK(layers[2].variations.size() == 3);
+
+  CHECK(layout.banks[0].events[0].slug == "event");
+  CHECK(layers[0].slug == "audio");
+  CHECK(layers[1].id == "lyr_playlist");
+}
+
+void testStableIdsSurviveRename() {
+  std::vector<TrackSnapshot> before = {
+      {"Bank", 1, "bank_stable", "Bank", "", "", 0, 0, 0},
+      {"Event", 1, "", "", "evt_stable", "action", 0, 0, 0},
+      {"Original Layer Name", -2, "", "", "", "", 1, 0, 0},
+  };
+  before[1].eventSlug = "stable-event";
+  before[2].layerId = "lyr_stable";
+  before[2].layerSlug = "stable-layer";
+  before[2].variations = {{"var_stable", "stable-variation", "original", "a.ogg", 0, 0, 1}};
+
+  std::vector<TrackSnapshot> after = before;
+  after[1].name = "Renamed Event";
+  after[2].name = "Renamed Layer";
+  after[2].variations[0].name = "Renamed Item";
+
+  const ProjectLayout first = sprout::layout::detectLayout(before);
+  const ProjectLayout second = sprout::layout::detectLayout(after);
+
+  CHECK(first.errors.empty());
+  CHECK(second.errors.empty());
+  CHECK(first.banks[0].events[0].slug ==
+        second.banks[0].events[0].slug);
+  CHECK(first.banks[0].events[0].layers[0].slug ==
+        second.banks[0].events[0].layers[0].slug);
+  CHECK(first.banks[0].events[0].layers[0].variations[0].slug ==
+        second.banks[0].events[0].layers[0].variations[0].slug);
+  CHECK(first.banks[0].events[0].layers[0].id ==
+        second.banks[0].events[0].layers[0].id);
+}
+
+void testLayerSourceValidation() {
+  std::vector<TrackSnapshot> tracks = {
+      {"Bank", 1, "bank_layers", "Bank", "", "", 0, 0, 0},
+      {"Event", 1, "", "", "evt_layers", "action", 0, 0, 0},
+      {"First", 0, "", "", "", "", 1, 0, 0},
+      {"Second", -2, "", "", "", "", 1, 0, 0},
+  };
+  tracks[1].eventSlug = "event";
+  tracks[2].layerId = "lyr_first";
+  tracks[2].layerSlug = "same";
+  tracks[2].variations = {{"var_1", "same", "one", "one.ogg", 0, 0, 1}};
+  tracks[3].layerId = "lyr_second";
+  tracks[3].layerSlug = "same";
+  tracks[3].variations = {{"var_2", "same", "two", "two.ogg", 0, 0, 1}};
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(contains(layout.errors, "layer slug \"same\" is used by more than one layer"));
+
+  std::vector<TrackSnapshot> missingSlug = {
+      {"Bank", 1, "bank_layers", "Bank", "", "", 0, 0, 0},
+      {"Event", 1, "", "", "evt_layers", "action", 0, 0, 0},
+      {"Unprepared", -2, "", "", "", "", 1, 0, 0},
+  };
+  missingSlug[1].eventSlug = "event";
+  missingSlug[2].layerId = "lyr_unprepared";
+  missingSlug[2].variations = {{"var_u", "", "unprepared", "u.ogg", 0, 0, 1}};
+
+  const ProjectLayout fallback = sprout::layout::detectLayout(missingSlug);
+  CHECK(contains(fallback.warnings, "missing SPROUT_LAYER_SLUG"));
+  CHECK(contains(fallback.warnings, "missing SPROUT_VARIATION_SLUG"));
+
+  std::vector<TrackSnapshot> noAudio = missingSlug;
+  noAudio[2].variations[0].audio.clear();
+  const ProjectLayout broken = sprout::layout::detectLayout(noAudio);
+  CHECK(contains(broken.errors, "has no audio source"));
+
+  // The same layer slug in two events is fine; filenames are event-scoped.
+  std::vector<TrackSnapshot> twoEvents = {
+      {"Bank", 1, "bank_layers", "Bank", "", "", 0, 0, 0},
+      {"One", 1, "", "", "evt_one", "action", 0, 0, 0},
+      {"Pad", -1, "", "", "", "", 1, 0, 0},
+      {"Two", 1, "", "", "evt_two", "action", 0, 0, 0},
+      {"Pad", -2, "", "", "", "", 1, 0, 0},
+  };
+  twoEvents[1].eventSlug = "one";
+  twoEvents[2].layerId = "lyr_one_pad";
+  twoEvents[2].layerSlug = "pad";
+  twoEvents[2].variations = {{"var_one", "one", "one", "one.ogg", 0, 0, 1}};
+  twoEvents[3].eventSlug = "two";
+  twoEvents[4].layerId = "lyr_two_pad";
+  twoEvents[4].layerSlug = "pad";
+  twoEvents[4].variations = {{"var_two", "two", "two", "two.ogg", 0, 0, 1}};
+
+  const ProjectLayout shared = sprout::layout::detectLayout(twoEvents);
+  CHECK(shared.errors.empty());
+}
+
 }  // namespace
 
 int main() {
@@ -389,6 +583,9 @@ int main() {
   testTimelineLayerTracks();
   testSegmentProject();
   testSegmentValidation();
+  testLayerSources();
+  testStableIdsSurviveRename();
+  testLayerSourceValidation();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d layout check(s) failed\n", g_failures);

@@ -17,6 +17,11 @@ const std::string kBankIdKey = extensionKey(metadata::kBankIdKey);
 const std::string kBankNameKey = extensionKey(metadata::kBankNameKey);
 const std::string kEventIdKey = extensionKey(metadata::kEventIdKey);
 const std::string kEventTypeKey = extensionKey(metadata::kEventTypeKey);
+const std::string kEventSlugKey = extensionKey(metadata::kEventSlugKey);
+const std::string kLayerIdKey = extensionKey(metadata::kLayerIdKey);
+const std::string kLayerSlugKey = extensionKey(metadata::kLayerSlugKey);
+const std::string kVariationIdKey = extensionKey(metadata::kVariationIdKey);
+const std::string kVariationSlugKey = extensionKey(metadata::kVariationSlugKey);
 
 bool hasCoreApi() {
   return CountTracks != nullptr && GetTrack != nullptr && InsertTrackAtIndex != nullptr &&
@@ -70,6 +75,75 @@ int subtreeEnd(const std::vector<int>& depths, int start) {
     end = static_cast<int>(index);
   }
   return end;
+}
+
+/** Last track inside the subtree rooted at `start`, stopping at its own depth. */
+int subtreeEndAtDepth(const std::vector<int>& depths, int start) {
+  const int depth = depths[static_cast<std::size_t>(start)];
+  int end = start;
+  for (std::size_t index = static_cast<std::size_t>(start + 1); index < depths.size();
+       index += 1) {
+    if (depths[index] <= depth) break;
+    end = static_cast<int>(index);
+  }
+  return end;
+}
+
+std::string itemExtensionString(MediaItem* item, const std::string& key) {
+  if (item == nullptr || GetSetMediaItemInfo_String == nullptr) return {};
+  char buffer[1024] = {};
+  if (!GetSetMediaItemInfo_String(item, key.c_str(), buffer, false)) return {};
+  return std::string(buffer);
+}
+
+void writeItemString(MediaItem* item, const std::string& key, const std::string& value) {
+  if (item == nullptr || GetSetMediaItemInfo_String == nullptr) return;
+  GetSetMediaItemInfo_String(item, key.c_str(), const_cast<char*>(value.c_str()), true);
+}
+
+std::string takeName(MediaItem* item) {
+  if (item == nullptr || GetActiveTake == nullptr ||
+      GetSetMediaItemTakeInfo_String == nullptr) {
+    return {};
+  }
+  MediaItem_Take* take = GetActiveTake(item);
+  if (take == nullptr) return {};
+  char buffer[1024] = {};
+  if (!GetSetMediaItemTakeInfo_String(take, "P_NAME", buffer, false)) return {};
+  return std::string(buffer);
+}
+
+std::string takeSourcePath(MediaItem* item) {
+  if (item == nullptr || GetActiveTake == nullptr ||
+      GetMediaItemTake_Source == nullptr || GetMediaSourceFileName == nullptr) {
+    return {};
+  }
+  MediaItem_Take* take = GetActiveTake(item);
+  if (take == nullptr) return {};
+  PCM_source* source = GetMediaItemTake_Source(take);
+  if (source == nullptr) return {};
+  char buffer[2048] = {};
+  GetMediaSourceFileName(source, buffer, static_cast<int>(sizeof(buffer)));
+  return std::string(buffer);
+}
+
+std::string sourceBaseName(const std::string& path) {
+  const std::size_t separator = path.find_last_of("\\/");
+  std::string name = separator == std::string::npos ? path : path.substr(separator + 1);
+  const std::size_t extension = name.find_last_of('.');
+  if (extension != std::string::npos && extension > 0) name.resize(extension);
+  return name;
+}
+
+std::string boundedSlug(const std::string& name,
+                        const std::vector<std::string>& existing) {
+  std::string root = layout::slugify(name.empty() ? "item" : name);
+  if (root.size() > 60) {
+    root.resize(60);
+    while (!root.empty() && root.back() == '-') root.pop_back();
+  }
+  if (root.empty()) root = "item";
+  return layout::uniqueSlug(root, existing);
 }
 
 void adjustLastTrackDepth(int count, int targetDepth) {
@@ -573,6 +647,118 @@ CreationResult clearSegments() {
                         " segment(s) from \"" + target.name + "\"";
   if (clearedStart) message += "; the start segment was cleared, so set a new one";
   message += ".";
+  return {true, message};
+}
+
+CreationResult prepareStableIds() {
+  if (!hasCoreApi() || GetSetMediaItemInfo_String == nullptr) {
+    return {false, "Sprout: this REAPER build is missing item metadata APIs."};
+  }
+
+  const int count = CountTracks(nullptr);
+  const std::vector<int> depths = depthsOf(readDeltas(count));
+
+  if (Undo_BeginBlock != nullptr) Undo_BeginBlock();
+
+  int eventSlugs = 0;
+  int layerIds = 0;
+  int layerSlugs = 0;
+  int variationIds = 0;
+  int variationSlugs = 0;
+
+  for (int bankIndex = 0; bankIndex < count; bankIndex += 1) {
+    if (depths[static_cast<std::size_t>(bankIndex)] != 0) continue;
+    MediaTrack* bankTrack = GetTrack(nullptr, bankIndex);
+    if (bankTrack == nullptr || readString(bankTrack, kBankIdKey).empty()) continue;
+
+    const int bankEnd = subtreeEndAtDepth(depths, bankIndex);
+    std::vector<std::string> eventSlugsUsed;
+
+    for (int eventIndex = bankIndex + 1; eventIndex <= bankEnd; eventIndex += 1) {
+      if (depths[static_cast<std::size_t>(eventIndex)] != 1) continue;
+      MediaTrack* eventTrack = GetTrack(nullptr, eventIndex);
+      if (eventTrack == nullptr || readString(eventTrack, kEventIdKey).empty()) continue;
+
+      const int eventEnd = subtreeEndAtDepth(depths, eventIndex);
+      const std::string eventName = readString(eventTrack, "P_NAME");
+
+      std::string eventSlug = readString(eventTrack, kEventSlugKey);
+      if (eventSlug.empty()) {
+        eventSlug = boundedSlug(eventName, eventSlugsUsed);
+        writeString(eventTrack, kEventSlugKey, eventSlug);
+        eventSlugs += 1;
+      }
+      eventSlugsUsed.push_back(eventSlug);
+
+      std::vector<std::string> layerSlugsUsed;
+
+      for (int layerIndex = eventIndex + 1; layerIndex <= eventEnd; layerIndex += 1) {
+        if (depths[static_cast<std::size_t>(layerIndex)] < 2) continue;
+
+        MediaTrack* layerTrack = GetTrack(nullptr, layerIndex);
+        if (layerTrack == nullptr) continue;
+        if (!readString(layerTrack, kEventIdKey).empty()) continue;
+        if (GetMediaTrackInfo_Value(layerTrack, "I_FOLDERDEPTH") > 0) continue;
+
+        std::string layerId = readString(layerTrack, kLayerIdKey);
+        if (layerId.empty()) {
+          layerId = layout::newUuidV7();
+          writeString(layerTrack, kLayerIdKey, layerId);
+          layerIds += 1;
+        }
+
+        const std::string layerName = readString(layerTrack, "P_NAME");
+        std::string layerSlug = readString(layerTrack, kLayerSlugKey);
+        if (layerSlug.empty()) {
+          layerSlug = boundedSlug(layerName, layerSlugsUsed);
+          writeString(layerTrack, kLayerSlugKey, layerSlug);
+          layerSlugs += 1;
+        }
+        layerSlugsUsed.push_back(layerSlug);
+
+        std::vector<std::string> variationSlugsUsed;
+        const int itemCount = CountTrackMediaItems(layerTrack);
+
+        for (int itemIndex = 0; itemIndex < itemCount; itemIndex += 1) {
+          MediaItem* item = GetTrackMediaItem(layerTrack, itemIndex);
+          if (item == nullptr) continue;
+
+          std::string variationId = itemExtensionString(item, kVariationIdKey);
+          if (variationId.empty()) {
+            variationId = layout::newUuidV7();
+            writeItemString(item, kVariationIdKey, variationId);
+            variationIds += 1;
+          }
+
+          std::string variationSlug = itemExtensionString(item, kVariationSlugKey);
+          if (variationSlug.empty()) {
+            std::string name = takeName(item);
+            if (name.empty()) name = sourceBaseName(takeSourcePath(item));
+            if (name.empty()) name = "variation";
+
+            variationSlug = boundedSlug(name, variationSlugsUsed);
+            writeItemString(item, kVariationSlugKey, variationSlug);
+            variationSlugs += 1;
+          }
+          variationSlugsUsed.push_back(variationSlug);
+        }
+      }
+
+      eventIndex = eventEnd;
+    }
+
+    bankIndex = bankEnd;
+  }
+
+  if (UpdateArrange != nullptr) UpdateArrange();
+  if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: prepare stable IDs", -1);
+
+  std::string message = "Sprout: prepared stable IDs (events +" +
+                        std::to_string(eventSlugs) + " slug, layers +" +
+                        std::to_string(layerIds) + " id, +" +
+                        std::to_string(layerSlugs) + " slug, variations +" +
+                        std::to_string(variationIds) + " id, +" +
+                        std::to_string(variationSlugs) + " slug).";
   return {true, message};
 }
 

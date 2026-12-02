@@ -45,6 +45,11 @@ Region GUIDs are keyed on the event track through `SPROUT_SEGMENT_ID:<guid>` and
 `SPROUT_SEGMENT_LOOP:<guid>`, with `SPROUT_START_SEGMENT` naming the entry point. Region names and
 bounds stay in REAPER, so dragging a region updates the segment without touching metadata.
 
+The inspector classifies each layer from its items (`audio`, `playlist`, `scatter` or `empty`) and
+prints layer and variation ids/slugs. The samples were authored by hand, so run **Sprout: Prepare
+stable IDs** once in REAPER to assign them; after that, renaming a track or item leaves the exported
+filename unchanged.
+
 **Lanes are not layers.** Fixed lanes on one track are playlist variations — alternatives where one
 plays at a time — not simultaneous stems. A multi-stem bed belongs on child layer tracks, as above.
 

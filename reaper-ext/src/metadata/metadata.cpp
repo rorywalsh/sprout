@@ -57,7 +57,22 @@ bool isValidEventType(const std::string& value) {
   return value == "action" || value == "timeline";
 }
 
-std::string normaliseRegionGuid(const std::string& guid) {
+bool isValidSlug(const std::string& value) {
+  if (value.empty() || value.size() > 64) return false;
+  if (value.front() == '-' || value.back() == '-') return false;
+
+  for (std::size_t index = 0; index < value.size(); index += 1) {
+    const char character = value[index];
+    if (character == '-') {
+      if (index > 0 && value[index - 1] == '-') return false;
+      continue;
+    }
+    if (!isLower(character) && !isDigit(character)) return false;
+  }
+  return true;
+}
+
+std::string normaliseGuid(const std::string& guid) {
   std::string normalised;
   normalised.reserve(guid.size());
   for (const char character : guid) {
@@ -65,6 +80,8 @@ std::string normaliseRegionGuid(const std::string& guid) {
   }
   return normalised;
 }
+
+std::string normaliseRegionGuid(const std::string& guid) { return normaliseGuid(guid); }
 
 std::string regionScopedKey(const char* key, const std::string& regionGuid) {
   return std::string(key) + ":" + regionGuid;

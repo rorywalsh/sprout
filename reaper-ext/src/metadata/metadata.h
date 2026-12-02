@@ -13,6 +13,11 @@ inline constexpr const char* kBankIdKey = "SPROUT_BANK_ID";
 inline constexpr const char* kBankNameKey = "SPROUT_BANK_NAME";
 inline constexpr const char* kEventIdKey = "SPROUT_EVENT_ID";
 inline constexpr const char* kEventTypeKey = "SPROUT_EVENT_TYPE";
+inline constexpr const char* kEventSlugKey = "SPROUT_EVENT_SLUG";
+inline constexpr const char* kLayerIdKey = "SPROUT_LAYER_ID";
+inline constexpr const char* kLayerSlugKey = "SPROUT_LAYER_SLUG";
+inline constexpr const char* kVariationIdKey = "SPROUT_VARIATION_ID";
+inline constexpr const char* kVariationSlugKey = "SPROUT_VARIATION_SLUG";
 inline constexpr const char* kSegmentIdKey = "SPROUT_SEGMENT_ID";
 inline constexpr const char* kSegmentLoopKey = "SPROUT_SEGMENT_LOOP";
 inline constexpr const char* kStartSegmentKey = "SPROUT_START_SEGMENT";
@@ -56,6 +61,9 @@ bool isValidId(const std::string& value);
 /** Canonical schema `ParameterName` rule (PAR-2). */
 bool isValidParameterName(const std::string& value);
 
+/** Export slug: lowercase letters, digits and single hyphens, 1..64 chars. */
+bool isValidSlug(const std::string& value);
+
 /** `action` or `timeline`; empty is not valid. */
 bool isValidEventType(const std::string& value);
 
@@ -64,6 +72,7 @@ bool isValidEventType(const std::string& value);
  * REAPER regions have no P_EXT state: SPROUT_SEGMENT_ID:<guid> and
  * SPROUT_SEGMENT_LOOP:<guid>. GUIDs are stored without their braces.
  */
+std::string normaliseGuid(const std::string& guid);
 std::string normaliseRegionGuid(const std::string& guid);
 std::string regionScopedKey(const char* key, const std::string& regionGuid);
 

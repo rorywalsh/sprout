@@ -55,6 +55,16 @@ void testIdRules() {
   CHECK(sprout::metadata::normaliseRegionGuid("{ABC-123}") == "ABC-123");
   CHECK(sprout::metadata::regionScopedKey(sprout::metadata::kSegmentIdKey, "ABC-123") ==
         "SPROUT_SEGMENT_ID:ABC-123");
+
+  CHECK(sprout::metadata::isValidSlug("core-sound-2"));
+  CHECK(sprout::metadata::isValidSlug("a"));
+  CHECK(!sprout::metadata::isValidSlug(""));
+  CHECK(!sprout::metadata::isValidSlug("Core"));
+  CHECK(!sprout::metadata::isValidSlug("-leading"));
+  CHECK(!sprout::metadata::isValidSlug("trailing-"));
+  CHECK(!sprout::metadata::isValidSlug("double--hyphen"));
+  CHECK(!sprout::metadata::isValidSlug("has space"));
+  CHECK(!sprout::metadata::isValidSlug(std::string(65, 'a')));
 }
 
 void testBankRoundTrip() {

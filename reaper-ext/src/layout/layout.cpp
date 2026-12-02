@@ -28,8 +28,105 @@ std::vector<int> trackDepths(const std::vector<TrackSnapshot>& tracks) {
   return depths;
 }
 
-LayoutLayer layerOf(const TrackSnapshot& track) {
-  return {track.name, track.itemCount, track.laneCount, track.fixedLanes};
+std::string effectiveSlug(const std::string& stored, const std::string& name,
+                          const std::string& context, const char* key,
+                          ProjectLayout& layout) {
+  if (!stored.empty()) {
+    if (!metadata::isValidSlug(stored)) {
+      layout.errors.push_back(context + ": " + key + " \"" + stored +
+                              "\" is not a valid slug");
+    }
+    return stored;
+  }
+
+  const std::string fallback = slugify(name.empty() ? "item" : name);
+  layout.warnings.push_back(context + ": missing " + key + "; using \"" + fallback +
+                            "\" until Sprout: Prepare stable IDs");
+  return fallback;
+}
+
+void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
+              std::vector<LayoutLayer>& destination,
+              std::set<std::string>& layerSlugs) {
+  LayoutLayer layer;
+  layer.name = track.name;
+  layer.itemCount = track.itemCount;
+  layer.laneCount = track.laneCount;
+  layer.fixedLanes = track.fixedLanes;
+
+  layer.id = track.layerId.empty() ? "(no id)" : track.layerId;
+  if (track.layerId.empty()) {
+    layout.warnings.push_back("layer \"" + track.name +
+                              "\" has no stable id; run Sprout: Prepare stable IDs");
+  } else if (!metadata::isValidId(track.layerId)) {
+    layout.errors.push_back("layer \"" + track.name + "\": " + metadata::kLayerIdKey +
+                            " \"" + track.layerId + "\" is not a valid id");
+  }
+
+  const std::string context = "layer \"" + track.name + "\"";
+  layer.slug = effectiveSlug(track.layerSlug, track.name, context,
+                             metadata::kLayerSlugKey, layout);
+  if (!layerSlugs.insert(layer.slug).second) {
+    layout.errors.push_back("layer slug \"" + layer.slug +
+                            "\" is used by more than one layer in the event");
+  }
+
+  const bool playlist = track.laneCount > 1 || track.fixedLanes > 1;
+  if (playlist) {
+    layer.mode = "playlist";
+  } else if (track.itemCount > 1) {
+    layer.mode = "scatter";
+  } else if (track.itemCount == 1) {
+    layer.mode = "audio";
+  } else {
+    layer.mode = "empty";
+  }
+
+  std::set<std::string> variationSlugs;
+  std::set<int> lanes;
+
+  for (const auto& source : track.variations) {
+    LayoutVariation variation = source;
+    const std::string variationContext =
+        "variation \"" + (source.name.empty() ? source.slug : source.name) + "\"";
+
+    variation.id = source.id.empty() ? "(no id)" : source.id;
+    if (source.id.empty()) {
+      layout.warnings.push_back(variationContext +
+                                " has no stable id; run Sprout: Prepare stable IDs");
+    } else if (!metadata::isValidId(source.id)) {
+      layout.errors.push_back(variationContext + ": " + metadata::kVariationIdKey +
+                              " \"" + source.id + "\" is not a valid id");
+    }
+
+    variation.slug = effectiveSlug(source.slug, source.name, variationContext,
+                                   metadata::kVariationSlugKey, layout);
+    if (!variationSlugs.insert(variation.slug).second) {
+      layout.errors.push_back("variation slug \"" + variation.slug +
+                              "\" is used by more than one variation in layer \"" +
+                              track.name + "\"");
+    }
+
+    if (variation.audio.empty()) {
+      layout.errors.push_back(variationContext + " has no audio source");
+    }
+
+    if (layer.mode == "playlist" && !lanes.insert(variation.lane).second) {
+      layout.warnings.push_back("layer \"" + track.name + "\" has more than one item in "
+                                "lane " +
+                                std::to_string(variation.lane) +
+                                "; the first one is used as the variation");
+      continue;
+    }
+
+    layer.variations.push_back(variation);
+  }
+
+  if (track.itemCount == 0) {
+    layout.warnings.push_back("layer \"" + track.name + "\" has no audio items");
+  }
+
+  destination.push_back(layer);
 }
 
 bool isFolder(const TrackSnapshot& track) { return track.folderDelta > 0; }
@@ -101,6 +198,8 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
     consumed[index] = true;
 
     std::set<std::string> eventIds;
+    std::set<std::string> eventSlugs;
+    std::set<std::string> layerSlugs;
     LayoutEvent* event = nullptr;
     LayoutGroup* group = nullptr;
     bool warnedNestedGroup = false;
@@ -114,6 +213,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         event = nullptr;
         group = nullptr;
         warnedNestedGroup = false;
+        layerSlugs.clear();
 
         metadata::Fields eventFields;
         if (!entry.eventId.empty()) eventFields[metadata::kEventIdKey] = entry.eventId;
@@ -137,6 +237,14 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         parsed.name = entry.name;
         parsed.type = eventMetadata.type.empty() ? "action" : eventMetadata.type;
         parsed.startSegmentId = entry.startSegmentId;
+        parsed.slug = effectiveSlug(entry.eventSlug, entry.name,
+                                    "event \"" + entry.name + "\"",
+                                    metadata::kEventSlugKey, layout);
+        if (!eventSlugs.insert(parsed.slug).second) {
+          layout.errors.push_back("event slug \"" + parsed.slug +
+                                  "\" is used by more than one event in bank \"" +
+                                  bank.name + "\"");
+        }
 
         if (parsed.type == "timeline") timelineEvents += 1;
 
@@ -261,7 +369,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
       }
 
       if (depths[child] == 2) {
-        event->layers.push_back(layerOf(entry));
+        addLayer(layout, entry, event->layers, layerSlugs);
         group = nullptr;
         continue;
       }
@@ -272,8 +380,8 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         warnedNestedGroup = true;
       }
 
-      if (group != nullptr) group->layers.push_back(layerOf(entry));
-      else event->layers.push_back(layerOf(entry));
+      if (group != nullptr) addLayer(layout, entry, group->layers, layerSlugs);
+      else addLayer(layout, entry, event->layers, layerSlugs);
     }
 
     if (bank.events.empty()) {
@@ -315,7 +423,8 @@ std::string describeLayout(const ProjectLayout& layout) {
     out << "  bank \"" << bank.name << "\" [" << bank.id << "]\n";
 
     for (const auto& event : bank.events) {
-      out << "    event \"" << event.name << "\" (" << event.type << ") [" << event.id << "]\n";
+      out << "    event \"" << event.name << "\" (" << event.type << ") [" << event.id
+          << "] slug=" << event.slug << "\n";
 
       if (!event.segments.empty()) {
         out << std::fixed << std::setprecision(3);
@@ -330,12 +439,25 @@ std::string describeLayout(const ProjectLayout& layout) {
       }
 
       const auto layer = [&out](const LayoutLayer& value, const char* indent) {
-        const bool playlist = value.laneCount > 1 || value.fixedLanes > 1;
-        out << indent << "layer \"" << value.name << "\": ";
-        if (playlist) {
-          out << "playlist, " << value.laneCount << " lane(s)\n";
+        out << indent << "layer \"" << value.name << "\" [" << value.id << "] slug="
+            << value.slug << ": ";
+        if (value.mode == "playlist") {
+          out << "playlist, " << value.variations.size() << " variation(s)\n";
+        } else if (value.mode == "scatter") {
+          out << "scatter, " << value.itemCount << " item(s)\n";
+        } else if (value.mode == "audio") {
+          out << "audio, 1 item\n";
         } else {
-          out << "items, " << value.itemCount << " item(s)\n";
+          out << "empty\n";
+        }
+
+        if (value.mode == "playlist" || value.mode == "audio") {
+          for (const auto& variation : value.variations) {
+            out << indent << "  variation \"" << variation.name << "\" ["
+                << variation.id << "] slug=" << variation.slug;
+            if (value.mode == "playlist") out << " lane=" << variation.lane;
+            out << "\n";
+          }
         }
       };
 

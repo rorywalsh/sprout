@@ -27,4 +27,11 @@ CreationResult setStartSegment();
 /** Remove segment metadata from the selected (or cursor) regions. */
 CreationResult clearSegments();
 
+/**
+ * Assign missing stable ids and slugs to events, layers and variations (T070).
+ * Existing values are never rewritten; duplicates and invalid values are left
+ * for the inspector to report.
+ */
+CreationResult prepareStableIds();
+
 }  // namespace sprout::authoring

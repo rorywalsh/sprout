@@ -23,6 +23,17 @@ struct TrackSegment {
   std::string loop;
 };
 
+/** One audio item as the adapter sees it: a playlist variation or scatter pool item. */
+struct LayoutVariation {
+  std::string id;
+  std::string slug;
+  std::string name;
+  std::string audio;
+  int lane = 0;
+  double position = 0;
+  double length = 0;
+};
+
 /** One track as the REAPER adapter sees it; the parser itself has no REAPER types. */
 struct TrackSnapshot {
   std::string name;
@@ -35,17 +46,29 @@ struct TrackSnapshot {
   /** Distinct fixed lanes that contain items (0 for ordinary tracks). */
   int laneCount = 0;
   int fixedLanes = 0;
+  /** Stable event slug, or empty when the project has not been prepared yet. */
+  std::string eventSlug;
+  /** Stable layer id/slug, or empty when the project has not been prepared yet. */
+  std::string layerId;
+  std::string layerSlug;
   /** Event-level start segment (SPROUT_START_SEGMENT). */
   std::string startSegmentId;
   /** Segment metadata keyed by region GUID. */
   std::map<std::string, TrackSegment> segments;
+  /** Audio items in project order. */
+  std::vector<LayoutVariation> variations;
 };
 
 struct LayoutLayer {
+  std::string id;
+  std::string slug;
   std::string name;
+  /** `audio`, `playlist`, `scatter` or `empty`. */
+  std::string mode;
   int itemCount = 0;
   int laneCount = 0;
   int fixedLanes = 0;
+  std::vector<LayoutVariation> variations;
 };
 
 struct LayoutGroup {
@@ -64,6 +87,7 @@ struct LayoutSegment {
 
 struct LayoutEvent {
   std::string id;
+  std::string slug;
   std::string name;
   std::string type;
   std::string startSegmentId;

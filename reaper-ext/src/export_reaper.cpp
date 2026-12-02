@@ -371,6 +371,267 @@ bool stageFxVariation(const layout::LayoutVariation& variation,
   return ok;
 }
 
+struct SavedTrackState {
+  MediaTrack* track = nullptr;
+  double volume = 1;
+  double pan = 0;
+  double fxEnabled = 1;
+};
+
+void saveTrackState(MediaTrack* track, std::vector<SavedTrackState>& states) {
+  if (track == nullptr || GetMediaTrackInfo_Value == nullptr ||
+      SetMediaTrackInfo_Value == nullptr) {
+    return;
+  }
+  SavedTrackState state;
+  state.track = track;
+  state.volume = GetMediaTrackInfo_Value(track, "D_VOL");
+  state.pan = GetMediaTrackInfo_Value(track, "D_PAN");
+  state.fxEnabled = GetMediaTrackInfo_Value(track, "I_FXEN");
+  states.push_back(state);
+  SetMediaTrackInfo_Value(track, "D_VOL", 1.0);
+  SetMediaTrackInfo_Value(track, "D_PAN", 0.0);
+}
+
+void restoreTrackStates(const std::vector<SavedTrackState>& states) {
+  if (SetMediaTrackInfo_Value == nullptr) return;
+  for (const auto& state : states) {
+    SetMediaTrackInfo_Value(state.track, "D_VOL", state.volume);
+    SetMediaTrackInfo_Value(state.track, "D_PAN", state.pan);
+    SetMediaTrackInfo_Value(state.track, "I_FXEN", state.fxEnabled);
+  }
+}
+
+struct SavedRenderSettings {
+  double settings = 0;
+  double bounds = 1;
+  double channels = 2;
+  double sampleRate = 0;
+  double tailFlag = 0;
+  double tailMs = 0;
+  double addToProject = 0;
+  double dither = 0;
+  double normalize = 0;
+  std::string file;
+  std::string pattern;
+  std::string format;
+  bool hasFile = false;
+  bool hasPattern = false;
+  bool hasFormat = false;
+};
+
+SavedRenderSettings saveRenderSettings() {
+  SavedRenderSettings saved;
+  if (GetSetProjectInfo != nullptr) {
+    saved.settings = GetSetProjectInfo(nullptr, "RENDER_SETTINGS", 0, false);
+    saved.bounds = GetSetProjectInfo(nullptr, "RENDER_BOUNDSFLAG", 0, false);
+    saved.channels = GetSetProjectInfo(nullptr, "RENDER_CHANNELS", 0, false);
+    saved.sampleRate = GetSetProjectInfo(nullptr, "RENDER_SRATE", 0, false);
+    saved.tailFlag = GetSetProjectInfo(nullptr, "RENDER_TAILFLAG", 0, false);
+    saved.tailMs = GetSetProjectInfo(nullptr, "RENDER_TAILMS", 0, false);
+    saved.addToProject = GetSetProjectInfo(nullptr, "RENDER_ADDTOPROJ", 0, false);
+    saved.dither = GetSetProjectInfo(nullptr, "RENDER_DITHER", 0, false);
+    saved.normalize = GetSetProjectInfo(nullptr, "RENDER_NORMALIZE", 0, false);
+  }
+  if (GetSetProjectInfo_String != nullptr) {
+    char buffer[4096] = {};
+    if (GetSetProjectInfo_String(nullptr, "RENDER_FILE", buffer, false)) {
+      saved.file = buffer;
+      saved.hasFile = true;
+    }
+    if (GetSetProjectInfo_String(nullptr, "RENDER_PATTERN", buffer, false)) {
+      saved.pattern = buffer;
+      saved.hasPattern = true;
+    }
+    if (GetSetProjectInfo_String(nullptr, "RENDER_FORMAT", buffer, false)) {
+      saved.format = buffer;
+      saved.hasFormat = true;
+    }
+  }
+  return saved;
+}
+
+void restoreRenderSettings(const SavedRenderSettings& saved) {
+  if (GetSetProjectInfo != nullptr) {
+    GetSetProjectInfo(nullptr, "RENDER_SETTINGS", saved.settings, true);
+    GetSetProjectInfo(nullptr, "RENDER_BOUNDSFLAG", saved.bounds, true);
+    GetSetProjectInfo(nullptr, "RENDER_CHANNELS", saved.channels, true);
+    GetSetProjectInfo(nullptr, "RENDER_SRATE", saved.sampleRate, true);
+    GetSetProjectInfo(nullptr, "RENDER_TAILFLAG", saved.tailFlag, true);
+    GetSetProjectInfo(nullptr, "RENDER_TAILMS", saved.tailMs, true);
+    GetSetProjectInfo(nullptr, "RENDER_ADDTOPROJ", saved.addToProject, true);
+    GetSetProjectInfo(nullptr, "RENDER_DITHER", saved.dither, true);
+    GetSetProjectInfo(nullptr, "RENDER_NORMALIZE", saved.normalize, true);
+  }
+  if (GetSetProjectInfo_String != nullptr) {
+    const auto setString = [](const char* key, const std::string& value) {
+      std::vector<char> buffer(value.begin(), value.end());
+      buffer.push_back('\0');
+      GetSetProjectInfo_String(nullptr, key, buffer.data(), true);
+    };
+    if (saved.hasFile) setString("RENDER_FILE", saved.file);
+    if (saved.hasPattern) setString("RENDER_PATTERN", saved.pattern);
+    if (saved.hasFormat) setString("RENDER_FORMAT", saved.format);
+  }
+}
+
+/**
+ * Render one item through its track and parent folders with REAPER's
+ * "selected media items via master" path, bypassing master FX and neutralising
+ * gain so only track/take/folder FX are baked.
+ */
+bool stageRenderedVariation(const layout::LayoutVariation& variation,
+                            const std::filesystem::path& output, std::string& error,
+                            std::string& warning) {
+  if (variation.item == nullptr || Main_OnCommand == nullptr ||
+      GetMasterTrack == nullptr || GetMediaItem_Track == nullptr ||
+      GetParentTrack == nullptr || GetSetProjectInfo == nullptr ||
+      GetSetProjectInfo_String == nullptr || CountSelectedMediaItems == nullptr ||
+      GetSelectedMediaItem == nullptr || SetMediaItemSelected == nullptr) {
+    error = "this REAPER build is missing the folder-FX render APIs";
+    return false;
+  }
+
+  MediaItem* item = static_cast<MediaItem*>(variation.item);
+  MediaTrack* track = GetMediaItem_Track(item);
+  MediaTrack* master = GetMasterTrack(nullptr);
+
+  std::vector<MediaItem*> previousSelection;
+  const int selectedCount = CountSelectedMediaItems(nullptr);
+  for (int index = 0; index < selectedCount; index += 1) {
+    MediaItem* selected = GetSelectedMediaItem(nullptr, index);
+    if (selected != nullptr) previousSelection.push_back(selected);
+  }
+  for (MediaItem* selected : previousSelection) SetMediaItemSelected(selected, false);
+  SetMediaItemSelected(item, true);
+
+  const double savedItemVolume =
+      GetMediaItemInfo_Value != nullptr ? GetMediaItemInfo_Value(item, "D_VOL") : 1.0;
+  MediaItem_Take* take = GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
+  const double savedTakeVolume =
+      take != nullptr && GetMediaItemTakeInfo_Value != nullptr
+          ? GetMediaItemTakeInfo_Value(take, "D_VOL")
+          : 1.0;
+  const double savedTakePan =
+      take != nullptr && GetMediaItemTakeInfo_Value != nullptr
+          ? GetMediaItemTakeInfo_Value(take, "D_PAN")
+          : 0.0;
+
+  if (SetMediaItemInfo_Value != nullptr) {
+    SetMediaItemInfo_Value(item, "D_VOL", 1.0);
+  }
+  if (take != nullptr && SetMediaItemTakeInfo_Value != nullptr) {
+    SetMediaItemTakeInfo_Value(take, "D_VOL", 1.0);
+    SetMediaItemTakeInfo_Value(take, "D_PAN", 0.0);
+  }
+
+  std::vector<SavedTrackState> trackStates;
+  for (MediaTrack* current = track; current != nullptr;
+       current = GetParentTrack(current)) {
+    saveTrackState(current, trackStates);
+  }
+  saveTrackState(master, trackStates);
+  if (master != nullptr && SetMediaTrackInfo_Value != nullptr) {
+    SetMediaTrackInfo_Value(master, "I_FXEN", 0.0);
+  }
+
+  const std::filesystem::path tempDirectory =
+      stagingRoot() / "_render" / variation.id;
+  std::error_code code;
+  std::filesystem::remove_all(tempDirectory, code);
+  std::filesystem::create_directories(tempDirectory, code);
+
+  const SavedRenderSettings savedSettings = saveRenderSettings();
+
+  GetSetProjectInfo(nullptr, "RENDER_SETTINGS", 64, true);
+  GetSetProjectInfo(nullptr, "RENDER_BOUNDSFLAG", 4, true);
+  GetSetProjectInfo(nullptr, "RENDER_CHANNELS", 2, true);
+  GetSetProjectInfo(nullptr, "RENDER_SRATE", 48000, true);
+  GetSetProjectInfo(nullptr, "RENDER_TAILFLAG", 0, true);
+  GetSetProjectInfo(nullptr, "RENDER_TAILMS", 0, true);
+  GetSetProjectInfo(nullptr, "RENDER_ADDTOPROJ", 0, true);
+  GetSetProjectInfo(nullptr, "RENDER_DITHER", 16, true);
+  GetSetProjectInfo(nullptr, "RENDER_NORMALIZE", 4 << 16, true);
+
+  {
+    const std::string directory = tempDirectory.string();
+    std::vector<char> fileBuffer(directory.begin(), directory.end());
+    fileBuffer.push_back('\0');
+    GetSetProjectInfo_String(nullptr, "RENDER_FILE", fileBuffer.data(), true);
+
+    const std::string pattern = "sprout_bake";
+    std::vector<char> patternBuffer(pattern.begin(), pattern.end());
+    patternBuffer.push_back('\0');
+    GetSetProjectInfo_String(nullptr, "RENDER_PATTERN", patternBuffer.data(), true);
+
+    const std::string format = "evaw";
+    std::vector<char> formatBuffer(format.begin(), format.end());
+    formatBuffer.push_back('\0');
+    GetSetProjectInfo_String(nullptr, "RENDER_FORMAT", formatBuffer.data(), true);
+  }
+
+  char targets[4096] = {};
+  std::string target;
+  if (GetSetProjectInfo_String(nullptr, "RENDER_TARGETS", targets, false)) {
+    target = targets;
+    const std::size_t separator = target.find(';');
+    if (separator != std::string::npos) target.resize(separator);
+  }
+  if (target.empty()) target = (tempDirectory / "sprout_bake.wav").string();
+
+  if (PreventUIRefresh != nullptr) PreventUIRefresh(1);
+  Main_OnCommand(42230, 0);
+  if (PreventUIRefresh != nullptr) PreventUIRefresh(-1);
+
+  if (!std::filesystem::exists(target, code)) {
+    for (const auto& entry : std::filesystem::directory_iterator(tempDirectory, code)) {
+      if (entry.is_regular_file() && entry.path().extension() == ".wav") {
+        target = entry.path().string();
+        break;
+      }
+    }
+  }
+
+  bool ok = false;
+  if (!std::filesystem::exists(target, code)) {
+    error = "REAPER did not write " + target;
+  } else {
+    const std::uint64_t frames = exporting::outputFrameCount(
+        variation.length, variation.sourceLength, variation.startOffset,
+        variation.loop, 48000);
+    if (frames == 0) {
+      error = "\"" + variation.name + "\" has no frames to render";
+    } else {
+      layout::LayoutVariation baked;
+      baked.audio = target;
+      baked.name = variation.name;
+      baked.length = static_cast<double>(frames) / 48000.0;
+      baked.loop = false;
+      baked.startOffset = 0;
+      baked.playrate = 1;
+      ok = renderVariation(baked, output, error, warning);
+    }
+  }
+
+  restoreRenderSettings(savedSettings);
+  restoreTrackStates(trackStates);
+
+  if (SetMediaItemInfo_Value != nullptr) {
+    SetMediaItemInfo_Value(item, "D_VOL", savedItemVolume);
+  }
+  if (take != nullptr && SetMediaItemTakeInfo_Value != nullptr) {
+    SetMediaItemTakeInfo_Value(take, "D_VOL", savedTakeVolume);
+    SetMediaItemTakeInfo_Value(take, "D_PAN", savedTakePan);
+  }
+
+  SetMediaItemSelected(item, false);
+  for (MediaItem* selected : previousSelection) SetMediaItemSelected(selected, true);
+  if (UpdateArrange != nullptr) UpdateArrange();
+
+  std::filesystem::remove_all(tempDirectory, code);
+  return ok;
+}
+
 void writeStagingReport(const std::filesystem::path& bankDirectory,
                         const layout::LayoutBank& bank,
                         const std::map<std::string, std::string>& variationAudio) {
@@ -467,11 +728,6 @@ StagingResult renderSelectedBankToStaging() {
 
   const auto renderLayer = [&](const layout::LayoutEvent& event,
                                const layout::LayoutLayer& layer) -> bool {
-    if (layer.parentFxCount > 0) {
-      error = "layer \"" + layer.name +
-              "\" has FX on a parent/group folder; that is not supported yet";
-      return false;
-    }
     for (const auto& variation : layer.variations) {
       const std::string relative =
           exporting::audioFileName(event.slug, layer.slug, variation.slug);
@@ -488,10 +744,12 @@ StagingResult renderSelectedBankToStaging() {
         return false;
       }
 
-      const bool hasFx = layer.trackFxCount > 0 || variation.takeFxCount > 0;
+      const bool hasParentFx = layer.parentFxCount > 0;
+      const bool hasLocalFx = layer.trackFxCount > 0 || variation.takeFxCount > 0;
+      const bool hasFx = hasParentFx || hasLocalFx;
       std::ostringstream key;
       key << hash << ':' << (hasFx ? layer.id : std::string()) << ':'
-          << (variation.takeFxCount > 0 ? variation.id : std::string()) << ':'
+          << (hasFx ? variation.id : std::string()) << ':'
           << std::setprecision(17) << variation.startOffset << ':'
           << variation.length << ':' << variation.playrate;
       const auto existing = staged.find(key.str());
@@ -503,9 +761,14 @@ StagingResult renderSelectedBankToStaging() {
 
       const std::filesystem::path output = bankDirectory / relative;
       std::string warning;
-      const bool stagedOk = hasFx
-                                ? stageFxVariation(variation, output, error, warning)
-                                : renderVariation(variation, output, error, warning);
+      bool stagedOk = false;
+      if (hasParentFx) {
+        stagedOk = stageRenderedVariation(variation, output, error, warning);
+      } else if (hasLocalFx) {
+        stagedOk = stageFxVariation(variation, output, error, warning);
+      } else {
+        stagedOk = renderVariation(variation, output, error, warning);
+      }
       if (!stagedOk) return false;
       if (!warning.empty() && firstWarning.empty()) firstWarning = warning;
 

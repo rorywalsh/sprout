@@ -205,10 +205,11 @@ source to fill the item length. Identical sources within the bank are staged onc
 deduplicated. No tail padding or normalisation is applied.
 
 Layer-track and take FX are baked with REAPER's stock **Apply track/take FX to items**
-action, then the temporary take changes are undone so the project is left untouched. Item and take
-gain are neutralised for the bake because the bank carries those as layer/variation gain. FX on a
-group or event folder is detected and blocks the render with a clear message; parent-folder FX
-baking is still pending.
+action, then the temporary take changes are undone so the project is left untouched. FX on a group,
+event or bank folder is baked with REAPER's **selected media items via master** render path, with
+master FX bypassed and track/master gain neutralised. That render path also includes any track
+sends, so a shared reverb send would be printed into the staged variation. Item and take gain are
+neutralised for both paths because the bank carries those as layer/variation gain.
 
 ## The extension is missing from REAPER
 

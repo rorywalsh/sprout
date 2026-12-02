@@ -44,6 +44,11 @@
 #define REAPERAPI_WANT_Undo_EndBlock2
 #define REAPERAPI_WANT_Undo_DoUndo2
 #define REAPERAPI_WANT_Main_OnCommand
+#define REAPERAPI_WANT_GetMasterTrack
+#define REAPERAPI_WANT_GetMediaItem_Track
+#define REAPERAPI_WANT_GetParentTrack
+#define REAPERAPI_WANT_GetSetProjectInfo
+#define REAPERAPI_WANT_PreventUIRefresh
 #define REAPERAPI_WANT_CountSelectedMediaItems
 #define REAPERAPI_WANT_GetSelectedMediaItem
 #define REAPERAPI_WANT_SetMediaItemSelected

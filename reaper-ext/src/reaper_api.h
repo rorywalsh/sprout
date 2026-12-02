@@ -53,6 +53,9 @@
 #define REAPERAPI_WANT_SetMediaItemSelected
 #define REAPERAPI_WANT_SetMediaItemTakeInfo_Value
 #define REAPERAPI_WANT_kbd_getTextFromCmd
+#define REAPERAPI_WANT_GetUserInputs
+#define REAPERAPI_WANT_GetUserFileName
+#define REAPERAPI_WANT_ShowMessageBox
 #define REAPERAPI_WANT_UpdateArrange
 #define REAPERAPI_WANT_ShowConsoleMsg
 

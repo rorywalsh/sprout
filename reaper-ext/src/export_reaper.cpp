@@ -1,7 +1,9 @@
 #include "export_reaper.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -13,6 +15,7 @@
 #include <vector>
 
 #include "authoring.h"
+#include "export/plan.h"
 #include "export/wav.h"
 #include "layout/layout.h"
 #include "reaper_api.h"
@@ -566,40 +569,13 @@ void writeStagingReport(const std::filesystem::path& bankDirectory,
 
 }  // namespace
 
-StagingResult renderSelectedBankToStaging() {
-  if (CountTracks == nullptr || GetTrack == nullptr ||
-      GetMediaTrackInfo_Value == nullptr || GetSetMediaTrackInfo_String == nullptr ||
-      PCM_Source_CreateFromFile == nullptr) {
-    return {false, "Sprout: this REAPER build is missing export APIs."};
-  }
-
-  const authoring::CreationResult prepared = authoring::prepareStableIds();
-  if (!prepared.ok) return {false, "Sprout: " + prepared.message};
-
-  const layout::ProjectLayout projectLayout = detectReaperLayout();
-  if (!projectLayout.errors.empty()) {
-    std::string message =
-        "Sprout: fix the layout before rendering (run Sprout: Inspect layout): ";
-    const std::size_t shown =
-        std::min<std::size_t>(projectLayout.errors.size(), 3);
-    for (std::size_t index = 0; index < shown; index += 1) {
-      if (index > 0) message += "; ";
-      message += projectLayout.errors[index];
-    }
-    if (projectLayout.errors.size() > shown) message += "; ...";
-    return {false, message};
-  }
-  if (projectLayout.banks.empty()) {
-    return {false, "Sprout: no banks found. Create a bank first."};
-  }
-
-  const int bankOrdinal = selectedBankOrdinal(projectLayout);
+StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdinal,
+                        const std::filesystem::path& root) {
   if (bankOrdinal < 0 || bankOrdinal >= static_cast<int>(projectLayout.banks.size())) {
     return {false, "Sprout: could not find the bank to render."};
   }
 
   const layout::LayoutBank& bank = projectLayout.banks[static_cast<std::size_t>(bankOrdinal)];
-  const std::filesystem::path root = stagingRoot();
   const std::filesystem::path bankDirectory = root / bank.slug;
 
   std::error_code errorCode;
@@ -700,6 +676,196 @@ StagingResult renderSelectedBankToStaging() {
   }
   if (!firstWarning.empty()) message += " " + firstWarning + ".";
   return {true, message};
+}
+
+StagingResult renderSelectedBankToStaging() {
+  if (CountTracks == nullptr || GetTrack == nullptr ||
+      GetMediaTrackInfo_Value == nullptr || GetSetMediaTrackInfo_String == nullptr ||
+      PCM_Source_CreateFromFile == nullptr) {
+    return {false, "Sprout: this REAPER build is missing export APIs."};
+  }
+
+  const authoring::CreationResult prepared = authoring::prepareStableIds();
+  if (!prepared.ok) return {false, "Sprout: " + prepared.message};
+
+  const layout::ProjectLayout projectLayout = detectReaperLayout();
+  if (!projectLayout.errors.empty()) {
+    std::string message =
+        "Sprout: fix the layout before rendering (run Sprout: Inspect layout): ";
+    const std::size_t shown =
+        std::min<std::size_t>(projectLayout.errors.size(), 3);
+    for (std::size_t index = 0; index < shown; index += 1) {
+      if (index > 0) message += "; ";
+      message += projectLayout.errors[index];
+    }
+    if (projectLayout.errors.size() > shown) message += "; ...";
+    return {false, message};
+  }
+  if (projectLayout.banks.empty()) {
+    return {false, "Sprout: no banks found. Create a bank first."};
+  }
+
+  const int bankOrdinal = selectedBankOrdinal(projectLayout);
+  if (bankOrdinal < 0 || bankOrdinal >= static_cast<int>(projectLayout.banks.size())) {
+    return {false, "Sprout: could not find the bank to render."};
+  }
+
+  return stageBank(projectLayout, bankOrdinal, stagingRoot());
+}
+
+ExportResult exportBanksInteractive() {
+  if (GetUserInputs == nullptr || GetUserFileName == nullptr ||
+      ShowMessageBox == nullptr) {
+    return {false, "Sprout: this REAPER build is missing the dialog APIs."};
+  }
+
+  const authoring::CreationResult prepared = authoring::prepareStableIds();
+  if (!prepared.ok) return {false, "Sprout: " + prepared.message};
+
+  const layout::ProjectLayout projectLayout = detectReaperLayout();
+  if (!projectLayout.errors.empty()) {
+    return {false, "Sprout: fix the layout before exporting (run Inspect layout): " +
+                       projectLayout.errors.front()};
+  }
+  if (projectLayout.banks.empty()) {
+    return {false, "Sprout: no banks found. Create a bank first."};
+  }
+
+  std::vector<exporting::BankChoice> choices;
+  std::string defaultSelection;
+  for (const auto& bank : projectLayout.banks) {
+    choices.push_back({bank.slug, bank.name});
+    if (!defaultSelection.empty()) defaultSelection += ",";
+    defaultSelection += bank.slug;
+  }
+
+  char values[4096] = {};
+  const std::string initial = defaultSelection + ",wav,no";
+  std::snprintf(values, sizeof(values), "%s", initial.c_str());
+  const std::string captions =
+      "Banks (empty = all - slugs),Format (wav),Overwrite existing (yes/no)";
+  if (!GetUserInputs("Sprout: Export banks", 3, captions.c_str(), values,
+                     static_cast<int>(sizeof(values)))) {
+    return {true, "Sprout: export cancelled; nothing written."};
+  }
+
+  const std::string input(values);
+  std::vector<std::string> fields;
+  std::size_t begin = 0;
+  while (begin <= input.size()) {
+    const std::size_t separator = input.find(',', begin);
+    fields.push_back(input.substr(begin, separator == std::string::npos
+                                             ? std::string::npos
+                                             : separator - begin));
+    if (separator == std::string::npos) break;
+    begin = separator + 1;
+  }
+  if (fields.size() < 3) {
+    return {false, "Sprout: the export dialog returned an unexpected value."};
+  }
+
+  const auto trim = [](const std::string& value) {
+    std::size_t first = 0;
+    while (first < value.size() &&
+           std::isspace(static_cast<unsigned char>(value[first]))) {
+      first += 1;
+    }
+    std::size_t last = value.size();
+    while (last > first &&
+           std::isspace(static_cast<unsigned char>(value[last - 1]))) {
+      last -= 1;
+    }
+    return value.substr(first, last - first);
+  };
+  const auto lower = [](std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+      return static_cast<char>(std::tolower(c));
+    });
+    return value;
+  };
+
+  const std::string bankSelection = trim(fields[0]);
+  const std::string format = lower(trim(fields[1]));
+  const std::string overwrite = lower(trim(fields[2]));
+
+  if (!format.empty() && format != "wav") {
+    return {false, "Sprout: only wav export is implemented in this slice; choose wav."};
+  }
+
+  std::string selectionError;
+  const std::vector<std::string> selected =
+      exporting::selectBanks(bankSelection, choices, selectionError);
+  if (!selectionError.empty()) {
+    return {false, "Sprout: " + selectionError + "; nothing written."};
+  }
+
+  char destinationBuffer[4096] = {};
+  if (!GetUserFileName(3, "Sprout: choose export destination",
+                       std::filesystem::current_path().string().c_str(), "",
+                       destinationBuffer, static_cast<int>(sizeof(destinationBuffer)))) {
+    return {true, "Sprout: export cancelled; nothing written."};
+  }
+  const std::filesystem::path destinationRoot(destinationBuffer);
+  const std::filesystem::path staging = stagingRoot();
+
+  const std::vector<exporting::ExportConflict> conflicts =
+      exporting::findConflicts(destinationRoot, selected);
+
+  if (!conflicts.empty() && overwrite != "yes" && overwrite != "true" &&
+      overwrite != "1") {
+    std::string message =
+        "Sprout: existing bundle directories were found and overwrite is off; "
+        "nothing written:\n";
+    for (std::size_t index = 0; index < conflicts.size() && index < 10; index += 1) {
+      message += "  " + conflicts[index].destination.string() + "\n";
+    }
+    message += "Run the export again and set overwrite to yes to replace only the "
+               "Sprout audio in those directories.";
+    return {true, message};
+  }
+
+  if (!conflicts.empty()) {
+    std::string message =
+        "Replace the Sprout audio in these directories?\n\nUnrelated files will be "
+        "kept.\n\n";
+    for (std::size_t index = 0; index < conflicts.size() && index < 10; index += 1) {
+      message += "  " + conflicts[index].destination.string() + "\n";
+    }
+    if (ShowMessageBox(message.c_str(), "Sprout: confirm overwrite", 4) != 6) {
+      return {true, "Sprout: export cancelled; nothing written."};
+    }
+  }
+
+  int exported = 0;
+  for (const auto& slug : selected) {
+    int ordinal = -1;
+    for (std::size_t index = 0; index < projectLayout.banks.size(); index += 1) {
+      if (projectLayout.banks[index].slug == slug) {
+        ordinal = static_cast<int>(index);
+        break;
+      }
+    }
+    if (ordinal < 0) {
+      return {false, "Sprout: could not find bank \"" + slug + "\"; nothing written."};
+    }
+
+    const StagingResult staged = stageBank(projectLayout, ordinal, staging);
+    if (!staged.ok) {
+      return {false, staged.message + " Nothing was published for this bank."};
+    }
+
+    std::string publishError;
+    if (!exporting::publishStagedBank(staging, destinationRoot, slug, publishError)) {
+      return {false, "Sprout: could not publish \"" + slug + "\": " + publishError};
+    }
+    exported += 1;
+  }
+
+  return {true,
+          "Sprout: exported " + std::to_string(exported) +
+              " bank(s) to " + destinationRoot.string() +
+              " as WAV audio. Staging kept at " + staging.string() +
+              ". bank.json and validation arrive with T073/T084."};
 }
 
 }  // namespace sprout::exporter

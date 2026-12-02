@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "export/plan.h"
 #include "export/wav.h"
 
 namespace {
@@ -125,6 +126,79 @@ void testHashAndNames() {
   std::filesystem::remove_all(directory);
 }
 
+void testBankSelection() {
+  using sprout::exporting::BankChoice;
+  using sprout::exporting::selectBanks;
+
+  const std::vector<BankChoice> banks = {
+      {"core-sound", "Core Sound"},
+      {"music", "Music"},
+  };
+  std::string error;
+
+  const auto all = selectBanks("", banks, error);
+  CHECK(error.empty());
+  CHECK(all.size() == 2);
+
+  const auto subset = selectBanks("MUSIC, core-sound", banks, error);
+  CHECK(error.empty());
+  CHECK(subset.size() == 2);
+  CHECK(subset[0] == "music");
+  CHECK(subset[1] == "core-sound");
+
+  const auto duplicate = selectBanks("music, music", banks, error);
+  CHECK(error.empty());
+  CHECK(duplicate.size() == 1);
+
+  selectBanks("missing", banks, error);
+  CHECK(!error.empty());
+}
+
+void testPublishStagedBank() {
+  const std::filesystem::path directory = testDirectory();
+  std::filesystem::remove_all(directory);
+
+  const std::filesystem::path staging = directory / "staging";
+  const std::filesystem::path destination = directory / "destination";
+  std::filesystem::create_directories(staging / "core" / "audio");
+  std::filesystem::create_directories(destination / "core" / "audio");
+
+  {
+    std::ofstream stream(staging / "core" / "audio" / "a.wav", std::ios::binary);
+    stream << "new audio";
+  }
+  {
+    std::ofstream stream(staging / "core" / "staging.txt");
+    stream << "Sprout staging\n";
+  }
+  {
+    std::ofstream stream(destination / "core" / "audio" / "old.wav", std::ios::binary);
+    stream << "old audio";
+  }
+  {
+    std::ofstream stream(destination / "core" / "unrelated.txt");
+    stream << "keep me";
+  }
+
+  std::string error;
+  const auto conflicts = sprout::exporting::findConflicts(destination, {"core", "music"});
+  CHECK(conflicts.size() == 1);
+  CHECK(conflicts[0].slug == "core");
+  CHECK(sprout::exporting::findConflicts(destination, {"music"}).empty());
+
+  CHECK(sprout::exporting::publishStagedBank(staging, destination, "core", error));
+  CHECK(error.empty());
+  CHECK(std::filesystem::exists(destination / "core" / "audio" / "a.wav"));
+  CHECK(!std::filesystem::exists(destination / "core" / "audio" / "old.wav"));
+  CHECK(std::filesystem::exists(destination / "core" / "unrelated.txt"));
+  CHECK(std::filesystem::exists(destination / "core" / "staging.txt"));
+
+  CHECK(!sprout::exporting::publishStagedBank(staging, destination, "music", error));
+  CHECK(!error.empty());
+
+  std::filesystem::remove_all(directory);
+}
+
 }  // namespace
 
 int main() {
@@ -132,6 +206,8 @@ int main() {
   testVerificationRejectsDamage();
   testOutputFrameCount();
   testHashAndNames();
+  testBankSelection();
+  testPublishStagedBank();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d export check(s) failed\n", g_failures);

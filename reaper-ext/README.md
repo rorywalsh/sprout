@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t071 (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t072 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -210,6 +210,23 @@ ancestor and applying that track's FX in turn; one undo block restores the item,
 selection. This excludes master FX and track sends. It is exact for linear processors and an
 approximation for folder FX that depend on the summed child mix. Item and take gain are neutralised
 for the bake because the bank carries those as layer/variation gain.
+
+## Exporting banks (T072)
+
+**Sprout: Export banks...** opens the export prompt:
+
+1. **Banks** — comma-separated slugs, or empty for all. Slugs are the stable bank names shown by
+   **Inspect layout**.
+2. **Format** — `wav` in this slice. Compressed formats are accepted by the plan but not encoded yet.
+3. **Overwrite existing** — `no` by default. If any destination `<root>/<slug>` already exists, the
+   export writes nothing. Choosing `yes` shows a second confirmation; only then are those bundle
+   directories replaced.
+4. Pick the destination root in the folder dialog.
+
+The export renders each selected bank into `build/export-staging` and publishes its `audio/` plus
+`staging.txt` under `<destination>/<slug>/`. It removes and replaces only the Sprout `audio/`
+directory and `staging.txt`; unrelated files in the same directory are never deleted. `bank.json`,
+validation and the atomic multi-bank swap arrive with T073/T084.
 
 ## The extension is missing from REAPER
 

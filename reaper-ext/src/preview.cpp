@@ -1,6 +1,8 @@
 #include "preview.h"
 
 #include <algorithm>
+#include <iomanip>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -28,6 +30,8 @@ struct PreviewSession {
   bool hasLoop = false;
   int repeat = 0;
   double cursor = 0;
+  int playState = 0;
+  bool startedPlayback = false;
 
   bool hasSegment = false;
   double segmentStart = 0;
@@ -114,7 +118,7 @@ void setLoop(double start, double end) {
     GetSet_LoopTimeRange(true, true, &loopStart, &loopEnd, false);
   }
   if (GetSetRepeat != nullptr) GetSetRepeat(1);
-  if (SetEditCurPos != nullptr) SetEditCurPos(start, true, false);
+  if (SetEditCurPos != nullptr) SetEditCurPos(start, true, true);
 }
 
 void restoreProjectState() {
@@ -144,6 +148,27 @@ const layout::LayoutEvent* findEvent(const layout::ProjectLayout& layout,
     }
   }
   return nullptr;
+}
+
+double eventContentEnd(const layout::LayoutEvent& event) {
+  double end = 0;
+  const auto visit = [&end](const layout::LayoutLayer& layer) {
+    for (const auto& variation : layer.variations) {
+      const double length = variation.length > 0 ? variation.length : variation.sourceLength;
+      end = std::max(end, variation.position + length);
+    }
+  };
+  for (const auto& layer : event.layers) visit(layer);
+  for (const auto& group : event.groups) {
+    for (const auto& layer : group.layers) visit(layer);
+  }
+  return end;
+}
+
+std::string formatSeconds(double value) {
+  std::ostringstream out;
+  out << std::fixed << std::setprecision(2) << value;
+  return out.str();
 }
 
 }  // namespace
@@ -201,6 +226,7 @@ PreviewResult start() {
   }
   g_session.repeat = GetSetRepeat(-1);
   g_session.cursor = GetCursorPosition();
+  g_session.playState = GetPlayState != nullptr ? GetPlayState() : 0;
 
   if (event != nullptr && !event->segments.empty()) {
     const layout::LayoutSegment* segment = &event->segments.front();
@@ -213,6 +239,14 @@ PreviewResult start() {
     g_session.hasSegment = true;
     g_session.segmentStart = segment->start;
     g_session.segmentEnd = segment->end;
+  } else if (event != nullptr) {
+    // Action events have no segments; loop their content span so preview is audible.
+    const double contentEnd = eventContentEnd(*event);
+    if (contentEnd > 0) {
+      g_session.hasSegment = true;
+      g_session.segmentStart = 0;
+      g_session.segmentEnd = contentEnd;
+    }
   }
 
   const IsolationPlan plan = planIsolation(scopes, targetEvent);
@@ -231,12 +265,25 @@ PreviewResult start() {
   for (const int index : plan.unmute) saveMute(index, false);
 
   if (g_session.hasSegment) setLoop(g_session.segmentStart, g_session.segmentEnd);
+  if (g_session.playState == 0 && Main_OnCommand != nullptr) {
+    Main_OnCommand(1007, 0);  // Transport: Play
+    g_session.startedPlayback = true;
+  }
   if (UpdateArrange != nullptr) UpdateArrange();
 
   g_session.active = true;
-  return {true, "Sprout: previewing \"" + (event != nullptr ? event->name : trackName(eventTrack)) +
-                    "\"; isolated " + std::to_string(plan.mute.size()) +
-                    " track(s) from other events."};
+
+  std::string message =
+      "Sprout: previewing \"" +
+      (event != nullptr ? event->name : trackName(eventTrack)) + "\"; isolated " +
+      std::to_string(plan.mute.size()) + " track(s) from other events";
+  if (g_session.hasSegment) {
+    message += "; looping " + formatSeconds(g_session.segmentStart) + "-" +
+               formatSeconds(g_session.segmentEnd) + " s";
+  }
+  if (g_session.startedPlayback) message += "; playing";
+  message += ".";
+  return {true, message};
 }
 
 PreviewResult stop() {
@@ -245,10 +292,18 @@ PreviewResult stop() {
   }
 
   const std::size_t restored = g_session.mutes.size();
+  const bool stoppedPlayback = g_session.startedPlayback;
+  if (g_session.startedPlayback && Main_OnCommand != nullptr) {
+    Main_OnCommand(1016, 0);  // Transport: Stop
+  }
   restoreProjectState();
   g_session = PreviewSession{};
-  return {true, "Sprout: preview stopped; restored " + std::to_string(restored) +
-                    " mute state(s), loop and cursor."};
+  std::string message = "Sprout: preview stopped; restored " +
+                        std::to_string(restored) +
+                        " mute state(s), loop and cursor";
+  if (stoppedPlayback) message += "; transport stopped";
+  message += ".";
+  return {true, message};
 }
 
 PreviewResult jump() {

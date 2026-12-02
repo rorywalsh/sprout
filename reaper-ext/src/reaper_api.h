@@ -37,6 +37,7 @@
 #define REAPERAPI_WANT_GetCursorPosition
 #define REAPERAPI_WANT_GetSet_LoopTimeRange
 #define REAPERAPI_WANT_GetSetRepeat
+#define REAPERAPI_WANT_GetPlayState
 #define REAPERAPI_WANT_CountProjectMarkers
 #define REAPERAPI_WANT_EnumProjectMarkers3
 #define REAPERAPI_WANT_GetSetProjectInfo_String

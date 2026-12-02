@@ -247,13 +247,16 @@ Preview uses REAPER's transport; it does not create a second player:
    - Tracks belonging to every other event are muted; the target event folder is unmuted.
    - Non-event tracks (buses, returns, reference tracks) are never touched.
    - For a timeline event, the loop range and cursor move to its start segment.
+   - For an action event, the loop covers the event's content span so the preview is audible.
+   - If transport is stopped, preview starts playback automatically.
 3. Use **Sprout: Preview jump to region** to loop/seek to the selected region, or to the region under
    the edit cursor. With no region it returns to the event's start segment.
 4. Run **Sprout: Stop preview** to restore every mute, the previous loop range, repeat state and
-   cursor.
+   cursor; playback is stopped if preview started it.
 
-Action events are isolated without a loop range. Playlist variation switching is T076 and scatter
-realisation is T077; this slice is isolation, looping and seeking only.
+The console reports the event name, how many other tracks were isolated, the loop range and whether
+playback started. If you see no change, check that the selected track is inside an event and that the
+console line is not an error.
 
 ## The extension is missing from REAPER
 

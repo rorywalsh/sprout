@@ -21,6 +21,7 @@
 #define REAPERAPI_WANT_SetOnlyTrackSelected
 #define REAPERAPI_WANT_GetSelectedTrack
 #define REAPERAPI_WANT_SetEditCurPos
+#define REAPERAPI_WANT_GetCursorPosition
 #define REAPERAPI_WANT_Undo_BeginBlock
 #define REAPERAPI_WANT_Undo_EndBlock
 #define REAPERAPI_WANT_UpdateArrange

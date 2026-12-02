@@ -6,6 +6,7 @@
 #include "layout/layout.h"
 #include "metadata/metadata.h"
 #include "reaper_api.h"
+#include "reaper_regions.h"
 
 namespace sprout::authoring {
 namespace {
@@ -128,6 +129,164 @@ int selectedTrackIndex(int count) {
   return -1;
 }
 
+// ---------------------------------------------------------------------------
+// Segment authoring (T069)
+// ---------------------------------------------------------------------------
+
+struct RegionRef {
+  std::string guid;
+  std::string name;
+  double start = 0;
+  double end = 0;
+  bool selected = false;
+};
+
+struct TargetEvent {
+  MediaTrack* track = nullptr;
+  std::string name;
+  std::string error;
+};
+
+bool hasRegionApi() {
+  return regions::available() && GetCursorPosition != nullptr;
+}
+
+std::string regionString(ProjectMarker* marker, const char* key) {
+  if (marker == nullptr || regions::getString == nullptr) return {};
+  char buffer[512] = {};
+  if (!regions::getString(nullptr, marker, key, buffer, false)) return {};
+  return std::string(buffer);
+}
+
+double regionValue(ProjectMarker* marker, const char* key) {
+  if (marker == nullptr || regions::getValue == nullptr) return 0;
+  return regions::getValue(nullptr, marker, key);
+}
+
+std::vector<RegionRef> allRegions() {
+  std::vector<RegionRef> regions;
+  if (!hasRegionApi()) return regions;
+
+  const int count = sprout::regions::getNum(nullptr);
+  regions.reserve(static_cast<std::size_t>(count));
+
+  for (int index = 0; index < count; index += 1) {
+    ProjectMarker* marker = sprout::regions::get(nullptr, index, nullptr);
+    if (marker == nullptr || regionValue(marker, "B_ISREGION") == 0) continue;
+
+    RegionRef region;
+    region.guid = metadata::normaliseRegionGuid(regionString(marker, "GUID"));
+    region.name = regionString(marker, "P_NAME");
+    region.start = regionValue(marker, "D_STARTPOS");
+    region.end = regionValue(marker, "D_ENDPOS");
+    region.selected = regionValue(marker, "B_UISEL") != 0;
+    if (!region.guid.empty()) regions.push_back(region);
+  }
+
+  return regions;
+}
+
+std::vector<RegionRef> chosenRegions(const std::vector<RegionRef>& regions) {
+  std::vector<RegionRef> chosen;
+  for (const auto& region : regions) {
+    if (region.selected) chosen.push_back(region);
+  }
+  if (!chosen.empty()) return chosen;
+
+  const double cursor = GetCursorPosition();
+  for (const auto& region : regions) {
+    if (cursor >= region.start && cursor < region.end) {
+      chosen.push_back(region);
+      break;
+    }
+  }
+  return chosen;
+}
+
+std::string segmentIdKey(const std::string& guid) {
+  return metadata::regionScopedKey(metadata::kSegmentIdKey, guid);
+}
+
+std::string segmentLoopKey(const std::string& guid) {
+  return metadata::regionScopedKey(metadata::kSegmentLoopKey, guid);
+}
+
+void deleteString(MediaTrack* track, const std::string& key) {
+  if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return;
+  GetSetMediaTrackInfo_String(track, key.c_str(), const_cast<char*>(""), true);
+}
+
+int enclosingEventIndex(int count, const std::vector<int>& depths, int selected) {
+  int candidate = -1;
+  for (int index = 0; index < count; index += 1) {
+    MediaTrack* track = GetTrack(nullptr, index);
+    if (track == nullptr || readString(track, kEventIdKey).empty()) continue;
+    if (selected >= index && selected <= subtreeEnd(depths, index)) candidate = index;
+  }
+  return candidate;
+}
+
+int lastTimelineEventIndex(int count) {
+  int candidate = -1;
+  for (int index = 0; index < count; index += 1) {
+    MediaTrack* track = GetTrack(nullptr, index);
+    if (track == nullptr || readString(track, kEventIdKey).empty()) continue;
+    if (readString(track, kEventTypeKey) == "timeline") candidate = index;
+  }
+  return candidate;
+}
+
+TargetEvent targetTimelineEvent() {
+  TargetEvent target;
+  if (!hasRegionApi()) {
+    target.error = "this REAPER build has no region APIs.";
+    return target;
+  }
+
+  const int count = CountTracks(nullptr);
+  const std::vector<int> depths = depthsOf(readDeltas(count));
+  const int selected = selectedTrackIndex(count);
+  int index = selected >= 0 ? enclosingEventIndex(count, depths, selected) : -1;
+  if (index < 0) index = lastTimelineEventIndex(count);
+
+  if (index < 0) {
+    target.error = "select a track inside a timeline event.";
+    return target;
+  }
+
+  MediaTrack* track = GetTrack(nullptr, index);
+  if (track == nullptr) {
+    target.error = "could not read the timeline event track.";
+    return target;
+  }
+  if (readString(track, kEventTypeKey) != "timeline") {
+    target.error = "\"" + readString(track, "P_NAME") +
+                   "\" is not a timeline event.";
+    return target;
+  }
+
+  target.track = track;
+  target.name = readString(track, "P_NAME");
+  return target;
+}
+
+/** Earliest segment already assigned to the event, or empty. */
+std::string earliestAssignedSegment(MediaTrack* track,
+                                    const std::vector<RegionRef>& regions) {
+  const RegionRef* earliest = nullptr;
+  std::string earliestId;
+
+  for (const auto& region : regions) {
+    const std::string id = readString(track, segmentIdKey(region.guid));
+    if (id.empty()) continue;
+    if (earliest == nullptr || region.start < earliest->start) {
+      earliest = &region;
+      earliestId = id;
+    }
+  }
+  return earliestId;
+}
+
 /** Last top-level bank folder, or the bank containing the selection. */
 int targetBankIndex(int count, const std::vector<int>& depths, int selected) {
   int lastBank = -1;
@@ -242,6 +401,197 @@ CreationResult createEvent(const std::string& type) {
   if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: create event", -1);
 
   return {true, "Sprout: created " + type + " event \"" + name + "\" [" + id + "]."};
+}
+
+CreationResult assignSegments() {
+  if (!hasCoreApi()) {
+    return {false, "Sprout: this REAPER build is missing track APIs."};
+  }
+
+  const TargetEvent target = targetTimelineEvent();
+  if (target.track == nullptr) return {false, "Sprout: " + target.error};
+
+  const std::vector<RegionRef> regions = allRegions();
+  if (regions.empty()) {
+    return {false, "Sprout: the project has no regions. Draw a region for each segment."};
+  }
+
+  const std::vector<RegionRef> chosen = chosenRegions(regions);
+  if (chosen.empty()) {
+    return {false,
+            "Sprout: select a region, or put the edit cursor inside one, to assign it."};
+  }
+
+  std::vector<std::string> existing;
+  for (const auto& region : regions) {
+    const std::string id = readString(target.track, segmentIdKey(region.guid));
+    if (!id.empty()) existing.push_back(id);
+  }
+
+  if (Undo_BeginBlock != nullptr) Undo_BeginBlock();
+
+  int assigned = 0;
+  int already = 0;
+
+  for (const auto& region : chosen) {
+    std::string id = readString(target.track, segmentIdKey(region.guid));
+    if (id.empty()) {
+      const std::string base =
+          layout::slugify(region.name.empty() ? "segment" : region.name);
+      id = layout::uniqueSlug(base, existing);
+      existing.push_back(id);
+      writeString(target.track, segmentIdKey(region.guid), id);
+      assigned += 1;
+    } else {
+      already += 1;
+    }
+
+    if (readString(target.track, segmentLoopKey(region.guid)).empty()) {
+      writeString(target.track, segmentLoopKey(region.guid), "0");
+    }
+  }
+
+  std::string startNote;
+  if (readString(target.track, metadata::kStartSegmentKey).empty()) {
+    const std::string first = earliestAssignedSegment(target.track, regions);
+    if (!first.empty()) {
+      writeString(target.track, metadata::kStartSegmentKey, first);
+      startNote = "; start segment set to \"" + first + "\"";
+    }
+  }
+
+  if (UpdateArrange != nullptr) UpdateArrange();
+  if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: assign segments", -1);
+
+  std::string message =
+      "Sprout: assigned " + std::to_string(assigned) + " region(s) to \"" +
+      target.name + "\"";
+  if (already > 0) message += " (" + std::to_string(already) + " already assigned)";
+  message += startNote + ".";
+  return {true, message};
+}
+
+CreationResult toggleSegmentLoop() {
+  if (!hasCoreApi()) {
+    return {false, "Sprout: this REAPER build is missing track APIs."};
+  }
+
+  const TargetEvent target = targetTimelineEvent();
+  if (target.track == nullptr) return {false, "Sprout: " + target.error};
+
+  const std::vector<RegionRef> regions = allRegions();
+  const std::vector<RegionRef> chosen = chosenRegions(regions);
+  if (chosen.empty()) {
+    return {false, "Sprout: select a region, or put the edit cursor inside one."};
+  }
+
+  if (Undo_BeginBlock != nullptr) Undo_BeginBlock();
+
+  int toggled = 0;
+  int skipped = 0;
+
+  for (const auto& region : chosen) {
+    if (readString(target.track, segmentIdKey(region.guid)).empty()) {
+      skipped += 1;
+      continue;
+    }
+
+    const std::string loop = readString(target.track, segmentLoopKey(region.guid));
+    writeString(target.track, segmentLoopKey(region.guid), loop == "1" ? "0" : "1");
+    toggled += 1;
+  }
+
+  if (UpdateArrange != nullptr) UpdateArrange();
+  if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: toggle segment loop", -1);
+
+  if (toggled == 0) {
+    return {false, "Sprout: assign the selected region as a segment first."};
+  }
+
+  std::string message = "Sprout: toggled loop on " + std::to_string(toggled) +
+                        " segment(s)";
+  if (skipped > 0) {
+    message += " (" + std::to_string(skipped) + " unassigned region(s) skipped)";
+  }
+  message += ".";
+  return {true, message};
+}
+
+CreationResult setStartSegment() {
+  if (!hasCoreApi()) {
+    return {false, "Sprout: this REAPER build is missing track APIs."};
+  }
+
+  const TargetEvent target = targetTimelineEvent();
+  if (target.track == nullptr) return {false, "Sprout: " + target.error};
+
+  const std::vector<RegionRef> regions = allRegions();
+  const std::vector<RegionRef> chosen = chosenRegions(regions);
+  if (chosen.size() != 1) {
+    return {false, "Sprout: select exactly one region to use as the start segment."};
+  }
+
+  const std::string id = readString(target.track, segmentIdKey(chosen.front().guid));
+  if (id.empty()) {
+    return {false, "Sprout: assign the selected region as a segment first."};
+  }
+
+  if (Undo_BeginBlock != nullptr) Undo_BeginBlock();
+  writeString(target.track, metadata::kStartSegmentKey, id);
+  if (UpdateArrange != nullptr) UpdateArrange();
+  if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: set start segment", -1);
+
+  return {true, "Sprout: start segment for \"" + target.name + "\" is now \"" + id +
+                    "\"."};
+}
+
+CreationResult clearSegments() {
+  if (!hasCoreApi()) {
+    return {false, "Sprout: this REAPER build is missing track APIs."};
+  }
+
+  const TargetEvent target = targetTimelineEvent();
+  if (target.track == nullptr) return {false, "Sprout: " + target.error};
+
+  const std::vector<RegionRef> regions = allRegions();
+  const std::vector<RegionRef> chosen = chosenRegions(regions);
+  if (chosen.empty()) {
+    return {false, "Sprout: select a region, or put the edit cursor inside one."};
+  }
+
+  if (Undo_BeginBlock != nullptr) Undo_BeginBlock();
+
+  const std::string start = readString(target.track, metadata::kStartSegmentKey);
+  int cleared = 0;
+  bool clearedStart = false;
+
+  for (const auto& region : chosen) {
+    const std::string id = readString(target.track, segmentIdKey(region.guid));
+    const std::string loop = readString(target.track, segmentLoopKey(region.guid));
+    if (id.empty() && loop.empty()) continue;
+
+    deleteString(target.track, segmentIdKey(region.guid));
+    deleteString(target.track, segmentLoopKey(region.guid));
+    cleared += 1;
+
+    if (!id.empty() && id == start) {
+      deleteString(target.track, metadata::kStartSegmentKey);
+      clearedStart = true;
+    }
+  }
+
+  if (UpdateArrange != nullptr) UpdateArrange();
+  if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: clear segments", -1);
+
+  if (cleared == 0) {
+    return {true, "Sprout: the selected region had no segment metadata."};
+  }
+
+  std::string message = "Sprout: cleared " + std::to_string(cleared) +
+                        " segment(s) from \"" + target.name + "\"";
+  if (clearedStart) message += "; the start segment was cleared, so set a new one";
+  message += ".";
+  return {true, message};
 }
 
 }  // namespace sprout::authoring

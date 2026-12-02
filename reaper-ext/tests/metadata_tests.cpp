@@ -51,6 +51,10 @@ void testIdRules() {
   CHECK(isValidEventType("timeline"));
   CHECK(!isValidEventType("Action"));
   CHECK(!isValidEventType(""));
+
+  CHECK(sprout::metadata::normaliseRegionGuid("{ABC-123}") == "ABC-123");
+  CHECK(sprout::metadata::regionScopedKey(sprout::metadata::kSegmentIdKey, "ABC-123") ==
+        "SPROUT_SEGMENT_ID:ABC-123");
 }
 
 void testBankRoundTrip() {

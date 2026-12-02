@@ -5,10 +5,11 @@
 #include "capabilities.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
+#include "reaper_regions.h"
 #include "ui.h"
 
 namespace {
-constexpr const char* kVersion = "0.1.0-t067";
+constexpr const char* kVersion = "0.1.0-t069";
 
 reaper_plugin_info_t* g_reaper = nullptr;
 int g_show_command = 0;
@@ -16,6 +17,10 @@ int g_inspect_command = 0;
 int g_create_bank_command = 0;
 int g_create_action_command = 0;
 int g_create_timeline_command = 0;
+int g_assign_segment_command = 0;
+int g_toggle_loop_command = 0;
+int g_set_start_command = 0;
+int g_clear_segment_command = 0;
 SproutUiHost g_host{};
 
 struct MenuItem {
@@ -63,6 +68,10 @@ void menuHook(const char* menu_id, void* menu, int flag) {
       {&g_create_bank_command, "Sprout: Create bank"},
       {&g_create_action_command, "Sprout: Create action event"},
       {&g_create_timeline_command, "Sprout: Create timeline event"},
+      {&g_assign_segment_command, "Sprout: Assign selected region as segment"},
+      {&g_toggle_loop_command, "Sprout: Toggle segment loop"},
+      {&g_set_start_command, "Sprout: Set start segment"},
+      {&g_clear_segment_command, "Sprout: Clear segment"},
   };
 
   int offset = 0;
@@ -120,6 +129,26 @@ int commandHook(int command, int flag) {
     return 1;
   }
 
+  if (command == g_assign_segment_command) {
+    logResult(sprout::authoring::assignSegments());
+    return 1;
+  }
+
+  if (command == g_toggle_loop_command) {
+    logResult(sprout::authoring::toggleSegmentLoop());
+    return 1;
+  }
+
+  if (command == g_set_start_command) {
+    logResult(sprout::authoring::setStartSegment());
+    return 1;
+  }
+
+  if (command == g_clear_segment_command) {
+    logResult(sprout::authoring::clearSegments());
+    return 1;
+  }
+
   return 0;
 }
 
@@ -137,6 +166,10 @@ void registerActions() {
   static gaccel_register_t bank_accelerator{};
   static gaccel_register_t action_accelerator{};
   static gaccel_register_t timeline_accelerator{};
+  static gaccel_register_t assign_segment_accelerator{};
+  static gaccel_register_t toggle_loop_accelerator{};
+  static gaccel_register_t set_start_accelerator{};
+  static gaccel_register_t clear_segment_accelerator{};
 
   registerAction("SPROUT_SHOW_BROWSER", "Sprout: Show browser", &g_show_command,
                  &show_accelerator);
@@ -148,6 +181,14 @@ void registerActions() {
                  &g_create_action_command, &action_accelerator);
   registerAction("SPROUT_CREATE_TIMELINE_EVENT", "Sprout: Create timeline event",
                  &g_create_timeline_command, &timeline_accelerator);
+  registerAction("SPROUT_ASSIGN_SEGMENT", "Sprout: Assign selected region as segment",
+                 &g_assign_segment_command, &assign_segment_accelerator);
+  registerAction("SPROUT_TOGGLE_SEGMENT_LOOP", "Sprout: Toggle segment loop",
+                 &g_toggle_loop_command, &toggle_loop_accelerator);
+  registerAction("SPROUT_SET_START_SEGMENT", "Sprout: Set start segment",
+                 &g_set_start_command, &set_start_accelerator);
+  registerAction("SPROUT_CLEAR_SEGMENT", "Sprout: Clear segment",
+                 &g_clear_segment_command, &clear_segment_accelerator);
 
   g_reaper->Register("hookcommand", reinterpret_cast<void*>(commandHook));
 }
@@ -158,12 +199,15 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
   (void)instance;
 
   if (rec == nullptr) {
+    sprout::regions::load(nullptr);
     g_reaper = nullptr;
     return 0;
   }
 
   if (rec->caller_version < 0x200) return 0;
   if (REAPERAPI_LoadAPI(rec->GetFunc) != 0) return 0;
+
+  sprout::regions::load(rec);
 
   g_reaper = rec;
   g_host = {
@@ -179,17 +223,21 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
 
   if (AddExtensionsMainMenu != nullptr) AddExtensionsMainMenu();
 
-  char message[400];
+  char message[640];
   std::snprintf(message, sizeof(message),
                 "Sprout native %s (%s, %s): extensions menu %s, dock window %s, "
-                "actions show=%d inspect=%d bank=%d action=%d timeline=%d.\n",
+                "actions show=%d inspect=%d bank=%d action=%d timeline=%d "
+                "segment=%d loop=%d start=%d clear=%d, region API %s.\n",
                 kVersion, sproutPlatformName(), sproutArchName(),
                 AddExtensionsMainMenu != nullptr ? "available" : "missing",
                 (g_host.dockWindowAddEx != nullptr || g_host.dockWindowAdd != nullptr)
                     ? "available"
                     : "missing",
                 g_show_command, g_inspect_command, g_create_bank_command,
-                g_create_action_command, g_create_timeline_command);
+                g_create_action_command, g_create_timeline_command,
+                g_assign_segment_command, g_toggle_loop_command, g_set_start_command,
+                g_clear_segment_command,
+                sprout::regions::available() ? "available" : "missing");
   logLine(message);
 
   return 1;

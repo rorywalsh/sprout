@@ -1,10 +1,27 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
 namespace sprout::layout {
+
+/** One REAPER region as the adapter sees it (EXP-4). */
+struct RegionSnapshot {
+  /** Stable REAPER region GUID, used as the metadata key. */
+  std::string guid;
+  std::string name;
+  double start = 0;
+  double end = 0;
+};
+
+/** Segment metadata stored on the event track for one region. */
+struct TrackSegment {
+  std::string id;
+  /** Raw `SPROUT_SEGMENT_LOOP` value; empty means the default (false). */
+  std::string loop;
+};
 
 /** One track as the REAPER adapter sees it; the parser itself has no REAPER types. */
 struct TrackSnapshot {
@@ -18,6 +35,10 @@ struct TrackSnapshot {
   /** Distinct fixed lanes that contain items (0 for ordinary tracks). */
   int laneCount = 0;
   int fixedLanes = 0;
+  /** Event-level start segment (SPROUT_START_SEGMENT). */
+  std::string startSegmentId;
+  /** Segment metadata keyed by region GUID. */
+  std::map<std::string, TrackSegment> segments;
 };
 
 struct LayoutLayer {
@@ -32,10 +53,21 @@ struct LayoutGroup {
   std::vector<LayoutLayer> layers;
 };
 
+struct LayoutSegment {
+  std::string id;
+  std::string name;
+  std::string regionGuid;
+  double start = 0;
+  double end = 0;
+  bool loop = false;
+};
+
 struct LayoutEvent {
   std::string id;
   std::string name;
   std::string type;
+  std::string startSegmentId;
+  std::vector<LayoutSegment> segments;
   std::vector<LayoutLayer> layers;
   std::vector<LayoutGroup> groups;
 };
@@ -48,14 +80,20 @@ struct LayoutBank {
 
 struct ProjectLayout {
   std::vector<LayoutBank> banks;
+  /** Every region in the project, so the inspector can show unassigned ones. */
+  std::vector<RegionSnapshot> regions;
   /** Problems that must block export (EXP-25, EXP-26). */
   std::vector<std::string> errors;
   /** Authoring smells that do not block export. */
   std::vector<std::string> warnings;
 };
 
-/** Build the bank/event/group/layer tree from flat tracks (EXP-20, EXP-25). */
+/** Build the tree without project regions (used by layout-only callers/tests). */
 ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks);
+
+/** Build the bank/event/group/layer tree and map regions to timeline segments. */
+ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
+                           const std::vector<RegionSnapshot>& regions);
 
 bool hasBlockingErrors(const ProjectLayout& layout);
 

@@ -15,6 +15,7 @@ inline constexpr const char* kEventIdKey = "SPROUT_EVENT_ID";
 inline constexpr const char* kEventTypeKey = "SPROUT_EVENT_TYPE";
 inline constexpr const char* kSegmentIdKey = "SPROUT_SEGMENT_ID";
 inline constexpr const char* kSegmentLoopKey = "SPROUT_SEGMENT_LOOP";
+inline constexpr const char* kStartSegmentKey = "SPROUT_START_SEGMENT";
 
 // Bank parameters are one key per parameter: SPROUT_PARAM_<name> = <value>.
 // The value format belongs to the bank inspector (T083); metadata round-trips
@@ -57,6 +58,14 @@ bool isValidParameterName(const std::string& value);
 
 /** `action` or `timeline`; empty is not valid. */
 bool isValidEventType(const std::string& value);
+
+/**
+ * Region metadata is stored on the event track, scoped by region GUID, because
+ * REAPER regions have no P_EXT state: SPROUT_SEGMENT_ID:<guid> and
+ * SPROUT_SEGMENT_LOOP:<guid>. GUIDs are stored without their braces.
+ */
+std::string normaliseRegionGuid(const std::string& guid);
+std::string regionScopedKey(const char* key, const std::string& regionGuid);
 
 /**
  * Validate and decode metadata. Values are copied through unchanged so callers

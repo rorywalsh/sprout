@@ -51,6 +51,7 @@ set(SPROUT_SOURCES
   src/capabilities.cpp
   src/reaper_api.cpp
   src/reaper_layout.cpp
+  src/reaper_regions.cpp
   src/authoring.cpp
 )
 

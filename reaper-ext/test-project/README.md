@@ -1,6 +1,6 @@
 # Sprout test projects
 
-Two hand-built REAPER projects for the authoring-layout inspector. Open one and run
+Three hand-built REAPER projects for the authoring-layout inspector. Open one and run
 **Extensions → Sprout: Inspect layout**; the console should report the tree below.
 
 ## `sprout-layout.rpp` — variations in lanes
@@ -34,15 +34,52 @@ Each stem is a **layer track**, so every stem has its own fader, pan and FX chai
 authoring shape for `layer.gainDb` / `layer.pan` (LAY-4); per-item volume on a variation's item is
 the variation's own `gainDb`. The event folder fader sets event-level gain.
 
+Two project regions map to timeline segments:
+
+```
+Intro   0.0 - 16.0   loop off   (start segment)
+Bed    16.0 - 40.0   loop on
+```
+
+Region GUIDs are keyed on the event track through `SPROUT_SEGMENT_ID:<guid>` and
+`SPROUT_SEGMENT_LOOP:<guid>`, with `SPROUT_START_SEGMENT` naming the entry point. Region names and
+bounds stay in REAPER, so dragging a region updates the segment without touching metadata.
+
 **Lanes are not layers.** Fixed lanes on one track are playlist variations — alternatives where one
 plays at a time — not simultaneous stems. A multi-stem bed belongs on child layer tracks, as above.
 
-The inspector should report one bank, one timeline event and four layers, each with `items, 1
-item(s)` and no playlist lanes.
+The inspector should report one bank, one timeline event with two segments and four layers, each
+with `items, 1 item(s)` and no playlist lanes.
+
+## `sprout-segments.rpp` — a segment graph
+
+A compact timeline event for testing region→segment mapping:
+
+```
+Segments Bank                bank folder
+  Adaptive Music             event folder (timeline)
+    Pad                      layer track (-1 dB, item loops)
+    Pulse                    layer track (item loops)
+```
+
+Three regions form the graph, with a legal gap between Intro and Bed and a plain marker that is
+**not** a segment:
+
+```
+Intro    0.0 -  8.0   loop off   (start segment)
+        8.0 - 10.0   gap
+Bed     10.0 - 18.0   loop on
+Outro   18.0 - 24.0   loop off
+Cue      8.0           marker, ignored
+```
+
+The inspector should report three segments in start order, `start segment: seg_intro`, `Bed` marked
+`loop`, and no warnings. The gap is allowed by SEG-2; the marker proves only regions become
+segments.
 
 ## Media
 
-Both projects reference media already committed under `conformance/fixtures/` with relative paths,
+All projects reference media already committed under `conformance/fixtures/` with relative paths,
 so no audio is duplicated here:
 
 - Footsteps: `action-footsteps/audio/footsteps/` (CC BY 4.0 — see its `ATTRIBUTION.md`).

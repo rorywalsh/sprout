@@ -4,6 +4,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <iomanip>
 #include <random>
 #include <set>
 #include <sstream>
@@ -48,10 +49,22 @@ void addIssues(ProjectLayout& layout, const std::string& context,
 }  // namespace
 
 ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
+  return detectLayout(tracks, {});
+}
+
+ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
+                           const std::vector<RegionSnapshot>& regions) {
   ProjectLayout layout;
+  layout.regions = regions;
   const std::vector<int> depths = trackDepths(tracks);
   std::vector<bool> consumed(tracks.size(), false);
   std::set<std::string> bankIds;
+
+  std::map<std::string, const RegionSnapshot*> regionByGuid;
+  for (const auto& region : regions) regionByGuid[region.guid] = &region;
+
+  int timelineEvents = 0;
+  std::map<std::string, int> regionUsage;
 
   for (std::size_t index = 0; index < tracks.size(); index += 1) {
     const TrackSnapshot& track = tracks[index];
@@ -123,6 +136,96 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
         parsed.id = eventMetadata.id.empty() ? "(no id)" : eventMetadata.id;
         parsed.name = entry.name;
         parsed.type = eventMetadata.type.empty() ? "action" : eventMetadata.type;
+        parsed.startSegmentId = entry.startSegmentId;
+
+        if (parsed.type == "timeline") timelineEvents += 1;
+
+        std::set<std::string> segmentIds;
+        for (const auto& assignment : entry.segments) {
+          const auto regionEntry = regionByGuid.find(assignment.first);
+          if (regionEntry == regionByGuid.end()) {
+            layout.warnings.push_back("event \"" + entry.name +
+                                      "\": segment metadata references region " +
+                                      assignment.first + ", which does not exist");
+            continue;
+          }
+
+          const RegionSnapshot& region = *regionEntry->second;
+          regionUsage[assignment.first] += 1;
+
+          metadata::Fields segmentFields;
+          if (!assignment.second.id.empty()) {
+            segmentFields[metadata::kSegmentIdKey] = assignment.second.id;
+          }
+          if (!assignment.second.loop.empty()) {
+            segmentFields[metadata::kSegmentLoopKey] = assignment.second.loop;
+          }
+
+          metadata::SegmentMetadata segmentMetadata;
+          std::vector<metadata::Issue> segmentIssues;
+          metadata::parseSegment(segmentFields, segmentMetadata, segmentIssues);
+          addIssues(layout,
+                    "event \"" + entry.name + "\", region \"" + region.name + "\": ",
+                    segmentIssues);
+
+          if (segmentMetadata.id.empty()) continue;
+          if (!segmentIds.insert(segmentMetadata.id).second) {
+            layout.errors.push_back("segment id \"" + segmentMetadata.id +
+                                    "\" is used by more than one region in event \"" +
+                                    entry.name + "\"");
+            continue;
+          }
+          if (region.name.empty()) {
+            layout.errors.push_back("region " + assignment.first + " used by event \"" +
+                                    entry.name + "\" has no name");
+          }
+          if (region.start >= region.end) {
+            layout.errors.push_back("region \"" + region.name +
+                                    "\" has a start that is not before its end");
+          }
+
+          LayoutSegment segment;
+          segment.id = segmentMetadata.id;
+          segment.name = region.name;
+          segment.regionGuid = region.guid;
+          segment.start = region.start;
+          segment.end = region.end;
+          segment.loop = segmentMetadata.loop;
+          parsed.segments.push_back(segment);
+        }
+
+        std::sort(parsed.segments.begin(), parsed.segments.end(),
+                  [](const LayoutSegment& left, const LayoutSegment& right) {
+                    if (left.start != right.start) return left.start < right.start;
+                    return left.id < right.id;
+                  });
+
+        for (std::size_t segmentIndex = 1; segmentIndex < parsed.segments.size();
+             segmentIndex += 1) {
+          const LayoutSegment& previous = parsed.segments[segmentIndex - 1];
+          const LayoutSegment& current = parsed.segments[segmentIndex];
+          if (current.start < previous.end) {
+            layout.errors.push_back("segments \"" + previous.id + "\" and \"" +
+                                    current.id + "\" overlap in event \"" + entry.name +
+                                    "\"");
+          }
+        }
+
+        if (parsed.type == "action" && !parsed.segments.empty()) {
+          layout.warnings.push_back("action event \"" + entry.name +
+                                    "\" has segment metadata; action events have no segments");
+        } else if (parsed.type == "timeline") {
+          if (parsed.segments.empty()) {
+            layout.warnings.push_back("timeline event \"" + entry.name +
+                                      "\" has no segments");
+          } else if (parsed.startSegmentId.empty()) {
+            layout.errors.push_back("timeline event \"" + entry.name +
+                                    "\" has segments but no start segment");
+          } else if (segmentIds.find(parsed.startSegmentId) == segmentIds.end()) {
+            layout.errors.push_back("start segment \"" + parsed.startSegmentId +
+                                    "\" is not one of the event's segments");
+          }
+        }
 
         bank.events.push_back(parsed);
         event = &bank.events.back();
@@ -188,6 +291,19 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
     }
   }
 
+  if (timelineEvents > 0) {
+    for (const auto& region : regions) {
+      const auto usage = regionUsage.find(region.guid);
+      if (usage == regionUsage.end()) {
+        layout.warnings.push_back("region \"" + region.name + "\" (" + region.guid +
+                                  ") is not assigned to any timeline event");
+      } else if (usage->second > 1) {
+        layout.warnings.push_back("region \"" + region.name +
+                                  "\" is used by more than one event");
+      }
+    }
+  }
+
   return layout;
 }
 
@@ -200,6 +316,18 @@ std::string describeLayout(const ProjectLayout& layout) {
 
     for (const auto& event : bank.events) {
       out << "    event \"" << event.name << "\" (" << event.type << ") [" << event.id << "]\n";
+
+      if (!event.segments.empty()) {
+        out << std::fixed << std::setprecision(3);
+        out << "      start segment: "
+            << (event.startSegmentId.empty() ? "(none)" : event.startSegmentId) << "\n";
+        for (const auto& segment : event.segments) {
+          out << "      segment \"" << segment.name << "\" [" << segment.id << "] "
+              << segment.start << "-" << segment.end;
+          if (segment.loop) out << " loop";
+          out << "\n";
+        }
+      }
 
       const auto layer = [&out](const LayoutLayer& value, const char* indent) {
         const bool playlist = value.laneCount > 1 || value.fixedLanes > 1;

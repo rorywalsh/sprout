@@ -132,18 +132,41 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Bank | `SPROUT_PARAM_<name>` | Bank-scoped parameter value (format lands with T083) |
 | Event | `SPROUT_EVENT_ID` | Stable generated id, unique within its bank |
 | Event | `SPROUT_EVENT_TYPE` | `action` or `timeline` |
-| Segment | `SPROUT_SEGMENT_ID` | Stable id for a region-derived segment |
-| Segment | `SPROUT_SEGMENT_LOOP` | `0` or `1` |
+| Event | `SPROUT_START_SEGMENT` | Segment id the timeline starts in |
+| Event | `SPROUT_SEGMENT_ID:<guid>` | Segment id for the region with that GUID (braces stripped) |
+| Event | `SPROUT_SEGMENT_LOOP:<guid>` | `0` or `1` for that region |
 
 Values are validated on load and reported against the named track or region; nothing is repaired
 silently. Invalid ids, an unknown event type, and duplicate bank/event ids are **errors** that block
 export. A missing bank name falls back to the track name and a missing event type falls back to
-`action`, each with an explicit warning. Segment region mapping arrives with T069; the metadata
-round-trip is already unit-tested.
+`action`, each with an explicit warning. Segment metadata lives on the event track because REAPER
+regions have no `P_EXT` state; region names and bounds are still read live from REAPER.
 
 This is the manual acceptance step for T067/T068: create a bank and both event types, optionally
 hand-edit a key to a bad value, then inspect the layout and confirm the console names the exact
 problem. CI builds both targets and runs the metadata, layout and model tests.
+
+## Segments (timeline events)
+
+REAPER regions are the only source of segment times (EXP-4). The workflow is:
+
+1. Draw a region for each segment over the event's timeline.
+2. Select a track inside the timeline event (a layer track is fine), then select one or more regions
+   — or put the edit cursor inside a region.
+3. Run **Sprout: Assign selected region as segment**. A segment id is generated from the region name,
+   collision-checked within the event, and the first assignment also becomes the start segment.
+4. Use **Sprout: Toggle segment loop** and **Sprout: Set start segment** to finish the graph;
+   **Sprout: Clear segment** removes the mapping for the chosen region.
+
+Segment ids and loop flags are stored on the event track, keyed by region GUID. Region names, start
+and end stay in REAPER, so moving or renaming a region updates the segment without editing metadata.
+**Sprout: Inspect layout** prints the segments and validates them: overlapping regions, duplicate
+segment ids, an unknown start segment, and regions assigned to more than one event are reported
+against the event and region. Unassigned regions are listed as warnings when the project has a
+timeline event.
+
+The recent region/marker API is resolved at load. On an older REAPER build that lacks it, the
+extension still loads and the segment actions report that region authoring is unavailable.
 
 ## The extension is missing from REAPER
 
@@ -177,22 +200,23 @@ Layers and lanes are different things, and the difference controls where gain li
 
 `test-project/sprout-timeline.rpp` is a four-stem timeline event built this way; open it and run
 **Sprout: Inspect layout** to see four layers. `test-project/sprout-layout.rpp` shows the playlist
-case, with three variations in fixed lanes on one layer.
+case, with three variations in fixed lanes on one layer. `test-project/sprout-segments.rpp` focuses
+on a three-segment timeline graph with a loop and a gap.
 
 ## Layout
 
 | Path | Purpose |
 | :--- | :--- |
 | `src/entry.cpp` | Entry point, action/menu registration, capability logging |
-| `src/authoring.cpp` | Bank/event creation: IDs, folder depth, colours, metadata |
+| `src/authoring.cpp` | Bank/event creation and segment assignment: IDs, depth, colours, metadata |
 | `src/ui.cpp` | Placeholder dock window (SWELL on macOS, Win32 on Windows) |
 | `src/capabilities.cpp` | Platform and architecture probes |
 | `src/model/` | Portable bank model: loading, selection, scatter, transport, envelopes |
 | `src/metadata/` | Canonical metadata keys, validation and serialise/deserialise round-trip |
-| `src/layout/` | Portable authoring-layout parser (banks, events, groups, layers, lanes) |
-| `src/reaper_layout.cpp` | REAPER track snapshot adapter for the layout parser |
+| `src/layout/` | Portable authoring-layout parser (banks, events, segments, groups, layers, lanes) |
+| `src/reaper_layout.cpp` | REAPER track and region snapshot adapter for the layout parser |
 | `tests/model_tests.cpp` | Model checks against the conformance fixtures |
 | `tests/metadata_tests.cpp` | Metadata key rules, validation messages and round-trip |
-| `tests/layout_tests.cpp` | Layout checks for multi-bank, orphan, group and lane cases |
+| `tests/layout_tests.cpp` | Layout checks for banks, events, segments, groups and lanes |
 | `cmake/FetchDependencies.cmake` | Pinned SDK/WDL fetches |
 | `.github/workflows/native.yml` | macOS universal + Windows MSVC matrix |

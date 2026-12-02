@@ -57,6 +57,19 @@ bool isValidEventType(const std::string& value) {
   return value == "action" || value == "timeline";
 }
 
+std::string normaliseRegionGuid(const std::string& guid) {
+  std::string normalised;
+  normalised.reserve(guid.size());
+  for (const char character : guid) {
+    if (character != '{' && character != '}') normalised.push_back(character);
+  }
+  return normalised;
+}
+
+std::string regionScopedKey(const char* key, const std::string& regionGuid) {
+  return std::string(key) + ":" + regionGuid;
+}
+
 void parseBank(const Fields& fields, BankMetadata& bank, std::vector<Issue>& issues) {
   bank = BankMetadata{};
 

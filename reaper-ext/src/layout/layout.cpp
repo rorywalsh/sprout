@@ -7,6 +7,9 @@
 #include <random>
 #include <set>
 #include <sstream>
+#include <utility>
+
+#include "metadata/metadata.h"
 
 namespace sprout::layout {
 namespace {
@@ -29,6 +32,18 @@ LayoutLayer layerOf(const TrackSnapshot& track) {
 }
 
 bool isFolder(const TrackSnapshot& track) { return track.folderDelta > 0; }
+
+void addIssues(ProjectLayout& layout, const std::string& context,
+               const std::vector<metadata::Issue>& issues) {
+  for (const auto& issue : issues) {
+    std::string text = context + issue.message;
+    if (issue.severity == metadata::Severity::Error) {
+      layout.errors.push_back(std::move(text));
+    } else {
+      layout.warnings.push_back(std::move(text));
+    }
+  }
+}
 
 }  // namespace
 
@@ -53,16 +68,23 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
     // the final scan reports it. Everything else top-level is a bank folder.
     if (!track.eventId.empty() && track.bankId.empty()) continue;
 
-    if (track.bankId.empty()) {
-      layout.errors.push_back("bank folder \"" + track.name +
-                              "\" has no bank id; export will refuse it");
-    } else if (!bankIds.insert(track.bankId).second) {
-      layout.errors.push_back("bank id \"" + track.bankId + "\" is used by more than one bank");
+    metadata::Fields bankFields;
+    if (!track.bankId.empty()) bankFields[metadata::kBankIdKey] = track.bankId;
+    if (!track.bankName.empty()) bankFields[metadata::kBankNameKey] = track.bankName;
+
+    metadata::BankMetadata bankMetadata;
+    std::vector<metadata::Issue> bankIssues;
+    metadata::parseBank(bankFields, bankMetadata, bankIssues);
+    addIssues(layout, "bank folder \"" + track.name + "\": ", bankIssues);
+
+    if (!bankMetadata.id.empty() && !bankIds.insert(bankMetadata.id).second) {
+      layout.errors.push_back("bank id \"" + bankMetadata.id +
+                              "\" is used by more than one bank");
     }
 
     LayoutBank bank;
-    bank.id = track.bankId.empty() ? "(no id)" : track.bankId;
-    bank.name = track.bankName.empty() ? track.name : track.bankName;
+    bank.id = bankMetadata.id.empty() ? "(no id)" : bankMetadata.id;
+    bank.name = bankMetadata.name.empty() ? track.name : bankMetadata.name;
     consumed[index] = true;
 
     std::set<std::string> eventIds;
@@ -80,22 +102,27 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
         group = nullptr;
         warnedNestedGroup = false;
 
+        metadata::Fields eventFields;
+        if (!entry.eventId.empty()) eventFields[metadata::kEventIdKey] = entry.eventId;
+        if (!entry.eventType.empty()) {
+          eventFields[metadata::kEventTypeKey] = entry.eventType;
+        }
+
+        metadata::EventMetadata eventMetadata;
+        std::vector<metadata::Issue> eventIssues;
+        metadata::parseEvent(eventFields, eventMetadata, eventIssues);
+        addIssues(layout, "event \"" + entry.name + "\": ", eventIssues);
+
+        if (!eventMetadata.id.empty() && !eventIds.insert(eventMetadata.id).second) {
+          layout.errors.push_back("event id \"" + eventMetadata.id +
+                                  "\" is used by more than one event in bank \"" +
+                                  bank.name + "\"");
+        }
+
         LayoutEvent parsed;
-        parsed.id = entry.eventId.empty() ? "(no id)" : entry.eventId;
+        parsed.id = eventMetadata.id.empty() ? "(no id)" : eventMetadata.id;
         parsed.name = entry.name;
-        parsed.type = entry.eventType.empty() ? "action" : entry.eventType;
-        if (entry.eventId.empty()) {
-          layout.errors.push_back("event folder \"" + entry.name +
-                                  "\" has no event id; export will refuse it");
-        } else if (!eventIds.insert(entry.eventId).second) {
-          layout.errors.push_back("event id \"" + entry.eventId +
-                                  "\" is used by more than one event in bank \"" + bank.name +
-                                  "\"");
-        }
-        if (entry.eventType.empty()) {
-          layout.warnings.push_back("event \"" + entry.name +
-                                    "\" has no type; treating it as an action event");
-        }
+        parsed.type = eventMetadata.type.empty() ? "action" : eventMetadata.type;
 
         bank.events.push_back(parsed);
         event = &bank.events.back();

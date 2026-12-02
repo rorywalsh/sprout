@@ -120,11 +120,30 @@ arrives with the layer/group tools. Empty banks and events are represented as or
 tracks until they gain children, and the parser accepts both shapes. Run **Sprout: Inspect layout**
 after creating a bank and an event to confirm the tree.
 
-Missing bank/event IDs and orphan events are **errors** that block export; a missing event type is a
-warning and falls back to `action`. T068 adds the full metadata round-trip.
+## Metadata
 
-This is the manual acceptance step for T067: create a bank and both event types, then inspect the
-tree. CI builds both targets and runs the portable layout and model tests.
+Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the exporter emits
+(EXP-5, EXP-26). There is no second, hidden representation:
+
+| Scope | Key | Meaning |
+| :--- | :--- | :--- |
+| Bank | `SPROUT_BANK_ID` | Stable generated id, unique across the export set |
+| Bank | `SPROUT_BANK_NAME` | Human bank name used for the slug and `bank.json` |
+| Bank | `SPROUT_PARAM_<name>` | Bank-scoped parameter value (format lands with T083) |
+| Event | `SPROUT_EVENT_ID` | Stable generated id, unique within its bank |
+| Event | `SPROUT_EVENT_TYPE` | `action` or `timeline` |
+| Segment | `SPROUT_SEGMENT_ID` | Stable id for a region-derived segment |
+| Segment | `SPROUT_SEGMENT_LOOP` | `0` or `1` |
+
+Values are validated on load and reported against the named track or region; nothing is repaired
+silently. Invalid ids, an unknown event type, and duplicate bank/event ids are **errors** that block
+export. A missing bank name falls back to the track name and a missing event type falls back to
+`action`, each with an explicit warning. Segment region mapping arrives with T069; the metadata
+round-trip is already unit-tested.
+
+This is the manual acceptance step for T067/T068: create a bank and both event types, optionally
+hand-edit a key to a bad value, then inspect the layout and confirm the console names the exact
+problem. CI builds both targets and runs the metadata, layout and model tests.
 
 ## The extension is missing from REAPER
 
@@ -169,9 +188,11 @@ case, with three variations in fixed lanes on one layer.
 | `src/ui.cpp` | Placeholder dock window (SWELL on macOS, Win32 on Windows) |
 | `src/capabilities.cpp` | Platform and architecture probes |
 | `src/model/` | Portable bank model: loading, selection, scatter, transport, envelopes |
+| `src/metadata/` | Canonical metadata keys, validation and serialise/deserialise round-trip |
 | `src/layout/` | Portable authoring-layout parser (banks, events, groups, layers, lanes) |
 | `src/reaper_layout.cpp` | REAPER track snapshot adapter for the layout parser |
 | `tests/model_tests.cpp` | Model checks against the conformance fixtures |
+| `tests/metadata_tests.cpp` | Metadata key rules, validation messages and round-trip |
 | `tests/layout_tests.cpp` | Layout checks for multi-bank, orphan, group and lane cases |
 | `cmake/FetchDependencies.cmake` | Pinned SDK/WDL fetches |
 | `.github/workflows/native.yml` | macOS universal + Windows MSVC matrix |

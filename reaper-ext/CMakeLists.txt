@@ -62,8 +62,12 @@ target_include_directories(sprout_model SYSTEM PRIVATE
 )
 target_include_directories(sprout_model PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
+add_library(sprout_metadata STATIC src/metadata/metadata.cpp)
+target_include_directories(sprout_metadata PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+
 add_library(sprout_layout STATIC src/layout/layout.cpp)
 target_include_directories(sprout_layout PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(sprout_layout PUBLIC sprout_metadata)
 
 enable_testing()
 add_executable(sprout_model_tests tests/model_tests.cpp)
@@ -77,6 +81,10 @@ target_compile_definitions(sprout_model_tests PRIVATE
 target_include_directories(sprout_model_tests SYSTEM PRIVATE "${WDL_SOURCE_DIR}/WDL")
 
 add_test(NAME model COMMAND sprout_model_tests)
+
+add_executable(sprout_metadata_tests tests/metadata_tests.cpp)
+target_link_libraries(sprout_metadata_tests PRIVATE sprout_metadata)
+add_test(NAME metadata COMMAND sprout_metadata_tests)
 
 add_executable(sprout_layout_tests tests/layout_tests.cpp)
 target_link_libraries(sprout_layout_tests PRIVATE sprout_layout)

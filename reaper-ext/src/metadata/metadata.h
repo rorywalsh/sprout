@@ -1,0 +1,75 @@
+#pragma once
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace sprout::metadata {
+
+// Canonical metadata keys, without REAPER's "P_EXT:" prefix. These are the only
+// names the exporter emits, so a hand-edited project and an authored one cannot
+// drift apart (EXP-5).
+inline constexpr const char* kBankIdKey = "SPROUT_BANK_ID";
+inline constexpr const char* kBankNameKey = "SPROUT_BANK_NAME";
+inline constexpr const char* kEventIdKey = "SPROUT_EVENT_ID";
+inline constexpr const char* kEventTypeKey = "SPROUT_EVENT_TYPE";
+inline constexpr const char* kSegmentIdKey = "SPROUT_SEGMENT_ID";
+inline constexpr const char* kSegmentLoopKey = "SPROUT_SEGMENT_LOOP";
+
+// Bank parameters are one key per parameter: SPROUT_PARAM_<name> = <value>.
+// The value format belongs to the bank inspector (T083); metadata round-trips
+// it verbatim so authoring and export agree.
+inline constexpr const char* kBankParameterPrefix = "SPROUT_PARAM_";
+
+/** A flat bag of canonical key/value metadata, as read from P_EXT state. */
+using Fields = std::map<std::string, std::string>;
+
+enum class Severity { Warning, Error };
+
+struct Issue {
+  Severity severity = Severity::Error;
+  std::string key;
+  std::string message;
+};
+
+struct BankMetadata {
+  std::string id;
+  std::string name;
+  /** Parameter name (the SPROUT_PARAM_ suffix) to its serialised value. */
+  Fields parameters;
+};
+
+struct EventMetadata {
+  std::string id;
+  std::string type;
+};
+
+struct SegmentMetadata {
+  std::string id;
+  bool loop = false;
+};
+
+/** Canonical schema `Id` rule (BANK-9): 1..128 chars, letter/digit first. */
+bool isValidId(const std::string& value);
+
+/** Canonical schema `ParameterName` rule (PAR-2). */
+bool isValidParameterName(const std::string& value);
+
+/** `action` or `timeline`; empty is not valid. */
+bool isValidEventType(const std::string& value);
+
+/**
+ * Validate and decode metadata. Values are copied through unchanged so callers
+ * can show the bad value; problems are appended to `issues` and never repaired
+ * silently (EXP-5).
+ */
+void parseBank(const Fields& fields, BankMetadata& bank, std::vector<Issue>& issues);
+void parseEvent(const Fields& fields, EventMetadata& event, std::vector<Issue>& issues);
+void parseSegment(const Fields& fields, SegmentMetadata& segment, std::vector<Issue>& issues);
+
+/** Emit the canonical keys for a value; round-trips through the parsers above. */
+Fields serialise(const BankMetadata& bank);
+Fields serialise(const EventMetadata& event);
+Fields serialise(const SegmentMetadata& segment);
+
+}  // namespace sprout::metadata

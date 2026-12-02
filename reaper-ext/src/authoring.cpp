@@ -4,15 +4,18 @@
 #include <vector>
 
 #include "layout/layout.h"
+#include "metadata/metadata.h"
 #include "reaper_api.h"
 
 namespace sprout::authoring {
 namespace {
 
-constexpr const char* kBankIdKey = "P_EXT:SPROUT_BANK_ID";
-constexpr const char* kBankNameKey = "P_EXT:SPROUT_BANK_NAME";
-constexpr const char* kEventIdKey = "P_EXT:SPROUT_EVENT_ID";
-constexpr const char* kEventTypeKey = "P_EXT:SPROUT_EVENT_TYPE";
+std::string extensionKey(const char* key) { return std::string("P_EXT:") + key; }
+
+const std::string kBankIdKey = extensionKey(metadata::kBankIdKey);
+const std::string kBankNameKey = extensionKey(metadata::kBankNameKey);
+const std::string kEventIdKey = extensionKey(metadata::kEventIdKey);
+const std::string kEventTypeKey = extensionKey(metadata::kEventTypeKey);
 
 bool hasCoreApi() {
   return CountTracks != nullptr && GetTrack != nullptr && InsertTrackAtIndex != nullptr &&
@@ -20,16 +23,16 @@ bool hasCoreApi() {
          GetSetMediaTrackInfo_String != nullptr;
 }
 
-std::string readString(MediaTrack* track, const char* key) {
+std::string readString(MediaTrack* track, const std::string& key) {
   char buffer[512] = {};
   if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return {};
-  if (!GetSetMediaTrackInfo_String(track, key, buffer, false)) return {};
+  if (!GetSetMediaTrackInfo_String(track, key.c_str(), buffer, false)) return {};
   return std::string(buffer);
 }
 
-void writeString(MediaTrack* track, const char* key, const std::string& value) {
+void writeString(MediaTrack* track, const std::string& key, const std::string& value) {
   if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return;
-  GetSetMediaTrackInfo_String(track, key, const_cast<char*>(value.c_str()), true);
+  GetSetMediaTrackInfo_String(track, key.c_str(), const_cast<char*>(value.c_str()), true);
 }
 
 std::vector<int> readDeltas(int count) {

@@ -93,9 +93,9 @@ void testUnlabelledFolders() {
 
   const ProjectLayout layout = sprout::layout::detectLayout(tracks);
   CHECK(layout.banks.size() == 2);
-  CHECK(contains(layout.errors, "has no bank id"));
-  CHECK(contains(layout.errors, "has no event id"));
-  CHECK(contains(layout.warnings, "has no type"));
+  CHECK(contains(layout.errors, "missing or empty SPROUT_BANK_ID"));
+  CHECK(contains(layout.errors, "missing or empty SPROUT_EVENT_ID"));
+  CHECK(contains(layout.warnings, "missing or empty SPROUT_EVENT_TYPE"));
 }
 
 void testTrackOutsideEvent() {
@@ -228,6 +228,24 @@ void testTimelineLayerTracks() {
   CHECK(description.find("playlist") == std::string::npos);
 }
 
+void testInvalidMetadata() {
+  const std::vector<TrackSnapshot> tracks = {
+      {"Bad Bank", 1, "bad id", "", "", "", 0, 0, 0},
+      {"Bad Event", 1, "", "", "evt_bad", "music", 0, 0, 0},
+      {"lyr", -2, "", "", "", "", 1, 0, 0},
+  };
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(contains(layout.errors,
+                 "bank folder \"Bad Bank\": SPROUT_BANK_ID \"bad id\" is not a valid id"));
+  CHECK(contains(layout.errors,
+                 "event \"Bad Event\": SPROUT_EVENT_TYPE \"music\" must be action or "
+                 "timeline"));
+  CHECK(contains(layout.warnings,
+                 "bank folder \"Bad Bank\": missing or empty SPROUT_BANK_NAME"));
+  CHECK(sprout::layout::hasBlockingErrors(layout));
+}
+
 }  // namespace
 
 int main() {
@@ -240,6 +258,7 @@ int main() {
   testDuplicateEventIds();
   testNestedEvent();
   testEmptyBankAndEvent();
+  testInvalidMetadata();
   testTimelineLayerTracks();
 
   if (g_failures != 0) {

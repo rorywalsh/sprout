@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "metadata/metadata.h"
 #include "reaper_api.h"
 
 namespace sprout {
@@ -17,8 +18,9 @@ std::string trackName(MediaTrack* track) {
 }
 
 std::string extensionString(MediaTrack* track, const char* key) {
+  const std::string fullKey = std::string("P_EXT:") + key;
   char buffer[512] = {};
-  if (!GetSetMediaTrackInfo_String(track, key, buffer, false)) {
+  if (!GetSetMediaTrackInfo_String(track, fullKey.c_str(), buffer, false)) {
     return {};
   }
   return std::string(buffer);
@@ -36,10 +38,10 @@ std::vector<layout::TrackSnapshot> snapshotTracks() {
     layout::TrackSnapshot snapshot;
     snapshot.name = trackName(track);
     snapshot.folderDelta = static_cast<int>(GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH"));
-    snapshot.bankId = extensionString(track, "P_EXT:SPROUT_BANK_ID");
-    snapshot.bankName = extensionString(track, "P_EXT:SPROUT_BANK_NAME");
-    snapshot.eventId = extensionString(track, "P_EXT:SPROUT_EVENT_ID");
-    snapshot.eventType = extensionString(track, "P_EXT:SPROUT_EVENT_TYPE");
+    snapshot.bankId = extensionString(track, metadata::kBankIdKey);
+    snapshot.bankName = extensionString(track, metadata::kBankNameKey);
+    snapshot.eventId = extensionString(track, metadata::kEventIdKey);
+    snapshot.eventType = extensionString(track, metadata::kEventTypeKey);
 
     const int freeMode = static_cast<int>(GetMediaTrackInfo_Value(track, "I_FREEMODE"));
     snapshot.fixedLanes =

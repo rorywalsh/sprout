@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t067 (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t070 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with

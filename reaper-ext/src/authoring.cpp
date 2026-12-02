@@ -151,35 +151,17 @@ bool hasRegionApi() {
   return regions::available() && GetCursorPosition != nullptr;
 }
 
-std::string regionString(ProjectMarker* marker, const char* key) {
-  if (marker == nullptr || regions::getString == nullptr) return {};
-  char buffer[512] = {};
-  if (!regions::getString(nullptr, marker, key, buffer, false)) return {};
-  return std::string(buffer);
-}
-
-double regionValue(ProjectMarker* marker, const char* key) {
-  if (marker == nullptr || regions::getValue == nullptr) return 0;
-  return regions::getValue(nullptr, marker, key);
-}
-
 std::vector<RegionRef> allRegions() {
   std::vector<RegionRef> regions;
   if (!hasRegionApi()) return regions;
 
-  const int count = sprout::regions::getNum(nullptr);
-  regions.reserve(static_cast<std::size_t>(count));
-
-  for (int index = 0; index < count; index += 1) {
-    ProjectMarker* marker = sprout::regions::get(nullptr, index, nullptr);
-    if (marker == nullptr || regionValue(marker, "B_ISREGION") == 0) continue;
-
+  for (const auto& info : sprout::regions::listRegions()) {
     RegionRef region;
-    region.guid = metadata::normaliseRegionGuid(regionString(marker, "GUID"));
-    region.name = regionString(marker, "P_NAME");
-    region.start = regionValue(marker, "D_STARTPOS");
-    region.end = regionValue(marker, "D_ENDPOS");
-    region.selected = regionValue(marker, "B_UISEL") != 0;
+    region.guid = metadata::normaliseRegionGuid(info.guid);
+    region.name = info.name;
+    region.start = info.start;
+    region.end = info.end;
+    region.selected = info.selected;
     if (!region.guid.empty()) regions.push_back(region);
   }
 

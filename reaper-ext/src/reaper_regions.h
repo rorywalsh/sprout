@@ -1,26 +1,33 @@
 #pragma once
 
-#include "platform.h"
+#include <string>
+#include <vector>
 
-class ProjectMarker;
+#include "platform.h"
 
 namespace sprout::regions {
 
-// Region/marker APIs introduced in recent REAPER 7 builds. They are resolved
-// with GetFunc rather than REAPERAPI_WANT_*, so an older REAPER still loads the
-// extension and simply reports that segment authoring is unavailable.
-using NumFn = int (*)(ReaProject*);
-using GetFn = ProjectMarker* (*)(ReaProject*, int, const char*);
-using ValueFn = double (*)(ReaProject*, ProjectMarker*, const char*);
-using StringFn = bool (*)(ReaProject*, ProjectMarker*, const char*, char*, bool);
+struct RegionInfo {
+  /** REAPER region GUID, still wrapped in braces. */
+  std::string guid;
+  std::string name;
+  double start = 0;
+  double end = 0;
+  /** Always false on REAPER builds without the modern selection API. */
+  bool selected = false;
+};
 
-extern NumFn getNum;
-extern GetFn get;
-extern ValueFn getValue;
-extern StringFn getString;
+/**
+ * Every project region, in project order. Uses the modern region/marker API
+ * when present and falls back to EnumProjectMarkers3 + MARKER_GUID on older
+ * builds (REAPER 7.34 and earlier). Empty when neither path is available.
+ */
+std::vector<RegionInfo> listRegions();
 
-void load(reaper_plugin_info_t* rec);
-
+/** True when regions can be enumerated by at least one API path. */
 bool available();
+
+/** Resolve the modern region API with GetFunc; call on plugin load/unload. */
+void load(reaper_plugin_info_t* rec);
 
 }  // namespace sprout::regions

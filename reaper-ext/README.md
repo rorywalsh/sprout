@@ -165,8 +165,9 @@ segment ids, an unknown start segment, and regions assigned to more than one eve
 against the event and region. Unassigned regions are listed as warnings when the project has a
 timeline event.
 
-The recent region/marker API is resolved at load. On an older REAPER build that lacks it, the
-extension still loads and the segment actions report that region authoring is unavailable.
+The modern region API is resolved at load. REAPER 7.34 and older fall back to the legacy marker
+APIs: regions are then chosen by the edit cursor (those builds have no region-selection query), but
+assignment, loop flags, the start segment and validation all work the same.
 
 ## The extension is missing from REAPER
 

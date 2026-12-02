@@ -22,6 +22,9 @@
 #define REAPERAPI_WANT_GetSelectedTrack
 #define REAPERAPI_WANT_SetEditCurPos
 #define REAPERAPI_WANT_GetCursorPosition
+#define REAPERAPI_WANT_CountProjectMarkers
+#define REAPERAPI_WANT_EnumProjectMarkers3
+#define REAPERAPI_WANT_GetSetProjectInfo_String
 #define REAPERAPI_WANT_Undo_BeginBlock
 #define REAPERAPI_WANT_Undo_EndBlock
 #define REAPERAPI_WANT_UpdateArrange

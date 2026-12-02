@@ -28,20 +28,6 @@ std::string extensionString(MediaTrack* track, const char* key) {
   return std::string(buffer);
 }
 
-std::string regionString(ProjectMarker* marker, const char* key) {
-  if (marker == nullptr || regions::getString == nullptr) return {};
-  char buffer[512] = {};
-  if (!regions::getString(nullptr, marker, key, buffer, false)) {
-    return {};
-  }
-  return std::string(buffer);
-}
-
-double regionValue(ProjectMarker* marker, const char* key) {
-  if (marker == nullptr || regions::getValue == nullptr) return 0;
-  return regions::getValue(nullptr, marker, key);
-}
-
 std::vector<layout::TrackSnapshot> snapshotTracks(
     const std::vector<layout::RegionSnapshot>& regions) {
   std::vector<layout::TrackSnapshot> snapshots;
@@ -98,25 +84,15 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
 
 std::vector<layout::RegionSnapshot> snapshotRegions() {
   std::vector<layout::RegionSnapshot> regions;
-  if (!sprout::regions::available()) return regions;
-
-  const int count = sprout::regions::getNum(nullptr);
-  regions.reserve(static_cast<std::size_t>(count));
-
-  for (int index = 0; index < count; index += 1) {
-    ProjectMarker* marker = sprout::regions::get(nullptr, index, nullptr);
-    if (marker == nullptr) continue;
-    if (regionValue(marker, "B_ISREGION") == 0) continue;
-
+  for (const auto& info : sprout::regions::listRegions()) {
     layout::RegionSnapshot region;
-    region.guid = metadata::normaliseRegionGuid(regionString(marker, "GUID"));
-    region.name = regionString(marker, "P_NAME");
-    region.start = regionValue(marker, "D_STARTPOS");
-    region.end = regionValue(marker, "D_ENDPOS");
+    region.guid = metadata::normaliseRegionGuid(info.guid);
+    region.name = info.name;
+    region.start = info.start;
+    region.end = info.end;
     if (region.guid.empty()) continue;  // without a GUID the segment cannot be keyed
     regions.push_back(std::move(region));
   }
-
   return regions;
 }
 

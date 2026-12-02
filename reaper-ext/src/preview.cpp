@@ -27,6 +27,7 @@ struct SavedMute {
 struct PreviewPlaylistLayer {
   MediaTrack* track = nullptr;
   std::string layerId;
+  std::string layerName;
   model::Playlist playlist;
   std::map<std::string, int> laneById;
   std::map<std::string, std::string> nameById;
@@ -263,7 +264,7 @@ void applyPlaylistPass(int pass) {
     if (ShowConsoleMsg != nullptr && !result.picks.empty()) {
       std::string message =
           "Sprout: preview pass " + std::to_string(pass + 1) + ", layer \"" +
-          layer.layerId + "\" -> ";
+          (layer.layerName.empty() ? layer.layerId : layer.layerName) + "\" -> ";
       for (std::size_t index = 0; index < result.picks.size(); index += 1) {
         if (index > 0) message += ", ";
         const auto name = layer.nameById.find(result.picks[index].id);
@@ -303,6 +304,7 @@ void buildPlaylists(const layout::LayoutEvent& event) {
     PreviewPlaylistLayer preview;
     preview.track = track;
     preview.layerId = layer.id;
+    preview.layerName = layer.name;
     preview.playlist.mode = playlistMode(layer.playlistMode);
     preview.playlist.avoidImmediateRepeat = layer.avoidImmediateRepeat;
     preview.playlist.cooldownSec = layer.playlistCooldownSec;

@@ -1,0 +1,253 @@
+#include "export/manifest.h"
+
+#include <algorithm>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
+#include <vector>
+
+namespace sprout::exporting {
+namespace {
+
+std::string jsonString(const std::string& value) {
+  std::ostringstream out;
+  out << '"';
+  for (const unsigned char character : value) {
+    switch (character) {
+      case '"':
+        out << "\\\"";
+        break;
+      case '\\':
+        out << "\\\\";
+        break;
+      case '\b':
+        out << "\\b";
+        break;
+      case '\f':
+        out << "\\f";
+        break;
+      case '\n':
+        out << "\\n";
+        break;
+      case '\r':
+        out << "\\r";
+        break;
+      case '\t':
+        out << "\\t";
+        break;
+      default:
+        if (character < 0x20) {
+          out << "\\u" << std::hex << std::setw(4) << std::setfill('0')
+              << static_cast<int>(character) << std::dec;
+        } else {
+          out << static_cast<char>(character);
+        }
+    }
+  }
+  out << '"';
+  return out.str();
+}
+
+std::string number(double value) {
+  std::ostringstream out;
+  out << std::setprecision(9) << value;
+  return out.str();
+}
+
+std::vector<const layout::LayoutLayer*> allLayers(const layout::LayoutEvent& event) {
+  std::vector<const layout::LayoutLayer*> layers;
+  for (const auto& layer : event.layers) layers.push_back(&layer);
+  for (const auto& group : event.groups) {
+    for (const auto& layer : group.layers) layers.push_back(&layer);
+  }
+  return layers;
+}
+
+double eventDuration(const layout::LayoutEvent& event,
+                     const std::vector<const layout::LayoutLayer*>& layers) {
+  (void)layers;
+  double duration = 0;
+  for (const auto& segment : event.segments) {
+    duration = std::max(duration, segment.end);
+  }
+  return duration;
+}
+
+}  // namespace
+
+std::string variationKey(const std::string& eventSlug, const std::string& layerSlug,
+                         const std::string& variationSlug) {
+  return eventSlug + "__" + layerSlug + "__" + variationSlug;
+}
+
+bool writeBankManifest(const layout::LayoutBank& bank,
+                       const std::filesystem::path& bankDirectory,
+                       const std::map<std::string, std::string>& variationAudio,
+                       std::string& error) {
+  error.clear();
+  if (bank.id.empty() || bank.id == "(no id)") {
+    error = "bank \"" + bank.name + "\" has no stable id";
+    return false;
+  }
+  if (bank.name.empty()) {
+    error = "bank folder has no name";
+    return false;
+  }
+  if (bank.events.empty()) {
+    error = "bank \"" + bank.name + "\" has no events";
+    return false;
+  }
+
+  std::ostringstream json;
+  json << "{\n";
+  json << "  \"schemaVersion\": \"1.0.0\",\n";
+  json << "  \"bankId\": " << jsonString(bank.id) << ",\n";
+  json << "  \"name\": " << jsonString(bank.name) << ",\n";
+  json << "  \"events\": [\n";
+
+  for (std::size_t eventIndex = 0; eventIndex < bank.events.size(); eventIndex += 1) {
+    const auto& event = bank.events[eventIndex];
+    const auto layers = allLayers(event);
+    if (layers.empty()) {
+      error = "event \"" + event.name + "\" has no layers";
+      return false;
+    }
+    if (event.type != "action" && event.type != "timeline") {
+      error = "event \"" + event.name + "\" has unsupported type \"" + event.type + "\"";
+      return false;
+    }
+
+    const double duration = eventDuration(event, layers);
+    if (event.type == "timeline") {
+      if (event.segments.empty()) {
+        error = "timeline event \"" + event.name + "\" has no segments";
+        return false;
+      }
+      if (event.startSegmentId.empty()) {
+        error = "timeline event \"" + event.name + "\" has no start segment";
+        return false;
+      }
+      if (duration <= 0) {
+        error = "timeline event \"" + event.name + "\" has no duration";
+        return false;
+      }
+    }
+
+    std::ostringstream layerJson;
+    for (std::size_t layerIndex = 0; layerIndex < layers.size(); layerIndex += 1) {
+      const auto& layer = *layers[layerIndex];
+      if (layer.id.empty() || layer.id == "(no id)") {
+        error = "layer \"" + layer.name + "\" has no stable id";
+        return false;
+      }
+      if (layer.variations.empty()) {
+        error = "layer \"" + layer.name + "\" has no audio";
+        return false;
+      }
+
+      layerJson << "      {\n";
+      layerJson << "        \"id\": " << jsonString(layer.id) << ",\n";
+      layerJson << "        \"name\": " << jsonString(layer.name) << ",\n";
+      layerJson << "        \"startTime\": 0,\n";
+      if (layer.gainDb != 0) {
+        layerJson << "        \"gainDb\": " << number(layer.gainDb) << ",\n";
+      }
+      if (layer.pan != 0) {
+        layerJson << "        \"pan\": " << number(layer.pan) << ",\n";
+      }
+
+      const auto audioFor = [&](const layout::LayoutVariation& variation,
+                                std::string& path) -> bool {
+        const std::string key = variationKey(event.slug, layer.slug, variation.slug);
+        const auto entry = variationAudio.find(key);
+        if (entry == variationAudio.end() || entry->second.empty()) {
+          error = "no staged audio for variation \"" + variation.name + "\"";
+          return false;
+        }
+        path = entry->second;
+        return true;
+      };
+
+      if (layer.mode == "audio") {
+        std::string path;
+        if (!audioFor(layer.variations.front(), path)) return false;
+        layerJson << "        \"audio\": " << jsonString(path) << "\n";
+      } else if (layer.mode == "playlist") {
+        layerJson << "        \"playlist\": {\n";
+        layerJson << "          \"mode\": \"random\",\n";
+        layerJson << "          \"avoidImmediateRepeat\": true,\n";
+        layerJson << "          \"items\": [\n";
+        for (std::size_t index = 0; index < layer.variations.size(); index += 1) {
+          const auto& variation = layer.variations[index];
+          std::string path;
+          if (!audioFor(variation, path)) return false;
+          layerJson << "            {\n";
+          layerJson << "              \"id\": " << jsonString(variation.id) << ",\n";
+          layerJson << "              \"audio\": " << jsonString(path) << ",\n";
+          layerJson << "              \"weight\": 1";
+          if (variation.gainDb != 0) {
+            layerJson << ",\n              \"gainDb\": " << number(variation.gainDb);
+          }
+          layerJson << "\n            }";
+          if (index + 1 < layer.variations.size()) layerJson << ',';
+          layerJson << "\n";
+        }
+        layerJson << "          ]\n        }\n";
+      } else if (layer.mode == "scatter") {
+        error = "layer \"" + layer.name +
+                "\" is a scatter pool; a per-layer span is not authored yet";
+        return false;
+      } else {
+        error = "layer \"" + layer.name + "\" is empty";
+        return false;
+      }
+
+      layerJson << "      }";
+      if (layerIndex + 1 < layers.size()) layerJson << ',';
+      layerJson << "\n";
+    }
+
+    json << "    {\n";
+    json << "      \"id\": " << jsonString(event.id) << ",\n";
+    json << "      \"name\": " << jsonString(event.name) << ",\n";
+    json << "      \"type\": " << jsonString(event.type) << ",\n";
+    if (event.type == "timeline") {
+      json << "      \"duration\": " << number(duration) << ",\n";
+      json << "      \"startSegmentId\": " << jsonString(event.startSegmentId) << ",\n";
+      json << "      \"segments\": [\n";
+      for (std::size_t index = 0; index < event.segments.size(); index += 1) {
+        const auto& segment = event.segments[index];
+        json << "        {\n";
+        json << "          \"id\": " << jsonString(segment.id) << ",\n";
+        json << "          \"name\": " << jsonString(segment.name) << ",\n";
+        json << "          \"start\": " << number(segment.start) << ",\n";
+        json << "          \"end\": " << number(segment.end) << ",\n";
+        json << "          \"loop\": " << (segment.loop ? "true" : "false") << "\n";
+        json << "        }";
+        if (index + 1 < event.segments.size()) json << ',';
+        json << "\n";
+      }
+      json << "      ],\n";
+    }
+    json << "      \"layers\": [\n" << layerJson.str() << "      ]\n";
+    json << "    }";
+    if (eventIndex + 1 < bank.events.size()) json << ',';
+    json << "\n";
+  }
+
+  json << "  ]\n}\n";
+
+  std::ofstream stream(bankDirectory / "bank.json", std::ios::trunc);
+  if (!stream) {
+    error = "could not write " + (bankDirectory / "bank.json").string();
+    return false;
+  }
+  stream << json.str();
+  if (!stream) {
+    error = "failed while writing " + (bankDirectory / "bank.json").string();
+    return false;
+  }
+  return true;
+}
+
+}  // namespace sprout::exporting

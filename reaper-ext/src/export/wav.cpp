@@ -168,7 +168,7 @@ bool verifyWav(const std::string& path, int expectedChannels, int expectedSample
     error = path + " is not 24-bit PCM";
     return false;
   }
-  if (channels != expectedChannels) {
+  if (expectedChannels > 0 && channels != expectedChannels) {
     error = path + " has " + std::to_string(channels) + " channel(s), expected " +
             std::to_string(expectedChannels);
     return false;

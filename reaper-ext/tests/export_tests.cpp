@@ -2,13 +2,18 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
 #include <vector>
 
+#include "export/manifest.h"
 #include "export/plan.h"
 #include "export/wav.h"
+#include "model/model.h"
 
 namespace {
+
+namespace layout = sprout::layout;
 
 int g_failures = 0;
 
@@ -172,6 +177,10 @@ void testPublishStagedBank() {
     stream << "Sprout staging\n";
   }
   {
+    std::ofstream stream(staging / "core" / "bank.json");
+    stream << "{}\n";
+  }
+  {
     std::ofstream stream(destination / "core" / "audio" / "old.wav", std::ios::binary);
     stream << "old audio";
   }
@@ -192,9 +201,151 @@ void testPublishStagedBank() {
   CHECK(!std::filesystem::exists(destination / "core" / "audio" / "old.wav"));
   CHECK(std::filesystem::exists(destination / "core" / "unrelated.txt"));
   CHECK(std::filesystem::exists(destination / "core" / "staging.txt"));
+  CHECK(std::filesystem::exists(destination / "core" / "bank.json"));
 
   CHECK(!sprout::exporting::publishStagedBank(staging, destination, "music", error));
   CHECK(!error.empty());
+
+  std::filesystem::remove_all(directory);
+}
+
+void testManifest() {
+  const std::filesystem::path directory = testDirectory();
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  layout::LayoutBank bank;
+  bank.id = "bank_core";
+  bank.name = "Core";
+  bank.slug = "core";
+
+  layout::LayoutEvent action;
+  action.id = "evt_step";
+  action.slug = "footstep";
+  action.name = "Footstep";
+  action.type = "action";
+
+  layout::LayoutLayer steps;
+  steps.id = "lyr_footsteps";
+  steps.slug = "footsteps";
+  steps.name = "Footsteps";
+  steps.mode = "playlist";
+  steps.gainDb = -1;
+  for (int index = 0; index < 2; index += 1) {
+    layout::LayoutVariation variation;
+    variation.id = "var_" + std::to_string(index);
+    variation.slug = index == 0 ? "one" : "two";
+    variation.name = variation.slug;
+    variation.audio = "source.ogg";
+    variation.lane = index;
+    variation.length = 0.8;
+    variation.gainDb = index == 0 ? 0 : -6;
+    steps.variations.push_back(variation);
+  }
+  action.layers.push_back(steps);
+  bank.events.push_back(action);
+
+  layout::LayoutEvent timeline;
+  timeline.id = "evt_music";
+  timeline.slug = "music";
+  timeline.name = "Music";
+  timeline.type = "timeline";
+  timeline.startSegmentId = "seg_intro";
+  timeline.segments.push_back({"seg_intro", "Intro", "region", 0, 8, true});
+
+  layout::LayoutLayer bed;
+  bed.id = "lyr_bed";
+  bed.slug = "bed";
+  bed.name = "Bed";
+  bed.mode = "audio";
+  layout::LayoutVariation bedVariation;
+  bedVariation.id = "var_bed";
+  bedVariation.slug = "bed";
+  bedVariation.name = "bed";
+  bedVariation.audio = "bed.ogg";
+  bedVariation.length = 8;
+  bed.variations.push_back(bedVariation);
+  timeline.layers.push_back(bed);
+  bank.events.push_back(timeline);
+
+  std::map<std::string, std::string> audio;
+  audio["footstep__footsteps__one"] = "audio/footstep__footsteps__one.wav";
+  audio["footstep__footsteps__two"] = "audio/footstep__footsteps__two.wav";
+  audio["music__bed__bed"] = "audio/music__bed__bed.wav";
+
+  std::string error;
+  CHECK(sprout::exporting::writeBankManifest(bank, directory, audio, error));
+  CHECK(error.empty());
+
+  sprout::model::Bank parsed;
+  std::string parseError;
+  CHECK(sprout::model::loadBankFile((directory / "bank.json").string(), parsed, parseError));
+  CHECK(parseError.empty());
+  CHECK(parsed.bankId == "bank_core");
+  CHECK(parsed.events.size() == 2);
+  CHECK(parsed.events[0].layers.size() == 1);
+  CHECK(parsed.events[0].layers[0].playlist.has_value());
+  CHECK(parsed.events[0].layers[0].playlist->items.size() == 2);
+  CHECK(parsed.events[0].layers[0].playlist->items[1].gainDb == -6);
+  CHECK(parsed.events[1].segments.size() == 1);
+  CHECK(parsed.events[1].segments[0].loop);
+  CHECK(parsed.events[1].duration == 8);
+
+  std::filesystem::remove_all(directory);
+}
+
+void testPublishStagedSet() {
+  const std::filesystem::path directory = testDirectory();
+  std::filesystem::remove_all(directory);
+
+  const std::filesystem::path staging = directory / "staging";
+  const std::filesystem::path destination = directory / "destination";
+  std::filesystem::create_directories(staging / "core" / "audio");
+  std::filesystem::create_directories(staging / "music" / "audio");
+  std::filesystem::create_directories(destination / "core" / "audio");
+  std::filesystem::create_directories(destination / "music" / "audio");
+
+  const auto write = [](const std::filesystem::path& path, const std::string& text) {
+    std::ofstream stream(path, std::ios::binary);
+    stream << text;
+  };
+
+  write(staging / "core" / "audio" / "new-core.wav", "new core");
+  write(staging / "core" / "bank.json", "{\"bankId\":\"core\"}");
+  write(staging / "music" / "audio" / "new-music.wav", "new music");
+  write(staging / "music" / "bank.json", "{\"bankId\":\"music\"}");
+  write(destination / "core" / "audio" / "old-core.wav", "old core");
+  write(destination / "music" / "audio" / "old-music.wav", "old music");
+  write(destination / "music" / "unrelated.txt", "keep me");
+
+  std::string error;
+  CHECK(sprout::exporting::publishStagedSet(staging, destination, {"core", "music"},
+                                            error));
+  CHECK(error.empty());
+  CHECK(std::filesystem::exists(destination / "core" / "audio" / "new-core.wav"));
+  CHECK(!std::filesystem::exists(destination / "core" / "audio" / "old-core.wav"));
+  CHECK(std::filesystem::exists(destination / "music" / "audio" / "new-music.wav"));
+  CHECK(std::filesystem::exists(destination / "music" / "unrelated.txt"));
+  CHECK(std::filesystem::exists(destination / "core" / "bank.json"));
+
+  bool hasBackup = false;
+  for (const auto& entry : std::filesystem::directory_iterator(destination)) {
+    if (entry.path().filename().string().rfind(".sprout-backup-", 0) == 0) {
+      hasBackup = true;
+    }
+  }
+  CHECK(!hasBackup);
+
+  // A missing staged bank must leave both destinations untouched.
+  std::filesystem::remove_all(staging / "core" / "audio");
+  write(destination / "core" / "audio" / "sentinel-core.wav", "sentinel core");
+  write(destination / "music" / "audio" / "sentinel-music.wav", "sentinel music");
+
+  CHECK(!sprout::exporting::publishStagedSet(staging, destination, {"core", "music"},
+                                             error));
+  CHECK(!error.empty());
+  CHECK(std::filesystem::exists(destination / "core" / "audio" / "sentinel-core.wav"));
+  CHECK(std::filesystem::exists(destination / "music" / "audio" / "sentinel-music.wav"));
 
   std::filesystem::remove_all(directory);
 }
@@ -208,6 +359,8 @@ int main() {
   testHashAndNames();
   testBankSelection();
   testPublishStagedBank();
+  testPublishStagedSet();
+  testManifest();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d export check(s) failed\n", g_failures);

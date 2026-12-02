@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t072 (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t073 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -223,10 +223,16 @@ for the bake because the bank carries those as layer/variation gain.
    directories replaced.
 4. Pick the destination root in the folder dialog.
 
-The export renders each selected bank into `build/export-staging` and publishes its `audio/` plus
-`staging.txt` under `<destination>/<slug>/`. It removes and replaces only the Sprout `audio/`
-directory and `staging.txt`; unrelated files in the same directory are never deleted. `bank.json`,
-validation and the atomic multi-bank swap arrive with T073/T084.
+The export renders each selected bank into `build/export-staging`, writes `bank.json`, `audio/` and
+`staging.txt`, then validates each manifest and every staged WAV before touching the destination.
+All selected banks are staged and validated first; publishing then swaps them as a set with backups
+and rollback, preserving unrelated files in each bundle directory. A failure in any bank leaves the
+previous set untouched.
+
+The native gate currently checks manifest parseability, non-empty events and 48 kHz WAV headers. The
+shared conformance validator and manifest support for groups, FX, parameters and scatter spans are
+still pending T073/T084; unsupported layouts block with a message rather than writing a partial
+bundle.
 
 ## The extension is missing from REAPER
 

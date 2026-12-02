@@ -10,7 +10,7 @@
 #include "ui.h"
 
 namespace {
-constexpr const char* kVersion = "0.1.0-t072";
+constexpr const char* kVersion = "0.1.0-t073";
 
 reaper_plugin_info_t* g_reaper = nullptr;
 int g_show_command = 0;

@@ -159,6 +159,168 @@ bool publishStagedBank(const std::filesystem::path& stagingRoot,
     }
   }
 
+  const std::filesystem::path stagingManifest = stagingRoot / slug / "bank.json";
+  if (std::filesystem::is_regular_file(stagingManifest, code)) {
+    std::filesystem::copy_file(
+        stagingManifest, destination / "bank.json",
+        std::filesystem::copy_options::overwrite_existing, code);
+    if (code) {
+      error = "could not copy bank.json: " + code.message();
+      return false;
+    }
+  }
+
+  return true;
+}
+
+namespace {
+
+bool isSproutEntry(const std::filesystem::path& path) {
+  const std::string name = path.filename().string();
+  return name == "audio" || name == "bank.json" || name == "staging.txt";
+}
+
+bool copyUnrelatedEntries(const std::filesystem::path& backup,
+                          const std::filesystem::path& destination,
+                          std::string& error) {
+  std::error_code code;
+  if (!std::filesystem::is_directory(backup, code)) return true;
+
+  for (const auto& entry : std::filesystem::directory_iterator(backup, code)) {
+    if (code) break;
+    if (isSproutEntry(entry.path())) continue;
+    std::filesystem::copy(entry.path(), destination / entry.path().filename(),
+                          std::filesystem::copy_options::recursive |
+                              std::filesystem::copy_options::overwrite_existing,
+                          code);
+    if (code) break;
+  }
+  if (code) {
+    error = "could not preserve unrelated files: " + code.message();
+    return false;
+  }
+  return true;
+}
+
+struct BackupEntry {
+  std::string slug;
+  std::filesystem::path path;
+  bool existed = false;
+};
+
+}  // namespace
+
+bool publishStagedSet(const std::filesystem::path& stagingRoot,
+                      const std::filesystem::path& destinationRoot,
+                      const std::vector<std::string>& slugs, std::string& error) {
+  error.clear();
+  if (slugs.empty()) {
+    error = "no banks selected";
+    return false;
+  }
+
+  std::set<std::string> unique;
+  for (const auto& slug : slugs) {
+    if (slug.empty()) {
+      error = "bank slug is empty";
+      return false;
+    }
+    if (!unique.insert(slug).second) {
+      error = "duplicate bank slug \"" + slug + "\" in export set";
+      return false;
+    }
+  }
+
+  std::error_code code;
+  for (const auto& slug : slugs) {
+    if (!std::filesystem::is_directory(stagingRoot / slug / "audio", code)) {
+      error = "staged bank \"" + slug + "\" has no audio; nothing published";
+      return false;
+    }
+    if (!std::filesystem::is_regular_file(stagingRoot / slug / "bank.json", code)) {
+      error = "staged bank \"" + slug + "\" has no bank.json; nothing published";
+      return false;
+    }
+  }
+
+  std::filesystem::create_directories(destinationRoot, code);
+  if (code) {
+    error = "could not create " + destinationRoot.string() + ": " + code.message();
+    return false;
+  }
+
+  std::vector<BackupEntry> backups;
+  int counter = 0;
+
+  for (const auto& slug : slugs) {
+    const std::filesystem::path destination = destinationRoot / slug;
+    BackupEntry backup;
+    backup.slug = slug;
+    if (std::filesystem::exists(destination, code)) {
+      std::filesystem::path candidate;
+      do {
+        counter += 1;
+        candidate = destinationRoot /
+                    (".sprout-backup-" + slug + "-" + std::to_string(counter));
+      } while (std::filesystem::exists(candidate, code));
+
+      std::filesystem::rename(destination, candidate, code);
+      if (code) {
+        error = "could not back up " + destination.string() + ": " + code.message();
+        for (const auto& previous : backups) {
+          if (previous.existed) {
+            std::error_code restoreCode;
+            std::filesystem::rename(previous.path,
+                                    destinationRoot / previous.slug, restoreCode);
+          }
+        }
+        return false;
+      }
+      backup.path = candidate;
+      backup.existed = true;
+    }
+    backups.push_back(backup);
+  }
+
+  for (std::size_t index = 0; index < slugs.size(); index += 1) {
+    if (!publishStagedBank(stagingRoot, destinationRoot, slugs[index], error)) {
+      for (std::size_t published = 0; published <= index; published += 1) {
+        std::error_code cleanup;
+        std::filesystem::remove_all(destinationRoot / slugs[published], cleanup);
+      }
+      for (const auto& backup : backups) {
+        if (!backup.existed) continue;
+        std::error_code restoreCode;
+        std::filesystem::rename(backup.path, destinationRoot / backup.slug, restoreCode);
+      }
+      error = "publish failed, previous set restored: " + error;
+      return false;
+    }
+  }
+
+  for (const auto& backup : backups) {
+    if (!backup.existed) continue;
+    if (!copyUnrelatedEntries(backup.path, destinationRoot / backup.slug, error)) {
+      for (const auto& slug : slugs) {
+        std::error_code cleanup;
+        std::filesystem::remove_all(destinationRoot / slug, cleanup);
+      }
+      for (const auto& entry : backups) {
+        if (!entry.existed) continue;
+        std::error_code restoreCode;
+        std::filesystem::rename(entry.path, destinationRoot / entry.slug, restoreCode);
+      }
+      error = "publish failed, previous set restored: " + error;
+      return false;
+    }
+  }
+
+  for (const auto& backup : backups) {
+    if (!backup.existed) continue;
+    std::error_code cleanup;
+    std::filesystem::remove_all(backup.path, cleanup);
+  }
+
   return true;
 }
 

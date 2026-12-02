@@ -1,5 +1,7 @@
 #include "reaper_layout.h"
 
+#include <algorithm>
+#include <cmath>
 #include <set>
 #include <sstream>
 #include <string>
@@ -67,6 +69,12 @@ std::string baseName(const std::string& path) {
   return name;
 }
 
+double linearToDb(double linear) {
+  const double magnitude = std::fabs(linear);
+  if (magnitude <= 1e-7) return -96;
+  return std::max(-96.0, std::min(24.0, 20.0 * std::log10(magnitude)));
+}
+
 std::string takeSourceFile(MediaItem_Take* take) {
   if (take == nullptr || GetMediaItemTake_Source == nullptr ||
       GetMediaSourceFileName == nullptr) {
@@ -115,6 +123,9 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.layerId = extensionString(track, metadata::kLayerIdKey);
     if (snapshot.layerId.empty()) snapshot.layerId = trackGuid(track);
     snapshot.trackFxCount = TrackFX_GetCount != nullptr ? TrackFX_GetCount(track) : 0;
+    snapshot.gainDb = linearToDb(GetMediaTrackInfo_Value(track, "D_VOL"));
+    snapshot.pan =
+        std::max(-1.0, std::min(1.0, GetMediaTrackInfo_Value(track, "D_PAN")));
 
     if (!snapshot.eventId.empty()) {
       snapshot.startSegmentId = extensionString(track, metadata::kStartSegmentKey);
@@ -168,6 +179,12 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
         variation.playrate = GetMediaItemTakeInfo_Value(take, "D_PLAYRATE");
         if (variation.playrate <= 0) variation.playrate = 1;
         if (TakeFX_GetCount != nullptr) variation.takeFxCount = TakeFX_GetCount(take);
+
+        const double itemVolume = GetMediaItemInfo_Value(item, "D_VOL");
+        const double takeVolume = GetMediaItemTakeInfo_Value(take, "D_VOL");
+        variation.gainDb = linearToDb(itemVolume * takeVolume);
+        variation.pan = std::max(
+            -1.0, std::min(1.0, GetMediaItemTakeInfo_Value(take, "D_PAN")));
       }
       snapshot.variations.push_back(variation);
     }

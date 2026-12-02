@@ -67,7 +67,7 @@ target_include_directories(sprout_model PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src"
 add_library(sprout_metadata STATIC src/metadata/metadata.cpp)
 target_include_directories(sprout_metadata PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
-add_library(sprout_export STATIC src/export/wav.cpp src/export/plan.cpp)
+add_library(sprout_export STATIC src/export/wav.cpp src/export/plan.cpp src/export/manifest.cpp)
 target_include_directories(sprout_export PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 add_library(sprout_layout STATIC src/layout/layout.cpp)
@@ -92,7 +92,7 @@ target_link_libraries(sprout_metadata_tests PRIVATE sprout_metadata)
 add_test(NAME metadata COMMAND sprout_metadata_tests)
 
 add_executable(sprout_export_tests tests/export_tests.cpp)
-target_link_libraries(sprout_export_tests PRIVATE sprout_export)
+target_link_libraries(sprout_export_tests PRIVATE sprout_export sprout_model)
 add_test(NAME export COMMAND sprout_export_tests)
 
 add_executable(sprout_layout_tests tests/layout_tests.cpp)

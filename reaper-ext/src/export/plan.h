@@ -37,4 +37,13 @@ bool publishStagedBank(const std::filesystem::path& stagingRoot,
                        const std::filesystem::path& destinationRoot,
                        const std::string& slug, std::string& error);
 
+/**
+ * Publish several staged banks as one set. All staging bundles are checked
+ * before any destination is touched; on failure the previous directories are
+ * restored.
+ */
+bool publishStagedSet(const std::filesystem::path& stagingRoot,
+                      const std::filesystem::path& destinationRoot,
+                      const std::vector<std::string>& slugs, std::string& error);
+
 }  // namespace sprout::exporting

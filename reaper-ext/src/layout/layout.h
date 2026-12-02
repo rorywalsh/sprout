@@ -38,6 +38,9 @@ struct LayoutVariation {
   /** Source length in seconds, before any item trimming. */
   double sourceLength = 0;
   int takeFxCount = 0;
+  /** Item/take gain and take pan, applied by the runtime. */
+  double gainDb = 0;
+  double pan = 0;
   /** Opaque MediaItem* for the extension; null in portable tests. */
   void* item = nullptr;
 };
@@ -68,6 +71,9 @@ struct TrackSnapshot {
   int trackFxCount = 0;
   /** FX on any folder ancestor (group or event folder). */
   int parentFxCount = 0;
+  /** Track fader/pan, carried into the bank as layer gain/pan. */
+  double gainDb = 0;
+  double pan = 0;
 };
 
 struct LayoutLayer {
@@ -81,6 +87,8 @@ struct LayoutLayer {
   int fixedLanes = 0;
   int trackFxCount = 0;
   int parentFxCount = 0;
+  double gainDb = 0;
+  double pan = 0;
   std::vector<LayoutVariation> variations;
 };
 

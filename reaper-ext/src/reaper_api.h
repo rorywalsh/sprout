@@ -38,6 +38,7 @@
 #define REAPERAPI_WANT_GetSet_LoopTimeRange
 #define REAPERAPI_WANT_GetSetRepeat
 #define REAPERAPI_WANT_GetPlayState
+#define REAPERAPI_WANT_GetPlayPosition
 #define REAPERAPI_WANT_CountProjectMarkers
 #define REAPERAPI_WANT_EnumProjectMarkers3
 #define REAPERAPI_WANT_GetSetProjectInfo_String
@@ -60,6 +61,7 @@
 #define REAPERAPI_WANT_GetUserFileName
 #define REAPERAPI_WANT_ShowMessageBox
 #define REAPERAPI_WANT_UpdateArrange
+#define REAPERAPI_WANT_UpdateTimeline
 #define REAPERAPI_WANT_ShowConsoleMsg
 
 #include "reaper_plugin_functions.h"

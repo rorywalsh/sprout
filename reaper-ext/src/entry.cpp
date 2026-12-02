@@ -269,6 +269,9 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
   (void)instance;
 
   if (rec == nullptr) {
+    if (g_reaper != nullptr) {
+      g_reaper->Register("-timer", reinterpret_cast<void*>(sprout::preview::timerTick));
+    }
     sprout::regions::load(nullptr);
     g_reaper = nullptr;
     return 0;
@@ -290,6 +293,7 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
 
   registerActions();
   rec->Register("hookcustommenu", reinterpret_cast<void*>(menuHook));
+  rec->Register("timer", reinterpret_cast<void*>(sprout::preview::timerTick));
 
   if (AddExtensionsMainMenu != nullptr) AddExtensionsMainMenu();
 

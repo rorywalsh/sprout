@@ -233,6 +233,9 @@ void testManifest() {
   steps.name = "Footsteps";
   steps.mode = "playlist";
   steps.gainDb = -1;
+  steps.playlistMode = "shuffle";
+  steps.playlistCooldownSec = 2;
+  steps.avoidImmediateRepeat = false;
   for (int index = 0; index < 2; index += 1) {
     layout::LayoutVariation variation;
     variation.id = "var_" + std::to_string(index);
@@ -242,6 +245,8 @@ void testManifest() {
     variation.lane = index;
     variation.length = 0.8;
     variation.gainDb = index == 0 ? 0 : -6;
+    variation.weight = index == 0 ? 2 : 0.5;
+    variation.cooldownSec = index == 0 ? -1 : 1.5;
     steps.variations.push_back(variation);
   }
   action.layers.push_back(steps);
@@ -287,7 +292,14 @@ void testManifest() {
   CHECK(parsed.events.size() == 2);
   CHECK(parsed.events[0].layers.size() == 1);
   CHECK(parsed.events[0].layers[0].playlist.has_value());
+  CHECK(parsed.events[0].layers[0].playlist->mode ==
+        sprout::model::PlaylistMode::Shuffle);
+  CHECK(parsed.events[0].layers[0].playlist->cooldownSec == 2);
+  CHECK(!parsed.events[0].layers[0].playlist->avoidImmediateRepeat);
   CHECK(parsed.events[0].layers[0].playlist->items.size() == 2);
+  CHECK(parsed.events[0].layers[0].playlist->items[0].weight == 2);
+  CHECK(parsed.events[0].layers[0].playlist->items[1].cooldownSec.has_value());
+  CHECK(*parsed.events[0].layers[0].playlist->items[1].cooldownSec == 1.5);
   CHECK(parsed.events[0].layers[0].playlist->items[1].gainDb == -6);
   CHECK(parsed.events[1].segments.size() == 1);
   CHECK(parsed.events[1].segments[0].loop);

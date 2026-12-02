@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <set>
 #include <sstream>
 #include <string>
@@ -75,6 +76,13 @@ double linearToDb(double linear) {
   return std::max(-96.0, std::min(24.0, 20.0 * std::log10(magnitude)));
 }
 
+double parseDouble(const std::string& text, double fallback) {
+  if (text.empty()) return fallback;
+  char* end = nullptr;
+  const double value = std::strtod(text.c_str(), &end);
+  return end == text.c_str() ? fallback : value;
+}
+
 std::string takeSourceFile(MediaItem_Take* take) {
   if (take == nullptr || GetMediaItemTake_Source == nullptr ||
       GetMediaSourceFileName == nullptr) {
@@ -126,6 +134,15 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.gainDb = linearToDb(GetMediaTrackInfo_Value(track, "D_VOL"));
     snapshot.pan =
         std::max(-1.0, std::min(1.0, GetMediaTrackInfo_Value(track, "D_PAN")));
+    const std::string playlistMode =
+        extensionString(track, metadata::kPlaylistModeKey);
+    snapshot.playlistMode = playlistMode.empty() ? "random" : playlistMode;
+    snapshot.playlistCooldownSec = parseDouble(
+        extensionString(track, metadata::kPlaylistCooldownKey), 0.0);
+    const std::string avoidRepeat =
+        extensionString(track, metadata::kPlaylistAvoidRepeatKey);
+    snapshot.avoidImmediateRepeat =
+        avoidRepeat != "0" && avoidRepeat != "false";
 
     if (!snapshot.eventId.empty()) {
       snapshot.startSegmentId = extensionString(track, metadata::kStartSegmentKey);
@@ -185,6 +202,12 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
         variation.gainDb = linearToDb(itemVolume * takeVolume);
         variation.pan = std::max(
             -1.0, std::min(1.0, GetMediaItemTakeInfo_Value(take, "D_PAN")));
+        const std::string weight =
+            itemExtensionString(item, metadata::kVariationWeightKey);
+        if (!weight.empty()) variation.weight = parseDouble(weight, 1.0);
+        const std::string cooldown =
+            itemExtensionString(item, metadata::kVariationCooldownKey);
+        if (!cooldown.empty()) variation.cooldownSec = parseDouble(cooldown, -1.0);
       }
       snapshot.variations.push_back(variation);
     }

@@ -174,8 +174,13 @@ bool writeBankManifest(const layout::LayoutBank& bank,
         layerJson << "        \"audio\": " << jsonString(path) << "\n";
       } else if (layer.mode == "playlist") {
         layerJson << "        \"playlist\": {\n";
-        layerJson << "          \"mode\": \"random\",\n";
-        layerJson << "          \"avoidImmediateRepeat\": true,\n";
+        layerJson << "          \"mode\": " << jsonString(layer.playlistMode) << ",\n";
+        layerJson << "          \"avoidImmediateRepeat\": "
+                  << (layer.avoidImmediateRepeat ? "true" : "false") << ",\n";
+        if (layer.playlistCooldownSec > 0) {
+          layerJson << "          \"cooldownSec\": " << number(layer.playlistCooldownSec)
+                    << ",\n";
+        }
         layerJson << "          \"items\": [\n";
         for (std::size_t index = 0; index < layer.variations.size(); index += 1) {
           const auto& variation = layer.variations[index];
@@ -184,9 +189,13 @@ bool writeBankManifest(const layout::LayoutBank& bank,
           layerJson << "            {\n";
           layerJson << "              \"id\": " << jsonString(variation.id) << ",\n";
           layerJson << "              \"audio\": " << jsonString(path) << ",\n";
-          layerJson << "              \"weight\": 1";
+          layerJson << "              \"weight\": " << number(variation.weight);
           if (variation.gainDb != 0) {
             layerJson << ",\n              \"gainDb\": " << number(variation.gainDb);
+          }
+          if (variation.cooldownSec >= 0) {
+            layerJson << ",\n              \"cooldownSec\": "
+                      << number(variation.cooldownSec);
           }
           layerJson << "\n            }";
           if (index + 1 < layer.variations.size()) layerJson << ',';

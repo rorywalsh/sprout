@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t075 (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t076 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -138,8 +138,13 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Event | `SPROUT_SEGMENT_LOOP:<guid>` | `0` or `1` for that region |
 | Layer | `SPROUT_LAYER_ID` | Stable generated id, unique within the event |
 | Layer | `SPROUT_LAYER_SLUG` | Stable export slug, unique within the event |
+| Layer | `SPROUT_PLAYLIST_MODE` | `random`, `shuffle`, `round_robin` or `concurrent` |
+| Layer | `SPROUT_PLAYLIST_COOLDOWN` | Playlist cooldown in seconds |
+| Layer | `SPROUT_PLAYLIST_AVOID_REPEAT` | `1` or `0` |
 | Variation (item) | `SPROUT_VARIATION_ID` | Stable generated id, unique within the layer |
 | Variation (item) | `SPROUT_VARIATION_SLUG` | Stable export slug, unique within the layer |
+| Variation (item) | `SPROUT_VARIATION_WEIGHT` | Playlist weight, greater than zero |
+| Variation (item) | `SPROUT_VARIATION_COOLDOWN` | Per-variation cooldown override |
 
 Values are validated on load and reported against the named track or region; nothing is repaired
 silently. Invalid ids, an unknown event type, and duplicate bank/event ids are **errors** that block
@@ -261,6 +266,17 @@ preview.
 The console reports the event name, how many other tracks were isolated, the loop range and whether
 playback started. If you see no change, check that the selected track is inside an event and that the
 console line is not an error.
+
+Playlist layers are switched from the shared C++ selection model on every loop pass: weights,
+cooldown and `avoidImmediateRepeat` come from the layer/variation `P_EXT` keys above. The active
+fixed lane changes to the selected variation and the console logs the pick, for example:
+
+```
+Sprout: preview pass 2, layer "lyr_footsteps" -> variation-28
+```
+
+Lane play states are saved on preview start and restored on stop. `concurrent` playlists keep all
+variations playing. Scatter realisation is T077.
 
 ## The extension is missing from REAPER
 

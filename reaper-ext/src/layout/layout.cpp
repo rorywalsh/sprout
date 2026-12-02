@@ -57,6 +57,9 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
   layer.parentFxCount = track.parentFxCount;
   layer.gainDb = track.gainDb;
   layer.pan = track.pan;
+  layer.playlistMode = track.playlistMode;
+  layer.playlistCooldownSec = track.playlistCooldownSec;
+  layer.avoidImmediateRepeat = track.avoidImmediateRepeat;
 
   layer.id = track.layerId.empty() ? "(no id)" : track.layerId;
   if (track.layerId.empty()) {
@@ -86,6 +89,21 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
     layer.mode = "empty";
   }
 
+  if (layer.mode == "playlist") {
+    const std::string& mode = layer.playlistMode;
+    if (mode != "random" && mode != "shuffle" && mode != "round_robin" &&
+        mode != "concurrent") {
+      layout.errors.push_back("layer \"" + track.name + "\": " +
+                              metadata::kPlaylistModeKey + " \"" + mode +
+                              "\" must be random, shuffle, round_robin or concurrent");
+    }
+    if (layer.playlistCooldownSec < 0) {
+      layout.errors.push_back("layer \"" + track.name + "\": " +
+                              metadata::kPlaylistCooldownKey +
+                              " must be zero or positive");
+    }
+  }
+
   std::set<std::string> variationSlugs;
   std::set<int> lanes;
 
@@ -113,6 +131,16 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
 
     if (variation.audio.empty()) {
       layout.errors.push_back(variationContext + " has no audio source");
+    }
+    if (source.weight <= 0) {
+      layout.errors.push_back(variationContext + ": " +
+                              metadata::kVariationWeightKey +
+                              " must be greater than zero");
+    }
+    if (source.cooldownSec != -1 && source.cooldownSec < 0) {
+      layout.errors.push_back(variationContext + ": " +
+                              metadata::kVariationCooldownKey +
+                              " must be zero or positive (omit to inherit)");
     }
 
     if (layer.mode == "playlist" && !lanes.insert(variation.lane).second) {

@@ -41,6 +41,9 @@ struct LayoutVariation {
   /** Item/take gain and take pan, applied by the runtime. */
   double gainDb = 0;
   double pan = 0;
+  /** Playlist weight and optional per-variation cooldown (-1 = inherit). */
+  double weight = 1;
+  double cooldownSec = -1;
   /** Opaque MediaItem* for the extension; null in portable tests. */
   void* item = nullptr;
 };
@@ -74,6 +77,10 @@ struct TrackSnapshot {
   /** Track fader/pan, carried into the bank as layer gain/pan. */
   double gainDb = 0;
   double pan = 0;
+  /** Playlist settings, defaulted when the track has no metadata. */
+  std::string playlistMode = "random";
+  double playlistCooldownSec = 0;
+  bool avoidImmediateRepeat = true;
 };
 
 struct LayoutLayer {
@@ -89,6 +96,9 @@ struct LayoutLayer {
   int parentFxCount = 0;
   double gainDb = 0;
   double pan = 0;
+  std::string playlistMode = "random";
+  double playlistCooldownSec = 0;
+  bool avoidImmediateRepeat = true;
   std::vector<LayoutVariation> variations;
 };
 

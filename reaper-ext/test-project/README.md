@@ -23,6 +23,18 @@ This project starts **without Sprout metadata** to exercise adoption. Run **Spro
 IDs** (or **Render bank to staging**, which prepares first) to assign bank/event/layer/variation IDs
 and slugs.
 
+The layer also carries playlist settings in `P_EXT`:
+
+```
+SPROUT_PLAYLIST_MODE random
+SPROUT_PLAYLIST_COOLDOWN 1.0
+SPROUT_PLAYLIST_AVOID_REPEAT 1
+```
+
+Previewing the event loops the footstep span and switches the active lane each pass; the console logs
+the chosen variation per pass. The one-second cooldown prevents the same variation from repeating
+immediately.
+
 ## `sprout-timeline.rpp` — a four-stem music bed
 
 ```

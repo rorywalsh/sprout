@@ -448,11 +448,16 @@ void testLayerSources() {
 
   tracks[3].layerId = "lyr_playlist";
   tracks[3].layerSlug = "playlist";
+  tracks[3].playlistMode = "shuffle";
+  tracks[3].playlistCooldownSec = 1.5;
+  tracks[3].avoidImmediateRepeat = false;
   tracks[3].variations = {
       {"var_p1", "one", "one", "one.ogg", 0, 0, 5},
       {"var_p2", "two", "two", "two.ogg", 1, 0, 5},
       {"var_p3", "three", "three", "three.ogg", 2, 0, 5},
   };
+  tracks[3].variations[0].weight = 2;
+  tracks[3].variations[1].cooldownSec = 1;
 
   tracks[4].layerId = "lyr_scatter";
   tracks[4].layerSlug = "scatter";
@@ -473,6 +478,11 @@ void testLayerSources() {
   CHECK(layers[0].variations.size() == 1);
   CHECK(layers[1].mode == "playlist");
   CHECK(layers[1].variations.size() == 3);
+  CHECK(layers[1].playlistMode == "shuffle");
+  CHECK(layers[1].playlistCooldownSec == 1.5);
+  CHECK(!layers[1].avoidImmediateRepeat);
+  CHECK(layers[1].variations[0].weight == 2);
+  CHECK(layers[1].variations[1].cooldownSec == 1);
   CHECK(layers[2].mode == "scatter");
   CHECK(layers[2].variations.size() == 3);
   CHECK(layers[2].parentFxCount == 1);

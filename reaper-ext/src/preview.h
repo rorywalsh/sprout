@@ -18,4 +18,7 @@ PreviewResult stop();
 /** Seek/loop to the selected region, or the event's start segment. */
 PreviewResult jump();
 
+/** REAPER timer callback: advance playlist variations on each loop pass. */
+void timerTick();
+
 }  // namespace sprout::preview

@@ -2,11 +2,15 @@
 
 #include <algorithm>
 #include <iomanip>
+#include <map>
+#include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "layout/layout.h"
+#include "model/model.h"
 #include "preview/plan.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
@@ -18,6 +22,16 @@ namespace {
 struct SavedMute {
   MediaTrack* track = nullptr;
   bool mute = false;
+};
+
+struct PreviewPlaylistLayer {
+  MediaTrack* track = nullptr;
+  std::string layerId;
+  model::Playlist playlist;
+  std::map<std::string, int> laneById;
+  std::map<std::string, std::string> nameById;
+  model::SelectionState state;
+  std::vector<std::pair<int, double>> savedLanes;
 };
 
 struct PreviewSession {
@@ -36,9 +50,15 @@ struct PreviewSession {
   bool hasSegment = false;
   double segmentStart = 0;
   double segmentEnd = 0;
+
+  std::vector<PreviewPlaylistLayer> playlists;
+  int pass = 0;
+  double lastPlayPosition = 0;
 };
 
 PreviewSession g_session;
+
+void restoreLaneStates();
 
 std::string extensionString(MediaTrack* track, const char* key) {
   if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return {};
@@ -124,6 +144,8 @@ void setLoop(double start, double end) {
 }
 
 void restoreProjectState() {
+  restoreLaneStates();
+
   for (auto iterator = g_session.mutes.rbegin(); iterator != g_session.mutes.rend();
        ++iterator) {
     if (SetMediaTrackInfo_Value != nullptr && iterator->track != nullptr) {
@@ -183,6 +205,141 @@ std::string formatSeconds(double value) {
   return out.str();
 }
 
+std::string laneKey(int lane) {
+  return "C_LANEPLAYS:" + std::to_string(lane);
+}
+
+double readLanePlay(MediaTrack* track, int lane) {
+  if (track == nullptr || GetMediaTrackInfo_Value == nullptr) return 0;
+  return GetMediaTrackInfo_Value(track, laneKey(lane).c_str());
+}
+
+void writeLanePlay(MediaTrack* track, int lane, double value) {
+  if (track == nullptr || SetMediaTrackInfo_Value == nullptr) return;
+  SetMediaTrackInfo_Value(track, laneKey(lane).c_str(), value);
+}
+
+model::PlaylistMode playlistMode(const std::string& value) {
+  if (value == "shuffle") return model::PlaylistMode::Shuffle;
+  if (value == "round_robin") return model::PlaylistMode::RoundRobin;
+  if (value == "concurrent") return model::PlaylistMode::Concurrent;
+  return model::PlaylistMode::Random;
+}
+
+void applyPlaylistPass(int pass) {
+  if (g_session.playlists.empty()) return;
+
+  const double duration = std::max(0.001, g_session.segmentEnd - g_session.segmentStart);
+  const std::string eventKey =
+      g_session.eventId.empty() ? "event" : g_session.eventId;
+
+  for (auto& layer : g_session.playlists) {
+    if (layer.playlist.items.empty() || layer.track == nullptr) continue;
+
+    model::SelectionRequest request;
+    request.items = &layer.playlist.items;
+    request.mode = layer.playlist.mode;
+    request.avoidImmediateRepeat = layer.playlist.avoidImmediateRepeat;
+    request.cooldownSec = layer.playlist.cooldownSec;
+    request.now = static_cast<double>(pass) * duration;
+
+    model::Rng rng(model::hashSeed(0, eventKey, layer.layerId, pass));
+    const model::SelectionResult result =
+        model::selectVariations(layer.state, request, rng);
+    layer.state = result.state;
+
+    for (const auto& saved : layer.savedLanes) {
+      writeLanePlay(layer.track, saved.first, 0.0);
+    }
+
+    for (const auto& pick : result.picks) {
+      const auto lane = layer.laneById.find(pick.id);
+      if (lane == layer.laneById.end()) continue;
+      const double plays =
+          layer.playlist.mode == model::PlaylistMode::Concurrent ? 2.0 : 1.0;
+      writeLanePlay(layer.track, lane->second, plays);
+    }
+
+    if (ShowConsoleMsg != nullptr && !result.picks.empty()) {
+      std::string message =
+          "Sprout: preview pass " + std::to_string(pass + 1) + ", layer \"" +
+          layer.layerId + "\" -> ";
+      for (std::size_t index = 0; index < result.picks.size(); index += 1) {
+        if (index > 0) message += ", ";
+        const auto name = layer.nameById.find(result.picks[index].id);
+        message += name != layer.nameById.end() ? name->second : result.picks[index].id;
+      }
+      ShowConsoleMsg((message + "\n").c_str());
+    }
+  }
+
+  if (UpdateTimeline != nullptr) UpdateTimeline();
+  if (UpdateArrange != nullptr) UpdateArrange();
+}
+
+void restoreLaneStates() {
+  for (const auto& layer : g_session.playlists) {
+    if (layer.track == nullptr) continue;
+    for (const auto& saved : layer.savedLanes) {
+      writeLanePlay(layer.track, saved.first, saved.second);
+    }
+  }
+  if (UpdateTimeline != nullptr) UpdateTimeline();
+  if (UpdateArrange != nullptr) UpdateArrange();
+}
+
+void buildPlaylists(const layout::LayoutEvent& event) {
+  const auto visit = [](const layout::LayoutLayer& layer) {
+    if (layer.mode != "playlist" || layer.variations.empty()) return;
+
+    MediaTrack* track = nullptr;
+    for (const auto& variation : layer.variations) {
+      if (variation.item == nullptr) continue;
+      track = GetMediaItem_Track(static_cast<MediaItem*>(variation.item));
+      if (track != nullptr) break;
+    }
+    if (track == nullptr) return;
+
+    PreviewPlaylistLayer preview;
+    preview.track = track;
+    preview.layerId = layer.id;
+    preview.playlist.mode = playlistMode(layer.playlistMode);
+    preview.playlist.avoidImmediateRepeat = layer.avoidImmediateRepeat;
+    preview.playlist.cooldownSec = layer.playlistCooldownSec;
+
+    std::set<int> lanes;
+    for (const auto& variation : layer.variations) {
+      model::PlaylistItem item;
+      item.id = variation.id;
+      item.audio = variation.audio;
+      item.weight = variation.weight;
+      item.gainDb = variation.gainDb;
+      item.pitchSemitones = 0;
+      if (variation.cooldownSec >= 0) item.cooldownSec = variation.cooldownSec;
+      preview.playlist.items.push_back(item);
+      preview.laneById[variation.id] = variation.lane;
+      preview.nameById[variation.id] =
+          variation.slug.empty() ? variation.name : variation.slug;
+      lanes.insert(variation.lane);
+    }
+
+    const int fixedLanes = static_cast<int>(
+        GetMediaTrackInfo_Value(track, "I_NUMFIXEDLANES"));
+    for (int lane = 0; lane < fixedLanes; lane += 1) lanes.insert(lane);
+
+    for (const int lane : lanes) {
+      preview.savedLanes.push_back({lane, readLanePlay(track, lane)});
+    }
+
+    g_session.playlists.push_back(preview);
+  };
+
+  for (const auto& layer : event.layers) visit(layer);
+  for (const auto& group : event.groups) {
+    for (const auto& layer : group.layers) visit(layer);
+  }
+}
+
 }  // namespace
 
 PreviewResult start() {
@@ -230,6 +387,7 @@ PreviewResult start() {
   g_session = PreviewSession{};
   g_session.eventTrack = eventTrack;
   g_session.eventId = eventId;
+  if (event != nullptr) buildPlaylists(*event);
   g_session.hasLoop = GetSet_LoopTimeRange != nullptr;
   if (GetSet_LoopTimeRange != nullptr) {
     GetSet_LoopTimeRange(false, true, &g_session.loopStart, &g_session.loopEnd, false);
@@ -275,6 +433,9 @@ PreviewResult start() {
   for (const int index : plan.unmute) saveMute(index, false);
 
   if (g_session.hasSegment) setLoop(g_session.segmentStart, g_session.segmentEnd);
+  g_session.pass = 0;
+  applyPlaylistPass(0);
+  if (g_session.hasSegment) g_session.lastPlayPosition = g_session.segmentStart;
   if (g_session.playState == 0 && Main_OnCommand != nullptr) {
     Main_OnCommand(1007, 0);  // Transport: Play
     g_session.startedPlayback = true;
@@ -290,6 +451,10 @@ PreviewResult start() {
   if (g_session.hasSegment) {
     message += "; looping " + formatSeconds(g_session.segmentStart) + "-" +
                formatSeconds(g_session.segmentEnd) + " s";
+  }
+  if (!g_session.playlists.empty()) {
+    message += "; switching " + std::to_string(g_session.playlists.size()) +
+               " playlist layer(s) per pass";
   }
   if (g_session.startedPlayback) message += "; playing";
   message += ".";
@@ -344,6 +509,9 @@ PreviewResult jump() {
 
     if (target != nullptr) {
       setLoop(target->start, target->end);
+      g_session.pass += 1;
+      applyPlaylistPass(g_session.pass);
+      g_session.lastPlayPosition = target->start;
       if (UpdateArrange != nullptr) UpdateArrange();
       return {true, "Sprout: preview jumped to \"" + target->name + "\"."};
     }
@@ -351,11 +519,29 @@ PreviewResult jump() {
 
   if (g_session.hasSegment) {
     setLoop(g_session.segmentStart, g_session.segmentEnd);
+    g_session.pass += 1;
+    applyPlaylistPass(g_session.pass);
+    g_session.lastPlayPosition = g_session.segmentStart;
     if (UpdateArrange != nullptr) UpdateArrange();
     return {true, "Sprout: preview jumped to the start segment."};
   }
 
   return {false, "Sprout: select a region or place the cursor inside one."};
+}
+
+void timerTick() {
+  if (!g_session.active || g_session.playlists.empty() || !g_session.hasSegment) {
+    return;
+  }
+  if (GetPlayState == nullptr || GetPlayPosition == nullptr) return;
+  if ((GetPlayState() & 1) == 0) return;
+
+  const double position = GetPlayPosition();
+  if (position + 0.05 < g_session.lastPlayPosition) {
+    g_session.pass += 1;
+    applyPlaylistPass(g_session.pass);
+  }
+  g_session.lastPlayPosition = position;
 }
 
 }  // namespace sprout::preview

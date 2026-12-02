@@ -27,6 +27,24 @@ endif()
 set(SPROUT_REAPER_USER_PLUGINS "${SPROUT_REAPER_USER_PLUGINS_DEFAULT}" CACHE PATH
   "REAPER UserPlugins directory for the post-build install (empty disables)")
 
+# CMake caches the first value, so a single `-DSPROUT_REAPER_USER_PLUGINS=` persists
+# across later configures. Warn instead of quietly building an extension REAPER never
+# loads. CI and unsupported platforms legitimately leave it empty.
+if(NOT SPROUT_REAPER_USER_PLUGINS AND NOT DEFINED ENV{CI})
+  if(SPROUT_REAPER_USER_PLUGINS_DEFAULT)
+    message(WARNING
+      "Sprout: SPROUT_REAPER_USER_PLUGINS is empty, so the extension will not be "
+      "copied into REAPER's UserPlugins folder and will not appear in REAPER. "
+      "Reconfigure with -DSPROUT_REAPER_USER_PLUGINS=\"${SPROUT_REAPER_USER_PLUGINS_DEFAULT}\" "
+      "(or set it in CMakeCache.txt) to enable the post-build copy, or pass an "
+      "explicit path for another REAPER install.")
+  else()
+    message(STATUS
+      "Sprout: no automatic REAPER UserPlugins directory for this platform; "
+      "install the built artifact by hand.")
+  endif()
+endif()
+
 set(SPROUT_SOURCES
   src/entry.cpp
   src/ui.cpp
@@ -113,6 +131,8 @@ target_compile_options(reaper_sprout PRIVATE
 )
 
 if(SPROUT_REAPER_USER_PLUGINS)
+  message(STATUS
+    "Sprout: post-build install enabled -> ${SPROUT_REAPER_USER_PLUGINS}")
   add_custom_command(TARGET reaper_sprout POST_BUILD
     COMMAND ${CMAKE_COMMAND}
       "-DSOURCE=$<TARGET_FILE:reaper_sprout>"

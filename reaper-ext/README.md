@@ -33,8 +33,20 @@ On developer machines the post-build step copies the artifact into the current u
 - macOS: `~/Library/Application Support/REAPER/UserPlugins/`
 - Windows: `%APPDATA%\REAPER\UserPlugins\`
 
+A successful configure prints `Sprout: post-build install enabled -> <path>` and a successful build
+prints `-- Sprout: installed <path>`. If configure instead warns that `SPROUT_REAPER_USER_PLUGINS`
+is empty, the copy is disabled and the extension will **not** appear in REAPER.
+
 CI skips this. To disable it locally, configure with
-`-DSPROUT_REAPER_USER_PLUGINS=`; to target another REAPER install, pass that path.
+`-DSPROUT_REAPER_USER_PLUGINS=`; to target another REAPER install, pass that path. Note that CMake
+caches the first value: passing the empty option once keeps it empty on later configures. Restore
+the default (or set a different path) explicitly:
+
+```sh
+cmake -S reaper-ext -B build/native -A x64 \
+  -DSPROUT_REAPER_USER_PLUGINS="$APPDATA/REAPER/UserPlugins"
+```
+
 A running REAPER on Windows can lock the DLL — the build warns and continues; close REAPER and
 rebuild to update it.
 
@@ -43,15 +55,20 @@ and the commit are in `cmake/FetchDependencies.cmake`; updating them is a review
 
 ## Load it in REAPER
 
-Copy the artifact into the per-user plug-ins folder:
+The build normally installs the artifact into the per-user plug-ins folder:
 
 - macOS: `~/Library/Application Support/REAPER/UserPlugins/reaper_sprout.dylib`
 - Windows: `%APPDATA%\REAPER\UserPlugins\reaper_sprout.dll`
 
-Restart REAPER. On load the extension logs a capability line to the REAPER console, for example:
+If the build did not install it (see the configure warning above), copy
+`build/native/reaper_sprout.dylib` / `build/native/Release/reaper_sprout.dll` there by hand.
+The extension is **64-bit only**, so it must match a 64-bit REAPER.
+
+Restart REAPER. On load the extension logs a line to the REAPER console (**View → Show console**),
+for example:
 
 ```
-Sprout native scaffold (macOS, arm64): extensions menu available, dock window available.
+Sprout native 0.1.0-t067 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -108,6 +125,24 @@ warning and falls back to `action`. T068 adds the full metadata round-trip.
 
 This is the manual acceptance step for T067: create a bank and both event types, then inspect the
 tree. CI builds both targets and runs the portable layout and model tests.
+
+## The extension is missing from REAPER
+
+Check these in order:
+
+1. **Did the build install it?** Configure must print
+   `Sprout: post-build install enabled -> <path>` and the build must print
+   `-- Sprout: installed <path>`. If configure warned that `SPROUT_REAPER_USER_PLUGINS` is empty,
+   the copy is disabled — reconfigure with an explicit path (see Build). The empty value is cached,
+   so fixing it requires passing the path again.
+2. **Is the file there?** `%APPDATA%\REAPER\UserPlugins\reaper_sprout.dll` on Windows,
+   `~/Library/Application Support/REAPER/UserPlugins/reaper_sprout.dylib` on macOS.
+3. **Did REAPER restart?** Plug-ins load only at startup. Close REAPER fully before rebuilding so
+   Windows can replace a locked DLL.
+4. **64-bit?** The artifact is x64 (macOS: universal). A 32-bit REAPER cannot load it.
+5. **Console output:** **View → Show console** should show the `Sprout native ...` line. Nothing
+   there means REAPER did not find or load the file.
+6. **Menu:** the actions live under **Extensions**.
 
 ## Layout
 

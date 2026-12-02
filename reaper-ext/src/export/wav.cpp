@@ -234,10 +234,14 @@ std::uint64_t outputFrameCount(double itemLength, double sourceLength,
   if (available <= 0) return 0;
 
   const double requested = itemLength > 0 ? itemLength : available;
-  const double duration = loop ? requested : std::min(requested, available);
+  // Source-limited lengths are floored: GetLength() rounds to seconds, while a
+  // decoder hands back the last full frame only.
+  const bool sourceLimited = !loop && requested >= available;
+  const double duration = sourceLimited ? available : requested;
   if (duration <= 0) return 0;
 
-  const long long frames = std::llround(duration * sampleRate);
+  const long long frames = sourceLimited ? static_cast<long long>(std::floor(duration * sampleRate))
+                                         : std::llround(duration * sampleRate);
   return frames > 0 ? static_cast<std::uint64_t>(frames) : 0;
 }
 

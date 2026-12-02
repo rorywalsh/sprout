@@ -217,7 +217,7 @@ bool renderVariation(const layout::LayoutVariation& variation,
     error = "\"" + variation.name + "\" produced no audio";
     return false;
   }
-  if (written < totalFrames) {
+  if (totalFrames - written > 1) {
     warning = "\"" + variation.name + "\" ended before its requested duration; staged " +
               std::to_string(written) + " of " + std::to_string(totalFrames) +
               " frames";

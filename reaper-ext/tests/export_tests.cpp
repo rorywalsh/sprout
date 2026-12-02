@@ -90,6 +90,7 @@ void testOutputFrameCount() {
   CHECK(outputFrameCount(0, 0.5, 0, false, 48000) == 24000);
   CHECK(outputFrameCount(1.0, 0.5, 0.6, false, 48000) == 0);
   CHECK(outputFrameCount(1.0, 0.5, 0, false, 0) == 0);
+  CHECK(outputFrameCount(0.8, 23476.9 / 48000.0, 0, false, 48000) == 23476);
 }
 
 void testHashAndNames() {

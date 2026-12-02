@@ -33,9 +33,11 @@ set(SPROUT_SOURCES
   src/capabilities.cpp
   src/reaper_api.cpp
   src/reaper_layout.cpp
+  src/authoring.cpp
 )
 
 add_library(sprout_model STATIC src/model/model.cpp)
+target_compile_definitions(sprout_model PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(sprout_model SYSTEM PRIVATE
   "${REAPER_SDK_DIR}"
   "${WDL_SOURCE_DIR}/WDL"
@@ -49,6 +51,8 @@ enable_testing()
 add_executable(sprout_model_tests tests/model_tests.cpp)
 target_link_libraries(sprout_model_tests PRIVATE sprout_model)
 target_compile_definitions(sprout_model_tests PRIVATE
+  NOMINMAX
+  WIN32_LEAN_AND_MEAN
   SPROUT_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../conformance/fixtures"
   SPROUT_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../schema/examples"
 )

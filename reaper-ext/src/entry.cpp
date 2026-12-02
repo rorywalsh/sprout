@@ -1,18 +1,27 @@
 #include <cstdio>
 #include <cstring>
 
+#include "authoring.h"
 #include "capabilities.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
 #include "ui.h"
 
 namespace {
-constexpr const char* kVersion = "0.1.0-t066";
+constexpr const char* kVersion = "0.1.0-t067";
 
 reaper_plugin_info_t* g_reaper = nullptr;
 int g_show_command = 0;
 int g_inspect_command = 0;
+int g_create_bank_command = 0;
+int g_create_action_command = 0;
+int g_create_timeline_command = 0;
 SproutUiHost g_host{};
+
+struct MenuItem {
+  int* command;
+  const char* label;
+};
 
 bool menuHasCommand(HMENU menu, int command) {
   const int count = GetMenuItemCount(menu);
@@ -32,6 +41,10 @@ void logLine(const char* text) {
   if (ShowConsoleMsg != nullptr) ShowConsoleMsg(text);
 }
 
+void logResult(const sprout::authoring::CreationResult& result) {
+  logLine((result.message + "\n").c_str());
+}
+
 void inspectLayout() {
   logLine(sprout::describeProjectTracks().c_str());
   const std::string text = sprout::layout::describeLayout(sprout::detectReaperLayout());
@@ -44,20 +57,26 @@ void menuHook(const char* menu_id, void* menu, int flag) {
   if (std::strcmp(menu_id, "Main extensions") != 0) return;
 
   HMENU handle = static_cast<HMENU>(menu);
-  const bool had_show = menuHasCommand(handle, g_show_command);
-  const bool had_inspect = menuHasCommand(handle, g_inspect_command);
+  const MenuItem items[] = {
+      {&g_show_command, "Sprout: Show browser"},
+      {&g_inspect_command, "Sprout: Inspect layout"},
+      {&g_create_bank_command, "Sprout: Create bank"},
+      {&g_create_action_command, "Sprout: Create action event"},
+      {&g_create_timeline_command, "Sprout: Create timeline event"},
+  };
 
-  if (!had_show) {
-    InsertMenu(handle, 0, MF_BYPOSITION | MF_STRING, g_show_command, "Sprout browser");
-  }
-  if (!had_inspect) {
-    InsertMenu(handle, had_show ? 1 : 0, MF_BYPOSITION | MF_STRING, g_inspect_command,
-               "Sprout: Inspect layout");
+  int offset = 0;
+  bool added = false;
+
+  for (const MenuItem& item : items) {
+    if (!menuHasCommand(handle, *item.command)) {
+      InsertMenu(handle, offset, MF_BYPOSITION | MF_STRING, *item.command, item.label);
+      added = true;
+    }
+    offset += 1;
   }
 
-  if (flag == 0 && (!had_show || !had_inspect)) {
-    logLine("Sprout: extensions menu populated.\n");
-  }
+  if (flag == 0 && added) logLine("Sprout: extensions menu populated.\n");
 }
 
 int commandHook(int command, int flag) {
@@ -86,23 +105,50 @@ int commandHook(int command, int flag) {
     return 1;
   }
 
+  if (command == g_create_bank_command) {
+    logResult(sprout::authoring::createBank());
+    return 1;
+  }
+
+  if (command == g_create_action_command) {
+    logResult(sprout::authoring::createEvent("action"));
+    return 1;
+  }
+
+  if (command == g_create_timeline_command) {
+    logResult(sprout::authoring::createEvent("timeline"));
+    return 1;
+  }
+
   return 0;
 }
 
+void registerAction(const char* id, const char* description, int* command,
+                    gaccel_register_t* accelerator) {
+  *command = g_reaper->Register("command_id", const_cast<char*>(id));
+  accelerator->accel.cmd = static_cast<WORD>(*command);
+  accelerator->desc = description;
+  g_reaper->Register("gaccel", accelerator);
+}
+
 void registerActions() {
-  g_show_command = g_reaper->Register("command_id", const_cast<char*>("SPROUT_SHOW_BROWSER"));
-  g_inspect_command = g_reaper->Register("command_id", const_cast<char*>("SPROUT_INSPECT_LAYOUT"));
-
   static gaccel_register_t show_accelerator{};
-  show_accelerator.accel.cmd = static_cast<WORD>(g_show_command);
-  show_accelerator.desc = "Sprout: Show browser";
-
   static gaccel_register_t inspect_accelerator{};
-  inspect_accelerator.accel.cmd = static_cast<WORD>(g_inspect_command);
-  inspect_accelerator.desc = "Sprout: Inspect layout";
+  static gaccel_register_t bank_accelerator{};
+  static gaccel_register_t action_accelerator{};
+  static gaccel_register_t timeline_accelerator{};
 
-  g_reaper->Register("gaccel", &show_accelerator);
-  g_reaper->Register("gaccel", &inspect_accelerator);
+  registerAction("SPROUT_SHOW_BROWSER", "Sprout: Show browser", &g_show_command,
+                 &show_accelerator);
+  registerAction("SPROUT_INSPECT_LAYOUT", "Sprout: Inspect layout", &g_inspect_command,
+                 &inspect_accelerator);
+  registerAction("SPROUT_CREATE_BANK", "Sprout: Create bank", &g_create_bank_command,
+                 &bank_accelerator);
+  registerAction("SPROUT_CREATE_ACTION_EVENT", "Sprout: Create action event",
+                 &g_create_action_command, &action_accelerator);
+  registerAction("SPROUT_CREATE_TIMELINE_EVENT", "Sprout: Create timeline event",
+                 &g_create_timeline_command, &timeline_accelerator);
+
   g_reaper->Register("hookcommand", reinterpret_cast<void*>(commandHook));
 }
 }  // namespace
@@ -133,16 +179,17 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
 
   if (AddExtensionsMainMenu != nullptr) AddExtensionsMainMenu();
 
-  char message[320];
+  char message[400];
   std::snprintf(message, sizeof(message),
                 "Sprout native %s (%s, %s): extensions menu %s, dock window %s, "
-                "actions show=%d inspect=%d.\n",
+                "actions show=%d inspect=%d bank=%d action=%d timeline=%d.\n",
                 kVersion, sproutPlatformName(), sproutArchName(),
                 AddExtensionsMainMenu != nullptr ? "available" : "missing",
                 (g_host.dockWindowAddEx != nullptr || g_host.dockWindowAdd != nullptr)
                     ? "available"
                     : "missing",
-                g_show_command, g_inspect_command);
+                g_show_command, g_inspect_command, g_create_bank_command,
+                g_create_action_command, g_create_timeline_command);
   logLine(message);
 
   return 1;

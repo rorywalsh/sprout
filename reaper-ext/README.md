@@ -1,7 +1,8 @@
 # Sprout REAPER extension
 
-Native C++ front-end (plan.md §8.1). This scaffold registers a **Sprout browser** action, adds it to
-the Extensions menu and opens a dockable window. Authoring, preview and export land in T066–T086.
+Native C++ front-end (plan.md §8.1). It registers a Sprout browser, layout inspector and creation
+actions, and opens a dockable window. Metadata round-trip, layers, preview and export follow in
+T068–T086.
 
 ## Build
 
@@ -83,24 +84,37 @@ Sprout layout: 1 bank(s)
       group "Distance"
         layer "lyr_soft": items, 3 item(s)
   warnings:
-    - event folder "Ambience" has no event id; inspect layout only
+    - event "Ambience" has no type; treating it as an action event
 ```
 
-Structural detection works without metadata so you can inspect a hand-built project immediately.
-Missing `SPROUT_BANK_ID`, `SPROUT_EVENT_ID` or type values are reported as warnings; T068 adds the
-canonical keys.
+## Creating banks and events
 
-This is the manual acceptance step for T066: the inspected tree must match the expected bank/event/
-group/layer structure. CI builds both targets and runs the portable layout parser tests.
+- **Sprout: Create bank** appends a top-level bank folder with a generated UUIDv7 id, a name
+  (`Bank 1`, …) and a neutral colour.
+- **Sprout: Create action event** / **Create timeline event** append an event folder inside the
+  target bank. The selected bank is used when the selection is inside one, otherwise the last bank.
+  Action events are amber, timeline events teal, and names start with `Action`/`Timeline`, so colour
+  is not the only signal.
+- IDs and names live in `P_EXT` (`SPROUT_BANK_ID`, `SPROUT_BANK_NAME`, `SPROUT_EVENT_ID`,
+  `SPROUT_EVENT_TYPE`). The edit cursor moves to sample 0 and the new track is selected.
 
-This is the manual acceptance step for T064: the extension loads and opens the dock on both
-platforms. CI builds both targets and verifies the exported `ReaperPluginEntry` symbol.
+New events can only be appended to the **last** bank for now; insertion into arbitrary positions
+arrives with the layer/group tools. Empty banks and events are represented as ordinary (non-folder)
+tracks until they gain children, and the parser accepts both shapes. Run **Sprout: Inspect layout**
+after creating a bank and an event to confirm the tree.
+
+Missing bank/event IDs and orphan events are **errors** that block export; a missing event type is a
+warning and falls back to `action`. T068 adds the full metadata round-trip.
+
+This is the manual acceptance step for T067: create a bank and both event types, then inspect the
+tree. CI builds both targets and runs the portable layout and model tests.
 
 ## Layout
 
 | Path | Purpose |
 | :--- | :--- |
 | `src/entry.cpp` | Entry point, action/menu registration, capability logging |
+| `src/authoring.cpp` | Bank/event creation: IDs, folder depth, colours, metadata |
 | `src/ui.cpp` | Placeholder dock window (SWELL on macOS, Win32 on Windows) |
 | `src/capabilities.cpp` | Platform and architecture probes |
 | `src/model/` | Portable bank model: loading, selection, scatter, transport, envelopes |

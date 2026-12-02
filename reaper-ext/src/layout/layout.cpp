@@ -1,6 +1,11 @@
 #include "layout/layout.h"
 
 #include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cstdio>
+#include <random>
+#include <set>
 #include <sstream>
 
 namespace sprout::layout {
@@ -31,24 +36,28 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
   ProjectLayout layout;
   const std::vector<int> depths = trackDepths(tracks);
   std::vector<bool> consumed(tracks.size(), false);
+  std::set<std::string> bankIds;
 
   for (std::size_t index = 0; index < tracks.size(); index += 1) {
     const TrackSnapshot& track = tracks[index];
 
     if (!track.bankId.empty() && depths[index] != 0) {
-      layout.warnings.push_back("bank \"" + track.name +
-                                "\" has a bank id but is not a top-level folder");
+      layout.errors.push_back("bank \"" + track.name +
+                              "\" has a bank id but is not a top-level folder");
     }
 
-    if (depths[index] != 0 || !isFolder(track)) continue;
+    if (depths[index] != 0) continue;
+    if (!isFolder(track) && track.bankId.empty()) continue;
 
     // A top-level folder carrying an event id but no bank id is an orphan event;
     // the final scan reports it. Everything else top-level is a bank folder.
     if (!track.eventId.empty() && track.bankId.empty()) continue;
 
     if (track.bankId.empty()) {
-      layout.warnings.push_back("bank folder \"" + track.name +
-                                "\" has no bank id; inspect layout only");
+      layout.errors.push_back("bank folder \"" + track.name +
+                              "\" has no bank id; export will refuse it");
+    } else if (!bankIds.insert(track.bankId).second) {
+      layout.errors.push_back("bank id \"" + track.bankId + "\" is used by more than one bank");
     }
 
     LayoutBank bank;
@@ -56,6 +65,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
     bank.name = track.bankName.empty() ? track.name : track.bankName;
     consumed[index] = true;
 
+    std::set<std::string> eventIds;
     LayoutEvent* event = nullptr;
     LayoutGroup* group = nullptr;
     bool warnedNestedGroup = false;
@@ -65,7 +75,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
       const TrackSnapshot& entry = tracks[child];
       consumed[child] = true;
 
-      if (depths[child] == 1 && isFolder(entry)) {
+      if (depths[child] == 1 && (isFolder(entry) || !entry.eventId.empty())) {
         event = nullptr;
         group = nullptr;
         warnedNestedGroup = false;
@@ -75,8 +85,12 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
         parsed.name = entry.name;
         parsed.type = entry.eventType.empty() ? "action" : entry.eventType;
         if (entry.eventId.empty()) {
-          layout.warnings.push_back("event folder \"" + entry.name +
-                                    "\" has no event id; inspect layout only");
+          layout.errors.push_back("event folder \"" + entry.name +
+                                  "\" has no event id; export will refuse it");
+        } else if (!eventIds.insert(entry.eventId).second) {
+          layout.errors.push_back("event id \"" + entry.eventId +
+                                  "\" is used by more than one event in bank \"" + bank.name +
+                                  "\"");
         }
         if (entry.eventType.empty()) {
           layout.warnings.push_back("event \"" + entry.name +
@@ -100,6 +114,11 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
         layout.warnings.push_back("track \"" + entry.name +
                                   "\" is nested without an enclosing event folder");
         continue;
+      }
+
+      if (!entry.eventId.empty()) {
+        layout.errors.push_back("event \"" + entry.name +
+                                "\" is nested inside another event; events sit directly under a bank");
       }
 
       if (depths[child] == 2 && isFolder(entry)) {
@@ -137,8 +156,8 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
 
   for (std::size_t index = 0; index < tracks.size(); index += 1) {
     if (!tracks[index].eventId.empty() && !consumed[index]) {
-      layout.warnings.push_back("event \"" + tracks[index].name +
-                                "\" is not inside a bank folder");
+      layout.errors.push_back("event \"" + tracks[index].name +
+                              "\" is not inside a bank folder");
     }
   }
 
@@ -174,12 +193,91 @@ std::string describeLayout(const ProjectLayout& layout) {
     }
   }
 
+  if (!layout.errors.empty()) {
+    out << "  errors:\n";
+    for (const auto& error : layout.errors) out << "    - " << error << "\n";
+  }
+
   if (!layout.warnings.empty()) {
     out << "  warnings:\n";
     for (const auto& warning : layout.warnings) out << "    - " << warning << "\n";
   }
 
   return out.str();
+}
+
+bool hasBlockingErrors(const ProjectLayout& layout) { return !layout.errors.empty(); }
+
+int finalFolderDepth(const std::vector<int>& deltas) {
+  int depth = 0;
+  for (const int delta : deltas) {
+    depth += delta;
+    if (depth < 0) depth = 0;
+  }
+  return depth;
+}
+
+int folderDepthAdjustment(const std::vector<int>& deltas, int targetDepth) {
+  return targetDepth - finalFolderDepth(deltas);
+}
+
+std::string slugify(const std::string& text) {
+  const auto isAlphaNumeric = [](unsigned char value) {
+    return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
+           (value >= '0' && value <= '9');
+  };
+
+  std::string slug;
+  bool pendingDash = false;
+
+  for (const unsigned char value : text) {
+    if (isAlphaNumeric(value)) {
+      if (pendingDash && !slug.empty()) slug.push_back('-');
+      pendingDash = false;
+      slug.push_back(static_cast<char>(value >= 'A' && value <= 'Z' ? value - 'A' + 'a' : value));
+    } else {
+      pendingDash = true;
+    }
+  }
+
+  return slug.empty() ? "bank" : slug;
+}
+
+std::string uniqueSlug(const std::string& base, const std::vector<std::string>& existing) {
+  const std::string root = slugify(base);
+  const auto taken = [&existing](const std::string& value) {
+    return std::find(existing.begin(), existing.end(), value) != existing.end();
+  };
+
+  if (!taken(root)) return root;
+
+  for (int suffix = 2;; suffix += 1) {
+    const std::string candidate = root + "-" + std::to_string(suffix);
+    if (!taken(candidate)) return candidate;
+  }
+}
+
+std::string makeUuidV7(std::uint64_t unixMilliseconds, std::uint64_t randomA,
+                       std::uint64_t randomB) {
+  const std::uint64_t timestamp = unixMilliseconds & 0xFFFFFFFFFFFFULL;
+  const std::uint64_t randA = randomA & 0xFFFULL;
+  const std::uint64_t randB = randomB & 0x3FFFFFFFFFFFFFFFULL;
+
+  char buffer[37] = {};
+  std::snprintf(buffer, sizeof(buffer), "%08llx-%04llx-7%03llx-%04llx-%012llx",
+                static_cast<unsigned long long>((timestamp >> 16) & 0xFFFFFFFFULL),
+                static_cast<unsigned long long>(timestamp & 0xFFFFULL),
+                static_cast<unsigned long long>(randA),
+                static_cast<unsigned long long>(0x8000ULL | ((randB >> 48) & 0x3FFFULL)),
+                static_cast<unsigned long long>(randB & 0xFFFFFFFFFFFFULL));
+  return buffer;
+}
+
+std::string newUuidV7() {
+  static std::mt19937_64 engine(std::random_device{}());
+  const auto now = std::chrono::system_clock::now().time_since_epoch();
+  const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+  return makeUuidV7(static_cast<std::uint64_t>(milliseconds), engine(), engine());
 }
 
 }  // namespace sprout::layout

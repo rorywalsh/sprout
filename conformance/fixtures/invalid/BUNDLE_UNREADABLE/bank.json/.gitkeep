@@ -1,0 +1,1 @@
+This directory is intentionally named bank.json so readFileSync fails with EISDIR.

@@ -44,6 +44,7 @@ void testTwoBankLayout() {
   const ProjectLayout layout = sprout::layout::detectLayout(twoBankProject());
 
   CHECK(layout.banks.size() == 2);
+  CHECK(layout.errors.empty());
   CHECK(layout.warnings.empty());
 
   const auto& core = layout.banks[0];
@@ -78,7 +79,7 @@ void testOrphanEvent() {
 
   const ProjectLayout layout = sprout::layout::detectLayout(tracks);
   CHECK(layout.banks.empty());
-  CHECK(contains(layout.warnings, "is not inside a bank folder"));
+  CHECK(contains(layout.errors, "is not inside a bank folder"));
 }
 
 void testUnlabelledFolders() {
@@ -92,8 +93,9 @@ void testUnlabelledFolders() {
 
   const ProjectLayout layout = sprout::layout::detectLayout(tracks);
   CHECK(layout.banks.size() == 2);
-  CHECK(contains(layout.warnings, "has no bank id"));
-  CHECK(contains(layout.warnings, "has no event id"));
+  CHECK(contains(layout.errors, "has no bank id"));
+  CHECK(contains(layout.errors, "has no event id"));
+  CHECK(contains(layout.warnings, "has no type"));
 }
 
 void testTrackOutsideEvent() {
@@ -107,6 +109,93 @@ void testTrackOutsideEvent() {
   CHECK(contains(layout.warnings, "outside any event"));
 }
 
+void testAuthoringHelpers() {
+  using namespace sprout::layout;
+
+  CHECK(slugify("Core Sound") == "core-sound");
+  CHECK(slugify("  Music!!  ") == "music");
+  CHECK(slugify("") == "bank");
+  CHECK(uniqueSlug("Core", {"core"}) == "core-2");
+  CHECK(uniqueSlug("Core", {"core", "core-2"}) == "core-3");
+  CHECK(uniqueSlug("Fresh", {"core"}) == "fresh");
+
+  const std::string first = makeUuidV7(0x0123456789abULL, 0xabc, 0x123456789abcdefULL);
+  const std::string second = makeUuidV7(0x0123456789abULL, 0xabc, 0x123456789abcdefULL);
+  const std::string third = makeUuidV7(0x0123456789abULL, 0xabd, 0x123456789abcdefULL);
+
+  CHECK(first == second);
+  CHECK(first != third);
+  CHECK(first.size() == 36);
+  CHECK(first[14] == '7');
+  CHECK(first[19] == '8' || first[19] == '9' || first[19] == 'a' || first[19] == 'b');
+
+  CHECK(finalFolderDepth({1, 1, 0}) == 2);
+  CHECK(finalFolderDepth({1, -1}) == 0);
+  CHECK(folderDepthAdjustment({1, 1, 0}, 1) == -1);
+  CHECK(folderDepthAdjustment({1, -1}, 1) == 1);
+  CHECK(folderDepthAdjustment({}, 0) == 0);
+}
+
+void testDuplicateBankIds() {
+  const std::vector<TrackSnapshot> tracks = {
+      {"One", 1, "bank_same", "One", "", "", 0, 0, 0},
+      {"A", 1, "", "", "evt_a", "action", 0, 0, 0},
+      {"l", -2, "", "", "", "", 1, 0, 0},
+      {"Two", 1, "bank_same", "Two", "", "", 0, 0, 0},
+      {"B", 1, "", "", "evt_b", "action", 0, 0, 0},
+      {"l", -2, "", "", "", "", 1, 0, 0},
+  };
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(contains(layout.errors, "used by more than one bank"));
+  CHECK(sprout::layout::hasBlockingErrors(layout));
+}
+
+void testDuplicateEventIds() {
+  const std::vector<TrackSnapshot> tracks = {
+      {"Core", 1, "bank_core", "Core", "", "", 0, 0, 0},
+      {"One", 1, "", "", "evt_same", "action", 0, 0, 0},
+      {"l1", -1, "", "", "", "", 1, 0, 0},
+      {"Two", 1, "", "", "evt_same", "action", 0, 0, 0},
+      {"l2", -2, "", "", "", "", 1, 0, 0},
+  };
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(contains(layout.errors, "used by more than one event"));
+}
+
+void testNestedEvent() {
+  const std::vector<TrackSnapshot> tracks = {
+      {"Core", 1, "bank_core", "Core", "", "", 0, 0, 0},
+      {"Outer", 1, "", "", "evt_outer", "action", 0, 0, 0},
+      {"Inner", 1, "", "", "evt_inner", "action", 0, 0, 0},
+      {"l", -3, "", "", "", "", 1, 0, 0},
+  };
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(contains(layout.errors, "is nested inside another event"));
+}
+
+void testEmptyBankAndEvent() {
+  const std::vector<TrackSnapshot> emptyBank = {
+      {"Empty", 0, "bank_empty", "Empty", "", "", 0, 0, 0},
+  };
+  const ProjectLayout bankLayout = sprout::layout::detectLayout(emptyBank);
+  CHECK(bankLayout.banks.size() == 1);
+  CHECK(bankLayout.banks[0].events.empty());
+  CHECK(contains(bankLayout.warnings, "contains no event folders"));
+  CHECK(!sprout::layout::hasBlockingErrors(bankLayout));
+
+  const std::vector<TrackSnapshot> emptyEvent = {
+      {"Core", 1, "bank_core", "Core", "", "", 0, 0, 0},
+      {"EmptyEvent", 0, "", "", "evt_empty", "action", 0, 0, 0},
+  };
+  const ProjectLayout eventLayout = sprout::layout::detectLayout(emptyEvent);
+  CHECK(eventLayout.banks.size() == 1);
+  CHECK(eventLayout.banks[0].events.size() == 1);
+  CHECK(!sprout::layout::hasBlockingErrors(eventLayout));
+}
+
 }  // namespace
 
 int main() {
@@ -114,6 +203,11 @@ int main() {
   testOrphanEvent();
   testUnlabelledFolders();
   testTrackOutsideEvent();
+  testAuthoringHelpers();
+  testDuplicateBankIds();
+  testDuplicateEventIds();
+  testNestedEvent();
+  testEmptyBankAndEvent();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d layout check(s) failed\n", g_failures);

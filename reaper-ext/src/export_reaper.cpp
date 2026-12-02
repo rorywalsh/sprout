@@ -375,7 +375,6 @@ struct SavedTrackState {
   MediaTrack* track = nullptr;
   double volume = 1;
   double pan = 0;
-  double fxEnabled = 1;
 };
 
 void saveTrackState(MediaTrack* track, std::vector<SavedTrackState>& states) {
@@ -387,7 +386,6 @@ void saveTrackState(MediaTrack* track, std::vector<SavedTrackState>& states) {
   state.track = track;
   state.volume = GetMediaTrackInfo_Value(track, "D_VOL");
   state.pan = GetMediaTrackInfo_Value(track, "D_PAN");
-  state.fxEnabled = GetMediaTrackInfo_Value(track, "I_FXEN");
   states.push_back(state);
   SetMediaTrackInfo_Value(track, "D_VOL", 1.0);
   SetMediaTrackInfo_Value(track, "D_PAN", 0.0);
@@ -398,7 +396,6 @@ void restoreTrackStates(const std::vector<SavedTrackState>& states) {
   for (const auto& state : states) {
     SetMediaTrackInfo_Value(state.track, "D_VOL", state.volume);
     SetMediaTrackInfo_Value(state.track, "D_PAN", state.pan);
-    SetMediaTrackInfo_Value(state.track, "I_FXEN", state.fxEnabled);
   }
 }
 
@@ -492,9 +489,23 @@ bool stageRenderedVariation(const layout::LayoutVariation& variation,
     return false;
   }
 
+  const auto logStep = [](const char* text) {
+    if (ShowConsoleMsg != nullptr) {
+      const std::string message = std::string("Sprout: parent-FX render: ") + text + "\n";
+      ShowConsoleMsg(message.c_str());
+    }
+  };
+
+  logStep("start");
   MediaItem* item = static_cast<MediaItem*>(variation.item);
   MediaTrack* track = GetMediaItem_Track(item);
   MediaTrack* master = GetMasterTrack(nullptr);
+  if (TrackFX_GetCount != nullptr && TrackFX_GetCount(master) > 0) {
+    error =
+        "master FX are not supported for parent-folder baking; bypass or remove "
+        "them first";
+    return false;
+  }
 
   std::vector<MediaItem*> previousSelection;
   const int selectedCount = CountSelectedMediaItems(nullptr);
@@ -526,14 +537,12 @@ bool stageRenderedVariation(const layout::LayoutVariation& variation,
   }
 
   std::vector<SavedTrackState> trackStates;
-  for (MediaTrack* current = track; current != nullptr;
-       current = GetParentTrack(current)) {
+  int depthGuard = 0;
+  for (MediaTrack* current = track; current != nullptr && depthGuard < 64;
+       current = GetParentTrack(current), depthGuard += 1) {
     saveTrackState(current, trackStates);
   }
   saveTrackState(master, trackStates);
-  if (master != nullptr && SetMediaTrackInfo_Value != nullptr) {
-    SetMediaTrackInfo_Value(master, "I_FXEN", 0.0);
-  }
 
   const std::filesystem::path tempDirectory =
       stagingRoot() / "_render" / variation.id;
@@ -542,6 +551,7 @@ bool stageRenderedVariation(const layout::LayoutVariation& variation,
   std::filesystem::create_directories(tempDirectory, code);
 
   const SavedRenderSettings savedSettings = saveRenderSettings();
+  logStep("settings saved");
 
   GetSetProjectInfo(nullptr, "RENDER_SETTINGS", 64, true);
   GetSetProjectInfo(nullptr, "RENDER_BOUNDSFLAG", 4, true);
@@ -563,11 +573,6 @@ bool stageRenderedVariation(const layout::LayoutVariation& variation,
     std::vector<char> patternBuffer(pattern.begin(), pattern.end());
     patternBuffer.push_back('\0');
     GetSetProjectInfo_String(nullptr, "RENDER_PATTERN", patternBuffer.data(), true);
-
-    const std::string format = "evaw";
-    std::vector<char> formatBuffer(format.begin(), format.end());
-    formatBuffer.push_back('\0');
-    GetSetProjectInfo_String(nullptr, "RENDER_FORMAT", formatBuffer.data(), true);
   }
 
   char targets[4096] = {};
@@ -578,14 +583,14 @@ bool stageRenderedVariation(const layout::LayoutVariation& variation,
     if (separator != std::string::npos) target.resize(separator);
   }
   if (target.empty()) target = (tempDirectory / "sprout_bake.wav").string();
+  logStep("target resolved");
 
-  if (PreventUIRefresh != nullptr) PreventUIRefresh(1);
   Main_OnCommand(42230, 0);
-  if (PreventUIRefresh != nullptr) PreventUIRefresh(-1);
+  logStep("render returned");
 
   if (!std::filesystem::exists(target, code)) {
     for (const auto& entry : std::filesystem::directory_iterator(tempDirectory, code)) {
-      if (entry.is_regular_file() && entry.path().extension() == ".wav") {
+      if (entry.is_regular_file()) {
         target = entry.path().string();
         break;
       }
@@ -609,10 +614,12 @@ bool stageRenderedVariation(const layout::LayoutVariation& variation,
       baked.loop = false;
       baked.startOffset = 0;
       baked.playrate = 1;
+      logStep("staging rendered take");
       ok = renderVariation(baked, output, error, warning);
     }
   }
 
+  logStep("restoring project state");
   restoreRenderSettings(savedSettings);
   restoreTrackStates(trackStates);
 
@@ -629,6 +636,7 @@ bool stageRenderedVariation(const layout::LayoutVariation& variation,
   if (UpdateArrange != nullptr) UpdateArrange();
 
   std::filesystem::remove_all(tempDirectory, code);
+  logStep("done");
   return ok;
 }
 

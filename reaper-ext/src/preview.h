@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "platform.h"
+
 namespace sprout::preview {
 
 struct PreviewResult {
@@ -23,5 +25,11 @@ void timerTick();
 
 /** Prompt for a preview seed/spawn rate and re-realise scatter layers. */
 PreviewResult scatterSettings();
+
+/** True while a preview session is active. */
+bool isActive();
+
+/** Restart the active preview so changed settings are re-read. */
+PreviewResult restart();
 
 }  // namespace sprout::preview

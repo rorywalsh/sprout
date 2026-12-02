@@ -1,0 +1,30 @@
+#pragma once
+
+#include <string>
+
+#include "platform.h"
+
+namespace sprout::inspector {
+
+struct Result {
+  bool ok = false;
+  std::string message;
+};
+
+/** Last touched track, or the first selected track. */
+MediaTrack* activeTrack();
+
+/** Track under the mouse, falling back to activeTrack(). For context menus. */
+MediaTrack* trackUnderMouse();
+
+bool isPlaylistLayer(MediaTrack* track);
+bool isScatterLayer(MediaTrack* track);
+bool isInsideEvent(MediaTrack* track);
+
+/** Edit playlist mode/cooldown/avoid-repeat and per-variation weights. */
+Result editPlaylist(MediaTrack* track);
+
+/** Edit scatter rate/jitter/counts/randomisation and cooldown. */
+Result editScatter(MediaTrack* track);
+
+}  // namespace sprout::inspector

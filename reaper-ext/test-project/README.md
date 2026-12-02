@@ -1,6 +1,6 @@
 # Sprout test projects
 
-Three hand-built REAPER projects for the authoring-layout inspector. Open one and run
+Five hand-built REAPER projects for the authoring-layout inspector. Open one and run
 **Extensions → Sprout: Inspect layout**; the console should report the tree below.
 
 ## `sprout-layout.rpp` — variations in lanes
@@ -114,7 +114,9 @@ All bank/event/layer/variation identity and playlist settings are stored in `P_E
 double weight. Previewing the event loops its content span and logs the chosen variation each pass.
 
 This is the best project for checking weights/cooldown selection and for exporting a complete
-playlist manifest.
+playlist manifest. Right-click the `Footsteps` track and choose **Sprout: Playlist properties...** to
+change the mode (for example `round_robin`), cooldowns, weights and avoid-repeat; if preview is
+running it restarts with the new settings.
 
 ## `sprout-scatter.rpp` — a scatter layer
 
@@ -140,6 +142,10 @@ Previewing `Ambience` loops `Loop` (0–8 s), mutes the authored pool items and 
 items per pass. The console logs each spawn with time, item, pan, gain and pitch. Change the seed or
 spawn rate with **Sprout: Preview scatter settings...**; rate 0 realises nothing and the layer is
 silent. Stopping preview removes every realised item and restores the pool mutes.
+
+Right-click `Drips` and choose **Sprout: Scatter properties...** to edit the spawn rate, jitter,
+counts, pan/gain/pitch randomisation and cooldown in place. The dialog works whether or not preview
+is running; an active preview restarts so the change is heard immediately.
 
 ## Media
 

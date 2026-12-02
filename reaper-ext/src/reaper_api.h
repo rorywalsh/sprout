@@ -37,6 +37,9 @@
 #define REAPERAPI_WANT_ColorToNative
 #define REAPERAPI_WANT_SetOnlyTrackSelected
 #define REAPERAPI_WANT_GetSelectedTrack
+#define REAPERAPI_WANT_GetLastTouchedTrack
+#define REAPERAPI_WANT_GetMousePosition
+#define REAPERAPI_WANT_GetTrackFromPoint
 #define REAPERAPI_WANT_SetEditCurPos
 #define REAPERAPI_WANT_GetCursorPosition
 #define REAPERAPI_WANT_GetSet_LoopTimeRange

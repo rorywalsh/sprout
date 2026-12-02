@@ -697,6 +697,16 @@ PreviewResult stop() {
   return {true, message};
 }
 
+bool isActive() { return g_session.active; }
+
+PreviewResult restart() {
+  if (!g_session.active) {
+    return {true, "Sprout: no preview is active."};
+  }
+  stop();
+  return start();
+}
+
 PreviewResult jump() {
   if (!g_session.active) {
     return {false, "Sprout: start preview first."};

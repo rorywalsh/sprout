@@ -54,6 +54,7 @@ set(SPROUT_SOURCES
   src/reaper_regions.cpp
   src/authoring.cpp
   src/export_reaper.cpp
+  src/inspector.cpp
   src/preview.cpp
 )
 

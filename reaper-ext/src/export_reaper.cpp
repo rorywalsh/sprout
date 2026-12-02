@@ -19,6 +19,7 @@
 #include "export/plan.h"
 #include "export/wav.h"
 #include "model/model.h"
+#include "version.h"
 #include "layout/layout.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
@@ -580,6 +581,30 @@ StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdi
   const layout::LayoutBank& bank = projectLayout.banks[static_cast<std::size_t>(bankOrdinal)];
   const std::filesystem::path bankDirectory = root / bank.slug;
 
+  exporting::BankReport stats;
+  stats.slug = bank.slug;
+  stats.name = bank.name;
+  stats.events = static_cast<int>(bank.events.size());
+  for (const auto& event : bank.events) {
+    if (event.type == "timeline") {
+      stats.timelineEvents += 1;
+    } else {
+      stats.actionEvents += 1;
+    }
+    stats.segments += static_cast<int>(event.segments.size());
+    stats.layers += static_cast<int>(event.layers.size());
+    for (const auto& layer : event.layers) {
+      stats.variations += static_cast<int>(layer.variations.size());
+    }
+    for (const auto& group : event.groups) {
+      stats.layers += static_cast<int>(group.layers.size());
+      for (const auto& layer : group.layers) {
+        stats.variations += static_cast<int>(layer.variations.size());
+      }
+    }
+  }
+  stats.voiceBudget = stats.events * 8;
+
   std::error_code errorCode;
   std::filesystem::remove_all(bankDirectory, errorCode);
   std::filesystem::create_directories(bankDirectory / "audio", errorCode);
@@ -627,6 +652,10 @@ StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdi
       const auto existing = staged.find(key.str());
       if (existing != staged.end()) {
         deduped += 1;
+        stats.dedupedFiles += 1;
+        const std::uint64_t duplicateSize =
+            std::filesystem::file_size(bankDirectory / existing->second, errorCode);
+        if (!errorCode) stats.dedupedBytes += duplicateSize;
         variationAudio[variationKey] = existing->second;
         continue;
       }
@@ -647,10 +676,16 @@ StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdi
       staged[key.str()] = relative;
       variationAudio[variationKey] = relative;
       rendered += 1;
-      if (hasFx) fxBaked += 1;
+      if (hasFx) {
+        fxBaked += 1;
+        stats.fxBaked += 1;
+      }
 
       const std::uint64_t size = std::filesystem::file_size(output, errorCode);
-      if (!errorCode) bytes += size;
+      if (!errorCode) {
+        bytes += size;
+        stats.bytes += size;
+      }
     }
     return true;
   };
@@ -672,6 +707,11 @@ StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdi
     return {false, "Sprout: " + error};
   }
 
+  const std::uint64_t manifestSize =
+      std::filesystem::file_size(bankDirectory / "bank.json", errorCode);
+  if (!errorCode) stats.bytes += manifestSize;
+  stats.warning = firstWarning;
+
   std::string message = "Sprout: staged \"" + bank.name + "\" to " +
                         bankDirectory.string() + " (" + std::to_string(rendered) +
                         " file(s), " + std::to_string(deduped) + " deduped, " +
@@ -681,7 +721,7 @@ StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdi
                " variation(s) baked through REAPER FX.";
   }
   if (!firstWarning.empty()) message += " " + firstWarning + ".";
-  return {true, message};
+  return {true, message, stats};
 }
 
 StagingResult renderSelectedBankToStaging() {
@@ -910,11 +950,14 @@ ExportResult exportBanksInteractive() {
   }
 
   // Stage everything before touching the destination.
+  std::vector<exporting::BankReport> reports;
+  reports.reserve(selected.size());
   for (std::size_t index = 0; index < selected.size(); index += 1) {
     const StagingResult staged = stageBank(projectLayout, ordinals[index], staging);
     if (!staged.ok) {
       return {false, staged.message + " Nothing was published."};
     }
+    reports.push_back(staged.stats);
   }
 
   // Native export gate: parse each manifest and re-check every staged WAV.
@@ -931,12 +974,18 @@ ExportResult exportBanksInteractive() {
     return {false, "Sprout: " + publishError};
   }
 
-  return {true,
-          "Sprout: exported " + std::to_string(selected.size()) +
-              " bank(s) to " + destinationRoot.string() +
-              " as WAV audio. Staging kept at " + staging.string() +
-              ". Manifest validation passed; the shared conformance validator runs "
-              "in T073/T084."};
+  std::string reportPath;
+  std::string reportError;
+  std::string message =
+      "Sprout: exported " + std::to_string(selected.size()) + " bank(s) to " +
+      destinationRoot.string() + " as WAV audio. Manifest and WAV validation passed.";
+  if (exporting::writeExportReport(destinationRoot, reports, projectLayout.warnings,
+                                   SPROUT_VERSION, reportPath, reportError)) {
+    message += " Report: " + reportPath + ".";
+  } else {
+    message += " The export report could not be written: " + reportError + ".";
+  }
+  return {true, message};
 }
 
 }  // namespace sprout::exporter

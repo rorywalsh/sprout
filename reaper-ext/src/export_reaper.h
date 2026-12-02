@@ -2,11 +2,14 @@
 
 #include <string>
 
+#include "export/report.h"
+
 namespace sprout::exporter {
 
 struct StagingResult {
   bool ok = false;
   std::string message;
+  exporting::BankReport stats;
 };
 
 struct ExportResult {

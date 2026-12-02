@@ -2,12 +2,14 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
 
 #include "export/manifest.h"
 #include "export/plan.h"
+#include "export/report.h"
 #include "export/wav.h"
 #include "model/model.h"
 
@@ -350,6 +352,60 @@ void testPublishStagedSet() {
   std::filesystem::remove_all(directory);
 }
 
+void testExportReport() {
+  const std::filesystem::path directory = testDirectory();
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  sprout::exporting::BankReport core;
+  core.slug = "core";
+  core.name = "Core Sound";
+  core.events = 1;
+  core.actionEvents = 1;
+  core.layers = 1;
+  core.variations = 3;
+  core.voiceBudget = 8;
+  core.fxBaked = 1;
+  core.dedupedFiles = 1;
+  core.bytes = 1000;
+  core.dedupedBytes = 200;
+  core.warning = "short variation";
+
+  sprout::exporting::BankReport music;
+  music.slug = "music";
+  music.name = "Music";
+  music.events = 1;
+  music.timelineEvents = 1;
+  music.layers = 2;
+  music.variations = 2;
+  music.segments = 2;
+  music.voiceBudget = 8;
+  music.bytes = 2000;
+
+  std::string reportPath;
+  std::string error;
+  CHECK(sprout::exporting::writeExportReport(
+      directory, {core, music}, {"layout warning"}, "0.1.0-test", reportPath, error));
+  CHECK(error.empty());
+  CHECK(std::filesystem::exists(reportPath));
+
+  std::ifstream stream(reportPath);
+  const std::string content((std::istreambuf_iterator<char>(stream)),
+                            std::istreambuf_iterator<char>());
+  CHECK(content.find("Tool: 0.1.0-test") != std::string::npos);
+  CHECK(content.find("Banks: 2") != std::string::npos);
+  CHECK(content.find("Bank \"core\" - Core Sound") != std::string::npos);
+  CHECK(content.find("variations: 3") != std::string::npos);
+  CHECK(content.find("duplicate savings") != std::string::npos);
+  CHECK(content.find("voice budget") != std::string::npos);
+  CHECK(content.find("short variation") != std::string::npos);
+  CHECK(content.find("layout warning") != std::string::npos);
+
+  stream.close();
+  std::error_code cleanupError;
+  std::filesystem::remove_all(directory, cleanupError);
+}
+
 }  // namespace
 
 int main() {
@@ -361,6 +417,7 @@ int main() {
   testPublishStagedBank();
   testPublishStagedSet();
   testManifest();
+  testExportReport();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d export check(s) failed\n", g_failures);

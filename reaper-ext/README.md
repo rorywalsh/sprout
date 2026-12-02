@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t073 (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t074 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -233,6 +233,10 @@ The native gate currently checks manifest parseability, non-empty events and 48 
 shared conformance validator and manifest support for groups, FX, parameters and scatter spans are
 still pending T073/T084; unsupported layouts block with a message rather than writing a partial
 bundle.
+
+A successful export also writes `<destination>/sprout-export-report.txt`: tool version, timestamp,
+destination, format, set totals, per-bank events/layers/variations/segments, voice budget, size,
+duplicate savings, FX baked count and project warnings.
 
 ## The extension is missing from REAPER
 

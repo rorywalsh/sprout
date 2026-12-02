@@ -54,6 +54,7 @@ set(SPROUT_SOURCES
   src/reaper_regions.cpp
   src/authoring.cpp
   src/export_reaper.cpp
+  src/preview.cpp
 )
 
 add_library(sprout_model STATIC src/model/model.cpp)
@@ -69,6 +70,9 @@ target_include_directories(sprout_metadata PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/s
 
 add_library(sprout_export STATIC src/export/wav.cpp src/export/plan.cpp src/export/manifest.cpp src/export/report.cpp)
 target_include_directories(sprout_export PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+
+add_library(sprout_preview STATIC src/preview/plan.cpp)
+target_include_directories(sprout_preview PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 add_library(sprout_layout STATIC src/layout/layout.cpp)
 target_include_directories(sprout_layout PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -95,6 +99,10 @@ add_executable(sprout_export_tests tests/export_tests.cpp)
 target_link_libraries(sprout_export_tests PRIVATE sprout_export sprout_model)
 add_test(NAME export COMMAND sprout_export_tests)
 
+add_executable(sprout_preview_tests tests/preview_tests.cpp)
+target_link_libraries(sprout_preview_tests PRIVATE sprout_preview)
+add_test(NAME preview COMMAND sprout_preview_tests)
+
 add_executable(sprout_layout_tests tests/layout_tests.cpp)
 target_link_libraries(sprout_layout_tests PRIVATE sprout_layout)
 add_test(NAME layout COMMAND sprout_layout_tests)
@@ -117,6 +125,7 @@ if(APPLE)
     sprout_model
     sprout_layout
     sprout_export
+    sprout_preview
     "-framework Cocoa"
     "-framework Foundation"
   )
@@ -133,7 +142,7 @@ elseif(WIN32)
     _CRT_SECURE_NO_WARNINGS
   )
   target_include_directories(reaper_sprout SYSTEM PRIVATE "${REAPER_SDK_DIR}")
-  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_export user32 gdi32)
+  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_export sprout_preview user32 gdi32)
   set_target_properties(reaper_sprout PROPERTIES
     PREFIX ""
     SUFFIX ".dll"

@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t074 (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t075 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -237,6 +237,23 @@ bundle.
 A successful export also writes `<destination>/sprout-export-report.txt`: tool version, timestamp,
 destination, format, set totals, per-bank events/layers/variations/segments, voice budget, size,
 duplicate savings, FX baked count and project warnings.
+
+## Preview conduct (T075)
+
+Preview uses REAPER's transport; it does not create a second player:
+
+1. Select a track inside the event to preview.
+2. Run **Sprout: Preview event**.
+   - Tracks belonging to every other event are muted; the target event folder is unmuted.
+   - Non-event tracks (buses, returns, reference tracks) are never touched.
+   - For a timeline event, the loop range and cursor move to its start segment.
+3. Use **Sprout: Preview jump to region** to loop/seek to the selected region, or to the region under
+   the edit cursor. With no region it returns to the event's start segment.
+4. Run **Sprout: Stop preview** to restore every mute, the previous loop range, repeat state and
+   cursor.
+
+Action events are isolated without a loop range. Playlist variation switching is T076 and scatter
+realisation is T077; this slice is isolation, looping and seeking only.
 
 ## The extension is missing from REAPER
 

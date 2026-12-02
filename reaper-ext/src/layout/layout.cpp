@@ -242,6 +242,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         parsed.name = entry.name;
         parsed.type = eventMetadata.type.empty() ? "action" : eventMetadata.type;
         parsed.startSegmentId = entry.startSegmentId;
+        parsed.trackIndex = static_cast<int>(child);
         parsed.slug = effectiveSlug(entry.eventSlug, entry.name,
                                     "event \"" + entry.name + "\"",
                                     metadata::kEventSlugKey, layout);

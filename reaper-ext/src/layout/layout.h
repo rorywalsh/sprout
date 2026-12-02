@@ -115,6 +115,8 @@ struct LayoutEvent {
   std::vector<LayoutSegment> segments;
   std::vector<LayoutLayer> layers;
   std::vector<LayoutGroup> groups;
+  /** Project track index of the event folder; -1 when unavailable. */
+  int trackIndex = -1;
 };
 
 struct LayoutBank {

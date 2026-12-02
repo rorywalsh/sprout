@@ -254,6 +254,10 @@ Preview uses REAPER's transport; it does not create a second player:
 4. Run **Sprout: Stop preview** to restore every mute, the previous loop range, repeat state and
    cursor; playback is stopped if preview started it.
 
+Preview identifies events structurally, exactly like the inspector: a depth-1 folder inside a bank is
+an event even when it has no `SPROUT_EVENT_ID` yet. Stable IDs are required for export, not for
+preview.
+
 The console reports the event name, how many other tracks were isolated, the loop range and whether
 playback started. If you see no change, check that the selected track is inside an event and that the
 console line is not an error.

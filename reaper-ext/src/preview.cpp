@@ -93,7 +93,9 @@ std::vector<TrackScope> buildScopes(int count, const std::vector<int>& depths) {
     if (depths[static_cast<std::size_t>(index)] == 1) {
       MediaTrack* track = GetTrack(nullptr, index);
       const std::string id = extensionString(track, "SPROUT_EVENT_ID");
-      if (id.empty()) {
+      const bool folder =
+          track != nullptr && GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH") > 0;
+      if (!folder && id.empty()) {
         currentEvent = -1;
         continue;
       }
@@ -145,6 +147,16 @@ const layout::LayoutEvent* findEvent(const layout::ProjectLayout& layout,
   for (const auto& bank : layout.banks) {
     for (const auto& event : bank.events) {
       if (event.id == eventId) return &event;
+    }
+  }
+  return nullptr;
+}
+
+const layout::LayoutEvent* findEventByTrackIndex(
+    const layout::ProjectLayout& layout, int trackIndex) {
+  for (const auto& bank : layout.banks) {
+    for (const auto& event : bank.events) {
+      if (event.trackIndex == trackIndex) return &event;
     }
   }
   return nullptr;
@@ -210,12 +222,10 @@ PreviewResult start() {
 
   MediaTrack* eventTrack = GetTrack(nullptr, eventIndex);
   const std::string eventId = extensionString(eventTrack, "SPROUT_EVENT_ID");
-  if (eventId.empty()) {
-    return {false, "Sprout: the event has no stable id; run Prepare stable IDs."};
-  }
 
   const layout::ProjectLayout layout = detectReaperLayout();
-  const layout::LayoutEvent* event = findEvent(layout, eventId);
+  const layout::LayoutEvent* event = findEventByTrackIndex(layout, eventIndex);
+  if (event == nullptr && !eventId.empty()) event = findEvent(layout, eventId);
 
   g_session = PreviewSession{};
   g_session.eventTrack = eventTrack;

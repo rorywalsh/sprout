@@ -147,6 +147,10 @@ export. A missing bank name falls back to the track name and a missing event typ
 `action`, each with an explicit warning. Segment metadata lives on the event track because REAPER
 regions have no `P_EXT` state; region names and bounds are still read live from REAPER.
 
+**Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank and event
+ids, writes the bank name from the track name, and defaults a missing event type to `action` (or
+`timeline` when a start segment is present). Run it once before rendering or exporting.
+
 Ids and slugs are never derived from names once assigned. **Sprout: Prepare stable IDs** fills in any
 missing event/layer/variation id and slug, resolving collisions with `-2`, `-3`, … within the bank,
 event or layer. Re-running it is safe: existing values are left untouched. Renaming a track or item

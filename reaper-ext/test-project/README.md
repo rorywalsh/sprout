@@ -17,7 +17,11 @@ Core                         bank folder
 ```
 
 The three footsteps are **variations in one playlist layer**, one item per fixed lane, so the
-inspector reports one bank, one event and one layer with `playlist, 3 lane(s)`.
+inspector reports one bank, one event and one layer with `playlist, 3 variation(s)`.
+
+This project starts **without Sprout metadata** to exercise adoption. Run **Sprout: Prepare stable
+IDs** (or **Render bank to staging**, which prepares first) to assign bank/event/layer/variation IDs
+and slugs.
 
 ## `sprout-timeline.rpp` — a four-stem music bed
 

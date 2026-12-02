@@ -660,6 +660,10 @@ CreationResult prepareStableIds() {
 
   if (Undo_BeginBlock != nullptr) Undo_BeginBlock();
 
+  int bankIds = 0;
+  int bankNames = 0;
+  int eventIds = 0;
+  int eventTypes = 0;
   int eventSlugs = 0;
   int layerIds = 0;
   int layerSlugs = 0;
@@ -669,7 +673,28 @@ CreationResult prepareStableIds() {
   for (int bankIndex = 0; bankIndex < count; bankIndex += 1) {
     if (depths[static_cast<std::size_t>(bankIndex)] != 0) continue;
     MediaTrack* bankTrack = GetTrack(nullptr, bankIndex);
-    if (bankTrack == nullptr || readString(bankTrack, kBankIdKey).empty()) continue;
+    if (bankTrack == nullptr) continue;
+
+    const bool bankFolder =
+        GetMediaTrackInfo_Value(bankTrack, "I_FOLDERDEPTH") > 0;
+    if (!bankFolder && readString(bankTrack, kBankIdKey).empty()) continue;
+    // A top-level event with no bank is orphaned; layout validation reports it.
+    if (readString(bankTrack, kEventIdKey).size() > 0 &&
+        readString(bankTrack, kBankIdKey).empty()) {
+      continue;
+    }
+
+    if (readString(bankTrack, kBankIdKey).empty()) {
+      writeString(bankTrack, kBankIdKey, layout::newUuidV7());
+      bankIds += 1;
+    }
+    if (readString(bankTrack, kBankNameKey).empty()) {
+      const std::string trackName = readString(bankTrack, "P_NAME");
+      if (!trackName.empty()) {
+        writeString(bankTrack, kBankNameKey, trackName);
+        bankNames += 1;
+      }
+    }
 
     const int bankEnd = subtreeEndAtDepth(depths, bankIndex);
     std::vector<std::string> eventSlugsUsed;
@@ -677,7 +702,22 @@ CreationResult prepareStableIds() {
     for (int eventIndex = bankIndex + 1; eventIndex <= bankEnd; eventIndex += 1) {
       if (depths[static_cast<std::size_t>(eventIndex)] != 1) continue;
       MediaTrack* eventTrack = GetTrack(nullptr, eventIndex);
-      if (eventTrack == nullptr || readString(eventTrack, kEventIdKey).empty()) continue;
+      if (eventTrack == nullptr) continue;
+
+      const bool eventFolder =
+          GetMediaTrackInfo_Value(eventTrack, "I_FOLDERDEPTH") > 0;
+      if (!eventFolder && readString(eventTrack, kEventIdKey).empty()) continue;
+
+      if (readString(eventTrack, kEventIdKey).empty()) {
+        writeString(eventTrack, kEventIdKey, layout::newUuidV7());
+        eventIds += 1;
+      }
+      if (readString(eventTrack, kEventTypeKey).empty()) {
+        const bool hasStartSegment =
+            !readString(eventTrack, extensionKey(metadata::kStartSegmentKey)).empty();
+        writeString(eventTrack, kEventTypeKey, hasStartSegment ? "timeline" : "action");
+        eventTypes += 1;
+      }
 
       const int eventEnd = subtreeEndAtDepth(depths, eventIndex);
       const std::string eventName = readString(eventTrack, "P_NAME");
@@ -753,12 +793,14 @@ CreationResult prepareStableIds() {
   if (UpdateArrange != nullptr) UpdateArrange();
   if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: prepare stable IDs", -1);
 
-  std::string message = "Sprout: prepared stable IDs (events +" +
-                        std::to_string(eventSlugs) + " slug, layers +" +
-                        std::to_string(layerIds) + " id, +" +
-                        std::to_string(layerSlugs) + " slug, variations +" +
-                        std::to_string(variationIds) + " id, +" +
-                        std::to_string(variationSlugs) + " slug).";
+  std::string message =
+      "Sprout: prepared stable IDs (banks +" + std::to_string(bankIds) + " id, +" +
+      std::to_string(bankNames) + " name; events +" + std::to_string(eventIds) +
+      " id, +" + std::to_string(eventTypes) + " type, +" +
+      std::to_string(eventSlugs) + " slug; layers +" + std::to_string(layerIds) +
+      " id, +" + std::to_string(layerSlugs) + " slug; variations +" +
+      std::to_string(variationIds) + " id, +" + std::to_string(variationSlugs) +
+      " slug).";
   return {true, message};
 }
 

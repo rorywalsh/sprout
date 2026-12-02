@@ -268,8 +268,16 @@ StagingResult renderSelectedBankToStaging() {
 
   const layout::ProjectLayout projectLayout = detectReaperLayout();
   if (!projectLayout.errors.empty()) {
-    return {false, "Sprout: fix the layout before rendering: " +
-                       projectLayout.errors.front()};
+    std::string message =
+        "Sprout: fix the layout before rendering (run Sprout: Inspect layout): ";
+    const std::size_t shown =
+        std::min<std::size_t>(projectLayout.errors.size(), 3);
+    for (std::size_t index = 0; index < shown; index += 1) {
+      if (index > 0) message += "; ";
+      message += projectLayout.errors[index];
+    }
+    if (projectLayout.errors.size() > shown) message += "; ...";
+    return {false, message};
   }
   if (projectLayout.banks.empty()) {
     return {false, "Sprout: no banks found. Create a bank first."};

@@ -144,6 +144,22 @@ Check these in order:
    there means REAPER did not find or load the file.
 6. **Menu:** the actions live under **Extensions**.
 
+## Layers, variations and gain
+
+Layers and lanes are different things, and the difference controls where gain lives:
+
+- A **layer** is a child track inside the event folder. Each layer has its own fader, pan and FX;
+  export maps track volume/pan to `layer.gainDb` / `layer.pan` (LAY-4). The event folder fader is
+  event-level gain.
+- A **variation** is an item on a fixed lane of a layer track. Item (take) volume is the variation's
+  own `gainDb`.
+- Lanes are **alternatives**, not simultaneous content: one variation plays per pass. A multi-stem
+  bed is therefore one child track per stem, not four lanes on one track.
+
+`test-project/sprout-timeline.rpp` is a four-stem timeline event built this way; open it and run
+**Sprout: Inspect layout** to see four layers. `test-project/sprout-layout.rpp` shows the playlist
+case, with three variations in fixed lanes on one layer.
+
 ## Layout
 
 | Path | Purpose |

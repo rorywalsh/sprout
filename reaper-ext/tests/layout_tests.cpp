@@ -196,6 +196,38 @@ void testEmptyBankAndEvent() {
   CHECK(!sprout::layout::hasBlockingErrors(eventLayout));
 }
 
+void testTimelineLayerTracks() {
+  // sprout-timeline.rpp: a four-stem bed, one layer track per stem, no lanes.
+  const std::vector<TrackSnapshot> tracks = {
+      {"Bank 1", 1, "bank_music", "Bank 1", "", "", 0, 0, 0},
+      {"Timeline 1", 1, "", "", "evt_timeline", "timeline", 0, 0, 0},
+      {"Stem 1", 0, "", "", "", "", 1, 0, 0},
+      {"Stem 2", 0, "", "", "", "", 1, 0, 0},
+      {"Stem 3", 0, "", "", "", "", 1, 0, 0},
+      {"Stem 4", -2, "", "", "", "", 1, 0, 0},
+  };
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(layout.errors.empty());
+  CHECK(layout.warnings.empty());
+  CHECK(layout.banks.size() == 1);
+  CHECK(layout.banks[0].events.size() == 1);
+
+  const auto& event = layout.banks[0].events[0];
+  CHECK(event.type == "timeline");
+  CHECK(event.layers.size() == 4);
+
+  for (const auto& layer : event.layers) {
+    CHECK(layer.itemCount == 1);
+    CHECK(layer.laneCount == 0);
+  }
+
+  const std::string description = sprout::layout::describeLayout(layout);
+  CHECK(description.find("event \"Timeline 1\" (timeline)") != std::string::npos);
+  CHECK(description.find("items, 1 item(s)") != std::string::npos);
+  CHECK(description.find("playlist") == std::string::npos);
+}
+
 }  // namespace
 
 int main() {
@@ -208,6 +240,7 @@ int main() {
   testDuplicateEventIds();
   testNestedEvent();
   testEmptyBankAndEvent();
+  testTimelineLayerTracks();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d layout check(s) failed\n", g_failures);

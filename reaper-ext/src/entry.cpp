@@ -30,6 +30,7 @@ int g_export_banks_command = 0;
 int g_preview_start_command = 0;
 int g_preview_stop_command = 0;
 int g_preview_jump_command = 0;
+int g_preview_scatter_command = 0;
 SproutUiHost g_host{};
 
 struct MenuItem {
@@ -87,6 +88,7 @@ void menuHook(const char* menu_id, void* menu, int flag) {
       {&g_preview_start_command, "Sprout: Preview event"},
       {&g_preview_stop_command, "Sprout: Stop preview"},
       {&g_preview_jump_command, "Sprout: Preview jump to region"},
+      {&g_preview_scatter_command, "Sprout: Preview scatter settings..."},
   };
 
   int offset = 0;
@@ -201,6 +203,13 @@ int commandHook(int command, int flag) {
     return 1;
   }
 
+  if (command == g_preview_scatter_command) {
+    const sprout::preview::PreviewResult result =
+        sprout::preview::scatterSettings();
+    logLine((result.message + "\n").c_str());
+    return 1;
+  }
+
   return 0;
 }
 
@@ -228,6 +237,7 @@ void registerActions() {
   static gaccel_register_t preview_start_accelerator{};
   static gaccel_register_t preview_stop_accelerator{};
   static gaccel_register_t preview_jump_accelerator{};
+  static gaccel_register_t preview_scatter_accelerator{};
 
   registerAction("SPROUT_SHOW_BROWSER", "Sprout: Show browser", &g_show_command,
                  &show_accelerator);
@@ -259,6 +269,8 @@ void registerActions() {
                  &g_preview_stop_command, &preview_stop_accelerator);
   registerAction("SPROUT_PREVIEW_JUMP", "Sprout: Preview jump to region",
                  &g_preview_jump_command, &preview_jump_accelerator);
+  registerAction("SPROUT_PREVIEW_SCATTER", "Sprout: Preview scatter settings...",
+                 &g_preview_scatter_command, &preview_scatter_accelerator);
 
   g_reaper->Register("hookcommand", reinterpret_cast<void*>(commandHook));
 }
@@ -297,12 +309,12 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
 
   if (AddExtensionsMainMenu != nullptr) AddExtensionsMainMenu();
 
-  char message[1024];
+  char message[1120];
   std::snprintf(message, sizeof(message),
                 "Sprout native %s (%s, %s): extensions menu %s, dock window %s, "
                 "actions show=%d inspect=%d bank=%d action=%d timeline=%d "
                 "segment=%d loop=%d start=%d clear=%d prepare=%d render=%d "
-                "export=%d preview=%d/%d/%d, region API %s.\n",
+                "export=%d preview=%d/%d/%d/scatter=%d, region API %s.\n",
                 kVersion, sproutPlatformName(), sproutArchName(),
                 AddExtensionsMainMenu != nullptr ? "available" : "missing",
                 (g_host.dockWindowAddEx != nullptr || g_host.dockWindowAdd != nullptr)
@@ -314,6 +326,7 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
                 g_clear_segment_command, g_prepare_ids_command, g_render_bank_command,
                 g_export_banks_command, g_preview_start_command,
                 g_preview_stop_command, g_preview_jump_command,
+                g_preview_scatter_command,
                 sprout::regions::available() ? "available" : "missing");
   logLine(message);
 

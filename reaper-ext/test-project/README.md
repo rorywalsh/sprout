@@ -98,6 +98,31 @@ The inspector should report three segments in start order, `start segment: seg_i
 `loop`, and no warnings. The gap is allowed by SEG-2; the marker proves only regions become
 segments.
 
+## `sprout-scatter.rpp` — a scatter layer
+
+```
+Scatter Bank              bank folder
+  Ambience                event folder (timeline)
+    Drips                 scatter layer
+```
+
+`Drips` has three pool items and scatter settings in `P_EXT`:
+
+```
+SPROUT_SCATTER_RATE 4
+SPROUT_SCATTER_RATE_RANDOM 0.25
+SPROUT_SCATTER_MAX_CONCURRENT 6
+SPROUT_SCATTER_PAN_SPREAD 0.5
+SPROUT_SCATTER_GAIN_RANDOM_DB 3
+SPROUT_SCATTER_PITCH_RANDOM 0.2
+SPROUT_SCATTER_AVOID_REPEAT 1
+```
+
+Previewing `Ambience` loops `Loop` (0–8 s), mutes the authored pool items and places temporary spawn
+items per pass. The console logs each spawn with time, item, pan, gain and pitch. Change the seed or
+spawn rate with **Sprout: Preview scatter settings...**; rate 0 realises nothing and the layer is
+silent. Stopping preview removes every realised item and restores the pool mutes.
+
 ## Media
 
 All projects reference media already committed under `conformance/fixtures/` with relative paths,

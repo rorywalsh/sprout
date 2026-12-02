@@ -60,6 +60,15 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
   layer.playlistMode = track.playlistMode;
   layer.playlistCooldownSec = track.playlistCooldownSec;
   layer.avoidImmediateRepeat = track.avoidImmediateRepeat;
+  layer.scatterRate = track.scatterRate;
+  layer.scatterRateRandom = track.scatterRateRandom;
+  layer.scatterMaxCount = track.scatterMaxCount;
+  layer.scatterMaxConcurrent = track.scatterMaxConcurrent;
+  layer.scatterPanSpread = track.scatterPanSpread;
+  layer.scatterGainRandomDb = track.scatterGainRandomDb;
+  layer.scatterPitchRandomSemitones = track.scatterPitchRandomSemitones;
+  layer.scatterCooldownSec = track.scatterCooldownSec;
+  layer.scatterAvoidRepeat = track.scatterAvoidRepeat;
 
   layer.id = track.layerId.empty() ? "(no id)" : track.layerId;
   if (track.layerId.empty()) {
@@ -101,6 +110,34 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
       layout.errors.push_back("layer \"" + track.name + "\": " +
                               metadata::kPlaylistCooldownKey +
                               " must be zero or positive");
+    }
+  }
+
+  if (layer.mode == "scatter") {
+    if (layer.scatterRate < 0) {
+      layout.errors.push_back("layer \"" + track.name + "\": " +
+                              metadata::kScatterRateKey +
+                              " must be zero or positive");
+    }
+    if (layer.scatterRateRandom < 0 || layer.scatterRateRandom > 1) {
+      layout.errors.push_back("layer \"" + track.name + "\": " +
+                              metadata::kScatterRateRandomKey +
+                              " must be between 0 and 1");
+    }
+    if (layer.scatterMaxCount < 0 || layer.scatterMaxConcurrent < 0) {
+      layout.errors.push_back("layer \"" + track.name +
+                              "\": scatter counts must be zero or positive");
+    }
+    if (layer.scatterPanSpread < 0 || layer.scatterPanSpread > 1) {
+      layout.errors.push_back("layer \"" + track.name + "\": " +
+                              metadata::kScatterPanSpreadKey +
+                              " must be between 0 and 1");
+    }
+    if (layer.scatterGainRandomDb < 0 || layer.scatterPitchRandomSemitones < 0 ||
+        layer.scatterCooldownSec < 0) {
+      layout.errors.push_back("layer \"" + track.name +
+                              "\": scatter randomisation and cooldown must be "
+                              "zero or positive");
     }
   }
 

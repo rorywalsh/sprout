@@ -1,6 +1,10 @@
 #include "preview.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <iomanip>
 #include <map>
 #include <set>
@@ -35,6 +39,16 @@ struct PreviewPlaylistLayer {
   std::vector<std::pair<int, double>> savedLanes;
 };
 
+struct PreviewScatterLayer {
+  MediaTrack* track = nullptr;
+  std::string layerId;
+  std::string layerName;
+  model::Scatter scatter;
+  model::SelectionState state;
+  std::vector<std::pair<MediaItem*, bool>> pool;
+  std::vector<MediaItem*> realized;
+};
+
 struct PreviewSession {
   bool active = false;
   MediaTrack* eventTrack = nullptr;
@@ -53,6 +67,9 @@ struct PreviewSession {
   double segmentEnd = 0;
 
   std::vector<PreviewPlaylistLayer> playlists;
+  std::vector<PreviewScatterLayer> scatters;
+  std::uint32_t scatterSeed = 0;
+  double scatterRateOverride = -1;
   int pass = 0;
   double lastPlayPosition = 0;
 };
@@ -60,6 +77,9 @@ struct PreviewSession {
 PreviewSession g_session;
 
 void restoreLaneStates();
+void clearScatterItems();
+void restoreScatterPool();
+void realiseScatter(int pass);
 
 std::string extensionString(MediaTrack* track, const char* key) {
   if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return {};
@@ -145,6 +165,8 @@ void setLoop(double start, double end) {
 }
 
 void restoreProjectState() {
+  clearScatterItems();
+  restoreScatterPool();
   restoreLaneStates();
 
   for (auto iterator = g_session.mutes.rbegin(); iterator != g_session.mutes.rend();
@@ -342,6 +364,190 @@ void buildPlaylists(const layout::LayoutEvent& event) {
   }
 }
 
+void buildScatters(const layout::LayoutEvent& event) {
+  const auto visit = [](const layout::LayoutLayer& layer) {
+    if (layer.mode != "scatter" || layer.variations.empty()) return;
+
+    MediaTrack* track = nullptr;
+    for (const auto& variation : layer.variations) {
+      if (variation.item == nullptr) continue;
+      track = GetMediaItem_Track(static_cast<MediaItem*>(variation.item));
+      if (track != nullptr) break;
+    }
+    if (track == nullptr) return;
+
+    PreviewScatterLayer preview;
+    preview.track = track;
+    preview.layerId = layer.id;
+    preview.layerName = layer.name;
+    preview.scatter.spawnRate = layer.scatterRate;
+    preview.scatter.spawnRateRandom = layer.scatterRateRandom;
+    preview.scatter.maxSpawnCount = layer.scatterMaxCount;
+    preview.scatter.maxConcurrent = layer.scatterMaxConcurrent;
+    preview.scatter.avoidImmediateRepeat = layer.scatterAvoidRepeat;
+    preview.scatter.cooldownSec = layer.scatterCooldownSec;
+    preview.scatter.panSpread = layer.scatterPanSpread;
+    preview.scatter.gainRandomDb = layer.scatterGainRandomDb;
+    preview.scatter.pitchRandomSemitones = layer.scatterPitchRandomSemitones;
+
+    for (const auto& variation : layer.variations) {
+      model::PlaylistItem item;
+      item.id = variation.id;
+      item.audio = variation.audio;
+      item.weight = variation.weight;
+      item.gainDb = variation.gainDb;
+      item.pitchSemitones = 0;
+      if (variation.cooldownSec >= 0) item.cooldownSec = variation.cooldownSec;
+      preview.scatter.items.push_back(item);
+    }
+
+    const int count = CountTrackMediaItems(track);
+    for (int index = 0; index < count; index += 1) {
+      MediaItem* item = GetTrackMediaItem(track, index);
+      if (item == nullptr) continue;
+      const bool muted = GetMediaItemInfo_Value(item, "B_MUTE") != 0;
+      preview.pool.push_back({item, muted});
+      SetMediaItemInfo_Value(item, "B_MUTE", 1.0);
+    }
+
+    g_session.scatters.push_back(preview);
+  };
+
+  for (const auto& layer : event.layers) visit(layer);
+  for (const auto& group : event.groups) {
+    for (const auto& layer : group.layers) visit(layer);
+  }
+}
+
+double dbToLinear(double db) {
+  return db <= -96 ? 0.0 : std::pow(10.0, db / 20.0);
+}
+
+void clearScatterItems() {
+  for (auto& layer : g_session.scatters) {
+    for (MediaItem* item : layer.realized) {
+      if (item != nullptr && layer.track != nullptr && DeleteTrackMediaItem != nullptr) {
+        DeleteTrackMediaItem(layer.track, item);
+      }
+    }
+    layer.realized.clear();
+  }
+}
+
+void realiseScatter(int pass) {
+  if (g_session.scatters.empty() || !g_session.hasSegment) return;
+  if (AddMediaItemToTrack == nullptr || AddTakeToMediaItem == nullptr ||
+      SetMediaItemTake_Source == nullptr || PCM_Source_CreateFromFile == nullptr) {
+    return;
+  }
+
+  clearScatterItems();
+
+  const std::string eventKey =
+      g_session.eventId.empty() ? "event" : g_session.eventId;
+
+  for (auto& layer : g_session.scatters) {
+    model::ScatterConfig config;
+    config.scatter = &layer.scatter;
+    config.eventId = eventKey;
+    config.layerId = layer.layerId;
+    config.pass = pass;
+    config.baseSeed = g_session.scatterSeed;
+    config.layerStart = g_session.segmentStart;
+    config.layerEnd = g_session.segmentEnd;
+    config.entryTime = g_session.segmentStart;
+    config.spawnRate = g_session.scatterRateOverride >= 0
+                           ? g_session.scatterRateOverride
+                           : layer.scatter.spawnRate;
+
+    const model::ScatterPlan plan = model::planScatter(config, layer.state);
+    layer.state = plan.state;
+
+    constexpr std::size_t kMaxRealisedSpawns = 5000;
+    if (plan.spawns.size() > kMaxRealisedSpawns) {
+      if (ShowConsoleMsg != nullptr) {
+        const std::string message =
+            "Sprout: scatter \"" + layer.layerName + "\" would realise " +
+            std::to_string(plan.spawns.size()) + " spawns; capped at " +
+            std::to_string(kMaxRealisedSpawns) + ". Lower the rate or shorten the span.\n";
+        ShowConsoleMsg(message.c_str());
+      }
+      continue;
+    }
+
+    for (const auto& spawn : plan.spawns) {
+      if (spawn.audio.empty()) continue;
+      PCM_source* source = PCM_Source_CreateFromFile(spawn.audio.c_str());
+      if (source == nullptr || !source->IsAvailable()) {
+        if (source != nullptr) delete source;
+        continue;
+      }
+
+      const double sourceLength = source->GetLength();
+      const double available = g_session.segmentEnd - spawn.at;
+      if (sourceLength <= 0 || available <= 0) {
+        delete source;
+        continue;
+      }
+
+      MediaItem* item = AddMediaItemToTrack(layer.track);
+      if (item == nullptr) {
+        delete source;
+        continue;
+      }
+      MediaItem_Take* take = AddTakeToMediaItem(item);
+      if (take == nullptr) {
+        delete source;
+        if (DeleteTrackMediaItem != nullptr) DeleteTrackMediaItem(layer.track, item);
+        continue;
+      }
+
+      SetMediaItemTake_Source(take, source);
+      SetMediaItemInfo_Value(item, "D_POSITION", spawn.at);
+      SetMediaItemInfo_Value(item, "D_LENGTH",
+                             std::max(0.01, std::min(sourceLength, available)));
+      SetMediaItemInfo_Value(item, "B_LOOPSRC", 0.0);
+      if (SetMediaItemTakeInfo_Value != nullptr) {
+        SetMediaItemTakeInfo_Value(take, "D_STARTOFFS", 0.0);
+        SetMediaItemTakeInfo_Value(take, "D_PLAYRATE", 1.0);
+        SetMediaItemTakeInfo_Value(take, "D_PITCH", spawn.pitchSemitones);
+        SetMediaItemTakeInfo_Value(take, "D_VOL", dbToLinear(spawn.gainDb));
+        SetMediaItemTakeInfo_Value(take, "D_PAN", spawn.pan);
+      }
+      layer.realized.push_back(item);
+    }
+
+    if (ShowConsoleMsg != nullptr) {
+      std::string message = "Sprout: scatter \"" + layer.layerName + "\" pass " +
+                            std::to_string(pass + 1) + ": " +
+                            std::to_string(layer.realized.size()) + " spawn(s)";
+      if (config.spawnRate <= 0) message += " (rate 0: silent)";
+      ShowConsoleMsg((message + "\n").c_str());
+      for (const auto& spawn : plan.spawns) {
+        std::string detail =
+            "Sprout: scatter spawn " + formatSeconds(spawn.at) + "s \"" +
+            spawn.itemId + "\" pan=" + std::to_string(spawn.pan) +
+            " gain=" + std::to_string(spawn.gainDb) +
+            " pitch=" + std::to_string(spawn.pitchSemitones) + "\n";
+        ShowConsoleMsg(detail.c_str());
+      }
+    }
+  }
+
+  if (UpdateTimeline != nullptr) UpdateTimeline();
+  if (UpdateArrange != nullptr) UpdateArrange();
+}
+
+void restoreScatterPool() {
+  for (const auto& layer : g_session.scatters) {
+    for (const auto& pool : layer.pool) {
+      if (pool.first != nullptr) {
+        SetMediaItemInfo_Value(pool.first, "B_MUTE", pool.second ? 1.0 : 0.0);
+      }
+    }
+  }
+}
+
 }  // namespace
 
 PreviewResult start() {
@@ -389,7 +595,10 @@ PreviewResult start() {
   g_session = PreviewSession{};
   g_session.eventTrack = eventTrack;
   g_session.eventId = eventId;
-  if (event != nullptr) buildPlaylists(*event);
+  if (event != nullptr) {
+    buildPlaylists(*event);
+    buildScatters(*event);
+  }
   g_session.hasLoop = GetSet_LoopTimeRange != nullptr;
   if (GetSet_LoopTimeRange != nullptr) {
     GetSet_LoopTimeRange(false, true, &g_session.loopStart, &g_session.loopEnd, false);
@@ -437,6 +646,7 @@ PreviewResult start() {
   if (g_session.hasSegment) setLoop(g_session.segmentStart, g_session.segmentEnd);
   g_session.pass = 0;
   applyPlaylistPass(0);
+  realiseScatter(0);
   if (g_session.hasSegment) g_session.lastPlayPosition = g_session.segmentStart;
   if (g_session.playState == 0 && Main_OnCommand != nullptr) {
     Main_OnCommand(1007, 0);  // Transport: Play
@@ -457,6 +667,10 @@ PreviewResult start() {
   if (!g_session.playlists.empty()) {
     message += "; switching " + std::to_string(g_session.playlists.size()) +
                " playlist layer(s) per pass";
+  }
+  if (!g_session.scatters.empty()) {
+    message += "; realising " + std::to_string(g_session.scatters.size()) +
+               " scatter layer(s)";
   }
   if (g_session.startedPlayback) message += "; playing";
   message += ".";
@@ -513,6 +727,7 @@ PreviewResult jump() {
       setLoop(target->start, target->end);
       g_session.pass += 1;
       applyPlaylistPass(g_session.pass);
+      realiseScatter(g_session.pass);
       g_session.lastPlayPosition = target->start;
       if (UpdateArrange != nullptr) UpdateArrange();
       return {true, "Sprout: preview jumped to \"" + target->name + "\"."};
@@ -523,12 +738,57 @@ PreviewResult jump() {
     setLoop(g_session.segmentStart, g_session.segmentEnd);
     g_session.pass += 1;
     applyPlaylistPass(g_session.pass);
+    realiseScatter(g_session.pass);
     g_session.lastPlayPosition = g_session.segmentStart;
     if (UpdateArrange != nullptr) UpdateArrange();
     return {true, "Sprout: preview jumped to the start segment."};
   }
 
   return {false, "Sprout: select a region or place the cursor inside one."};
+}
+
+PreviewResult scatterSettings() {
+  if (!g_session.active) {
+    return {false, "Sprout: start preview first."};
+  }
+  if (g_session.scatters.empty()) {
+    return {false, "Sprout: the previewed event has no scatter layers."};
+  }
+  if (!g_session.hasSegment) {
+    return {false,
+            "Sprout: scatter preview needs a timeline segment or event span."};
+  }
+  if (GetUserInputs == nullptr) {
+    return {false, "Sprout: this REAPER build is missing the settings dialog."};
+  }
+
+  const double currentRate =
+      g_session.scatterRateOverride >= 0 ? g_session.scatterRateOverride
+                                         : g_session.scatters.front().scatter.spawnRate;
+  char values[256] = {};
+  std::snprintf(values, sizeof(values), "%u,%.6g",
+                static_cast<unsigned>(g_session.scatterSeed), currentRate);
+  if (!GetUserInputs("Sprout: Preview scatter", 2,
+                     "Seed,Spawn rate (0 = silent)", values,
+                     static_cast<int>(sizeof(values)))) {
+    return {true, "Sprout: scatter preview settings unchanged."};
+  }
+
+  const std::string input(values);
+  const std::size_t comma = input.find(',');
+  if (comma == std::string::npos) {
+    return {false, "Sprout: the scatter dialog returned an unexpected value."};
+  }
+  const std::string seedText = input.substr(0, comma);
+  const std::string rateText = input.substr(comma + 1);
+  g_session.scatterSeed =
+      static_cast<std::uint32_t>(std::strtoul(seedText.c_str(), nullptr, 10));
+  g_session.scatterRateOverride = std::strtod(rateText.c_str(), nullptr);
+  realiseScatter(g_session.pass);
+
+  return {true, "Sprout: scatter preview re-realised with seed " +
+                    std::to_string(g_session.scatterSeed) + " and rate " +
+                    formatSeconds(g_session.scatterRateOverride) + " per second."};
 }
 
 void timerTick() {
@@ -542,6 +802,7 @@ void timerTick() {
   if (position + 0.05 < g_session.lastPlayPosition) {
     g_session.pass += 1;
     applyPlaylistPass(g_session.pass);
+    realiseScatter(g_session.pass);
   }
   g_session.lastPlayPosition = position;
 }

@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t076 (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t077 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -141,6 +141,15 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Layer | `SPROUT_PLAYLIST_MODE` | `random`, `shuffle`, `round_robin` or `concurrent` |
 | Layer | `SPROUT_PLAYLIST_COOLDOWN` | Playlist cooldown in seconds |
 | Layer | `SPROUT_PLAYLIST_AVOID_REPEAT` | `1` or `0` |
+| Layer | `SPROUT_SCATTER_RATE` | Spawns per second |
+| Layer | `SPROUT_SCATTER_RATE_RANDOM` | Interval jitter fraction, 0..1 |
+| Layer | `SPROUT_SCATTER_MAX_COUNT` | Per-pass spawn cap, 0 = unlimited |
+| Layer | `SPROUT_SCATTER_MAX_CONCURRENT` | Concurrent spawn cap |
+| Layer | `SPROUT_SCATTER_PAN_SPREAD` | Random pan range, 0..1 |
+| Layer | `SPROUT_SCATTER_GAIN_RANDOM_DB` | Downward gain jitter in dB |
+| Layer | `SPROUT_SCATTER_PITCH_RANDOM` | Pitch jitter in semitones |
+| Layer | `SPROUT_SCATTER_COOLDOWN` | Spawn cooldown in seconds |
+| Layer | `SPROUT_SCATTER_AVOID_REPEAT` | `1` or `0` |
 | Variation (item) | `SPROUT_VARIATION_ID` | Stable generated id, unique within the layer |
 | Variation (item) | `SPROUT_VARIATION_SLUG` | Stable export slug, unique within the layer |
 | Variation (item) | `SPROUT_VARIATION_WEIGHT` | Playlist weight, greater than zero |
@@ -277,6 +286,12 @@ Sprout: preview pass 2, layer "lyr_footsteps" -> variation-28
 
 Lane play states are saved on preview start and restored on stop. `concurrent` playlists keep all
 variations playing. Scatter realisation is T077.
+
+Scatter layers are **realised**: the authored pool items are muted, the shared scatter planner runs
+for the current pass and one temporary item is placed per spawn with its pan, gain and pitch. The
+console logs every spawn. **Sprout: Preview scatter settings...** changes the preview seed and spawn
+rate and re-realises immediately; rate 0 produces no items and the layer is silent. Stopping preview
+deletes every realised item and restores the pool mutes.
 
 ## The extension is missing from REAPER
 

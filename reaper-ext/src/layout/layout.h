@@ -81,6 +81,15 @@ struct TrackSnapshot {
   std::string playlistMode = "random";
   double playlistCooldownSec = 0;
   bool avoidImmediateRepeat = true;
+  double scatterRate = 4;
+  double scatterRateRandom = 0.25;
+  int scatterMaxCount = 0;
+  int scatterMaxConcurrent = 8;
+  double scatterPanSpread = 0.5;
+  double scatterGainRandomDb = 0;
+  double scatterPitchRandomSemitones = 0;
+  double scatterCooldownSec = 0;
+  bool scatterAvoidRepeat = true;
 };
 
 struct LayoutLayer {
@@ -99,6 +108,15 @@ struct LayoutLayer {
   std::string playlistMode = "random";
   double playlistCooldownSec = 0;
   bool avoidImmediateRepeat = true;
+  double scatterRate = 4;
+  double scatterRateRandom = 0.25;
+  int scatterMaxCount = 0;
+  int scatterMaxConcurrent = 8;
+  double scatterPanSpread = 0.5;
+  double scatterGainRandomDb = 0;
+  double scatterPitchRandomSemitones = 0;
+  double scatterCooldownSec = 0;
+  bool scatterAvoidRepeat = true;
   std::vector<LayoutVariation> variations;
 };
 

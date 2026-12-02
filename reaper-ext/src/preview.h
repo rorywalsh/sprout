@@ -21,4 +21,7 @@ PreviewResult jump();
 /** REAPER timer callback: advance playlist variations on each loop pass. */
 void timerTick();
 
+/** Prompt for a preview seed/spawn rate and re-realise scatter layers. */
+PreviewResult scatterSettings();
+
 }  // namespace sprout::preview

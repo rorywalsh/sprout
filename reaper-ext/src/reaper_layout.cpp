@@ -144,6 +144,27 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.avoidImmediateRepeat =
         avoidRepeat != "0" && avoidRepeat != "false";
 
+    snapshot.scatterRate = parseDouble(
+        extensionString(track, metadata::kScatterRateKey), 4.0);
+    snapshot.scatterRateRandom = parseDouble(
+        extensionString(track, metadata::kScatterRateRandomKey), 0.25);
+    snapshot.scatterMaxCount = static_cast<int>(parseDouble(
+        extensionString(track, metadata::kScatterMaxCountKey), 0.0));
+    snapshot.scatterMaxConcurrent = static_cast<int>(parseDouble(
+        extensionString(track, metadata::kScatterMaxConcurrentKey), 8.0));
+    snapshot.scatterPanSpread = parseDouble(
+        extensionString(track, metadata::kScatterPanSpreadKey), 0.5);
+    snapshot.scatterGainRandomDb = parseDouble(
+        extensionString(track, metadata::kScatterGainRandomKey), 0.0);
+    snapshot.scatterPitchRandomSemitones = parseDouble(
+        extensionString(track, metadata::kScatterPitchRandomKey), 0.0);
+    snapshot.scatterCooldownSec = parseDouble(
+        extensionString(track, metadata::kScatterCooldownKey), 0.0);
+    const std::string scatterAvoid =
+        extensionString(track, metadata::kScatterAvoidRepeatKey);
+    snapshot.scatterAvoidRepeat =
+        scatterAvoid != "0" && scatterAvoid != "false";
+
     if (!snapshot.eventId.empty()) {
       snapshot.startSegmentId = extensionString(track, metadata::kStartSegmentKey);
       for (const auto& region : regions) {

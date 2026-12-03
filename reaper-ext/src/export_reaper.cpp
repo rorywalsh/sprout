@@ -14,11 +14,11 @@
 #include <vector>
 
 #include "authoring.h"
+#include "export/gate.h"
 #include "export/manifest.h"
 #include "export/plan.h"
 #include "export/staging.h"
 #include "export/wav.h"
-#include "model/model.h"
 #include "version.h"
 #include "layout/layout.h"
 #include "reaper_api.h"
@@ -565,49 +565,6 @@ StagingResult renderSelectedBankToStaging() {
   return stageBank(projectLayout, bankOrdinal, stagingRoot());
 }
 
-bool validateStagedBank(const std::filesystem::path& stagingRoot,
-                        const std::string& slug, std::string& error) {
-  const std::filesystem::path bankJson = stagingRoot / slug / "bank.json";
-  std::error_code code;
-  if (!std::filesystem::is_regular_file(bankJson, code)) {
-    error = "bank \"" + slug + "\" has no bank.json";
-    return false;
-  }
-
-  sprout::model::Bank bank;
-  std::string parseError;
-  if (!sprout::model::loadBankFile(bankJson.string(), bank, parseError)) {
-    error = "bank " + bankJson.string() + " is invalid: " + parseError;
-    return false;
-  }
-  if (bank.events.empty()) {
-    error = "bank \"" + slug + "\" has no events";
-    return false;
-  }
-
-  int wavCount = 0;
-  const std::filesystem::path audio = stagingRoot / slug / "audio";
-  for (const auto& entry : std::filesystem::directory_iterator(audio, code)) {
-    if (code) break;
-    if (!entry.is_regular_file()) continue;
-    if (entry.path().extension() != ".wav") continue;
-    sprout::exporting::WavInfo info;
-    if (!sprout::exporting::verifyWav(entry.path().string(), -1, 48000, info, error)) {
-      return false;
-    }
-    wavCount += 1;
-  }
-  if (code) {
-    error = "could not read staged audio for \"" + slug + "\": " + code.message();
-    return false;
-  }
-  if (wavCount == 0) {
-    error = "bank \"" + slug + "\" staged no WAV audio";
-    return false;
-  }
-  return true;
-}
-
 ExportResult exportBanksInteractive() {
   if (GetUserInputs == nullptr || GetUserFileName == nullptr ||
       ShowMessageBox == nullptr) {
@@ -766,13 +723,13 @@ ExportResult exportBanksInteractive() {
     reports.push_back(staged.stats);
   }
 
-  // Native export gate: parse each manifest and re-check every staged WAV.
-  for (const auto& slug : selected) {
-    std::string validationError;
-    if (!validateStagedBank(staging, slug, validationError)) {
-      return {false, "Sprout: export blocked: " + validationError +
-                         ". Nothing was published."};
-    }
+  // Export gate: validate every staged bundle and the set as a whole before
+  // publishing. A failure blocks the set, so the destination is never touched
+  // (EXP-29, AC-52).
+  std::string validationError;
+  if (!exporting::validateStagedSet(staging, selected, validationError)) {
+    return {false, "Sprout: export blocked: " + validationError +
+                       ". Nothing was published."};
   }
 
   std::string publishError;

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "export/gate.h"
 #include "export/manifest.h"
 #include "export/plan.h"
 #include "export/report.h"
@@ -999,6 +1000,83 @@ void testExtensionFxManifest() {
   std::filesystem::remove_all(directory);
 }
 
+void testStagedSetGate() {
+  const std::filesystem::path directory = testDirectory() / "gate";
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  layout::LayoutBank core = buildReproducibleBank();
+  core.id = "bank_core";
+  core.slug = "core";
+  core.name = "Core";
+
+  layout::LayoutBank music = core;
+  music.id = "bank_music";
+  music.slug = "music";
+  music.name = "Music";
+
+  const std::filesystem::path staging = directory / "staging";
+  std::string error;
+  CHECK(stageReproducibleBundle(core, staging, error));
+  CHECK(error.empty());
+  CHECK(stageReproducibleBundle(music, staging, error));
+  CHECK(error.empty());
+
+  // A valid set passes the gate.
+  CHECK(sprout::exporting::validateStagedSet(staging, {"core", "music"}, error));
+  CHECK(error.empty());
+
+  // Case-insensitive duplicate slugs are rejected.
+  CHECK(!sprout::exporting::validateStagedSet(staging, {"core", "Core"}, error));
+  CHECK(!error.empty());
+
+  // Duplicate bank ids across the set are rejected (EXP-26).
+  layout::LayoutBank clash = music;
+  clash.id = "bank_core";
+  CHECK(stageReproducibleBundle(clash, staging, error));
+  CHECK(error.empty());
+  CHECK(!sprout::exporting::validateStagedSet(staging, {"core", "music"}, error));
+  CHECK(error.find("used by more than one bank") != std::string::npos);
+
+  // AC-52: one invalid bank blocks the whole set; the destination is untouched.
+  CHECK(stageReproducibleBundle(music, staging, error));
+  {
+    std::ofstream out(staging / "music" / "bank.json", std::ios::trunc);
+    out << "{\n  \"schemaVersion\": \"1.0.0\",\n  \"bankId\": \"bank_music\",\n"
+           "  \"name\": \"Music\",\n  \"events\": []\n}\n";
+  }
+
+  const std::filesystem::path destination = directory / "destination";
+  std::filesystem::create_directories(destination / "core");
+  std::filesystem::create_directories(destination / "music");
+  {
+    std::ofstream out(destination / "core" / "sentinel.txt");
+    out << "keep core";
+  }
+  {
+    std::ofstream out(destination / "music" / "sentinel.txt");
+    out << "keep music";
+  }
+
+  CHECK(!sprout::exporting::validateStagedSet(staging, {"core", "music"}, error));
+  CHECK(error.find("no events") != std::string::npos);
+
+  {
+    std::ifstream in(destination / "core" / "sentinel.txt");
+    const std::string text((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    CHECK(text == "keep core");
+  }
+  {
+    std::ifstream in(destination / "music" / "sentinel.txt");
+    const std::string text((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    CHECK(text == "keep music");
+  }
+
+  std::filesystem::remove_all(directory);
+}
+
 }  // namespace
 
 int main() {
@@ -1016,6 +1094,7 @@ int main() {
   testMultiBankExport();
   testBankFxManifest();
   testExtensionFxManifest();
+  testStagedSetGate();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d export check(s) failed\n", g_failures);

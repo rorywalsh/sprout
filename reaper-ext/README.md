@@ -278,8 +278,9 @@ All selected banks are staged and validated first; publishing then swaps them as
 and rollback, preserving unrelated files in each bundle directory. A failure in any bank leaves the
 previous set untouched.
 
-The native gate checks manifest parseability, non-empty events and 48 kHz WAV headers. The manifest
-now covers bank parameters, groups (`groups[]` plus `layer.groupId`) and scatter layers; a scatter
+The gate checks every staged bank (manifest parseability, non-empty events, 48 kHz WAV headers), then
+the set as a whole (case-insensitive slug and cross-bank `bankId` uniqueness) before the atomic swap.
+The manifest now covers bank parameters, groups (`groups[]` plus `layer.groupId`) and scatter layers; a scatter
 layer's `duration` is the event span (its segment range for a timeline, the content end for an
 action), matching preview. Event and group FX are written as `event.fx` / `groups[].fx`, and custom
 extension FX under `extensions.<vendor>.fx` (the FX inspector is T084b, the preview-provider registry

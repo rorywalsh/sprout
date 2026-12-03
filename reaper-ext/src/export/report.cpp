@@ -4,7 +4,11 @@
 #include <ctime>
 #include <fstream>
 #include <iomanip>
+#include <map>
+#include <set>
 #include <sstream>
+
+#include "export/wav.h"
 
 namespace sprout::exporting {
 namespace {
@@ -54,10 +58,60 @@ void writeBank(std::ostream& out, const BankReport& bank) {
 
 }  // namespace
 
+CrossBankDuplication measureCrossBankDuplication(
+    const std::filesystem::path& stagingRoot, const std::vector<std::string>& slugs) {
+  CrossBankDuplication result;
+
+  struct Bucket {
+    std::uint64_t bytes = 0;
+    std::string name;
+    std::vector<std::string> slugs;
+  };
+  std::map<std::string, Bucket> byHash;  // ordered by hash for deterministic output
+
+  for (const std::string& slug : slugs) {
+    const std::filesystem::path audio = stagingRoot / slug / "audio";
+    std::error_code code;
+    for (const auto& entry : std::filesystem::directory_iterator(audio, code)) {
+      if (code) break;
+      if (!entry.is_regular_file()) continue;
+      if (entry.path().extension() != ".wav") continue;
+      const std::string hash = hashFile(entry.path().string());
+      if (hash.empty()) continue;
+
+      Bucket& bucket = byHash[hash];
+      if (bucket.name.empty()) {
+        bucket.name = "audio/" + entry.path().filename().string();
+      }
+      bucket.bytes = std::filesystem::file_size(entry.path(), code);
+      bucket.slugs.push_back(slug);
+    }
+  }
+
+  for (const auto& entry : byHash) {
+    const Bucket& bucket = entry.second;
+    std::set<std::string> distinct(bucket.slugs.begin(), bucket.slugs.end());
+    if (distinct.size() < 2) continue;
+
+    SharedAudio shared;
+    shared.name = bucket.name;
+    shared.slugs.assign(distinct.begin(), distinct.end());
+    shared.bytes = bucket.bytes;
+    result.shared.push_back(shared);
+
+    const std::uint64_t copies = static_cast<std::uint64_t>(bucket.slugs.size());
+    result.duplicateCopies += static_cast<int>(copies - 1);
+    result.duplicateBytes += bucket.bytes * (copies - 1);
+  }
+
+  return result;
+}
+
 bool writeExportReport(const std::filesystem::path& destinationRoot,
                        const std::vector<BankReport>& banks,
                        const std::vector<std::string>& projectWarnings,
-                       const std::string& toolVersion, std::string& reportPath,
+                       const std::string& toolVersion,
+                       const CrossBankDuplication& duplication, std::string& reportPath,
                        std::string& error) {
   error.clear();
   reportPath.clear();
@@ -119,8 +173,22 @@ bool writeExportReport(const std::filesystem::path& destinationRoot,
   out << "  duplicate savings: " << dedupedFiles << " file(s), "
       << formatBytes(dedupedBytes) << "\n";
   out << "  FX baked: " << fxBaked << " variation(s)\n";
+  out << "  cross-bank duplication: " << duplication.duplicateCopies
+      << " extra copy/copies, " << formatBytes(duplication.duplicateBytes) << "\n";
 
   for (const auto& bank : banks) writeBank(out, bank);
+
+  if (!duplication.shared.empty()) {
+    out << "\nCross-bank shared audio\n";
+    for (const auto& shared : duplication.shared) {
+      out << "  - " << shared.name << " (" << formatBytes(shared.bytes) << "): ";
+      for (std::size_t index = 0; index < shared.slugs.size(); index += 1) {
+        if (index > 0) out << ", ";
+        out << shared.slugs[index];
+      }
+      out << "\n";
+    }
+  }
 
   if (!projectWarnings.empty()) {
     out << "\nProject warnings\n";

@@ -133,15 +133,17 @@ Preview never edits your project permanently: no leftover items, tracks or undo 
 
 Export publishes one or more banks to a destination folder.
 
-1. Choose the destination root and the banks to publish (all or a subset).
+1. Choose the destination root and the banks to publish (all or a subset). Banks you leave out keep
+   their previous bundle on disk, byte for byte.
 2. Choose the audio format — WAV is the default; compressed audio is optional.
 3. Sprout renders each bank with fixed settings, bakes REAPER FX, references only that bank's audio and
    verifies headers.
 4. Every staged bank is validated. If any bank has an error, the whole set is blocked and the previous
    bundles stay untouched.
 5. Existing files are only replaced after you explicitly confirm; unrelated files are never deleted.
-6. An export report lists the tool version, counts, warnings, voice budget, sizes and duplicate
-   savings.
+6. An export report lists the tool version, counts, warnings, voice budget, sizes, within-bank
+   duplicate savings and the cross-bank duplication cost. Each bundle carries its own copy of shared
+   audio, so cross-bank duplication is expected — the report names it so it is not a surprise.
 
 The exported folder plus its audio is the bank your game loads.
 

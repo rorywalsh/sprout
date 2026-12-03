@@ -422,10 +422,20 @@ void testExportReport() {
   music.voiceBudget = 8;
   music.bytes = 2000;
 
+  sprout::exporting::CrossBankDuplication duplication;
+  sprout::exporting::SharedAudio shared;
+  shared.name = "audio/music__bed__bed.wav";
+  shared.slugs = {"core", "music"};
+  shared.bytes = 200;
+  duplication.shared.push_back(shared);
+  duplication.duplicateCopies = 1;
+  duplication.duplicateBytes = 200;
+
   std::string reportPath;
   std::string error;
   CHECK(sprout::exporting::writeExportReport(
-      directory, {core, music}, {"layout warning"}, "0.1.0-test", reportPath, error));
+      directory, {core, music}, {"layout warning"}, "0.1.0-test", duplication,
+      reportPath, error));
   CHECK(error.empty());
   CHECK(std::filesystem::exists(reportPath));
 
@@ -440,6 +450,9 @@ void testExportReport() {
   CHECK(content.find("voice budget") != std::string::npos);
   CHECK(content.find("short variation") != std::string::npos);
   CHECK(content.find("layout warning") != std::string::npos);
+  CHECK(content.find("cross-bank duplication") != std::string::npos);
+  CHECK(content.find("audio/music__bed__bed.wav") != std::string::npos);
+  CHECK(content.find("core, music") != std::string::npos);
 
   stream.close();
   std::error_code cleanupError;
@@ -1077,6 +1090,108 @@ void testStagedSetGate() {
   std::filesystem::remove_all(directory);
 }
 
+void testCrossBankDuplication() {
+  const std::filesystem::path directory = testDirectory() / "dup";
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  layout::LayoutBank core = buildReproducibleBank();
+  core.id = "bank_core";
+  core.slug = "core";
+  core.name = "Core";
+
+  layout::LayoutBank music = core;
+  music.id = "bank_music";
+  music.slug = "music";
+  music.name = "Music";
+
+  const std::filesystem::path staging = directory / "staging";
+  std::string error;
+  CHECK(stageReproducibleBundle(core, staging, error));
+  CHECK(error.empty());
+  CHECK(stageReproducibleBundle(music, staging, error));
+  CHECK(error.empty());
+
+  // The same deterministic audio is staged in both banks: each file is shared.
+  const sprout::exporting::CrossBankDuplication duplication =
+      sprout::exporting::measureCrossBankDuplication(staging, {"core", "music"});
+  CHECK(duplication.shared.size() == 3);
+  CHECK(duplication.duplicateCopies == 3);
+  CHECK(duplication.duplicateBytes > 0);
+  for (const auto& shared : duplication.shared) {
+    CHECK(shared.slugs.size() == 2);
+    CHECK(shared.bytes > 0);
+  }
+
+  // A subset measure reports no cross-bank duplication.
+  const sprout::exporting::CrossBankDuplication single =
+      sprout::exporting::measureCrossBankDuplication(staging, {"core"});
+  CHECK(single.shared.empty());
+  CHECK(single.duplicateBytes == 0);
+
+  std::filesystem::remove_all(directory);
+}
+
+void testSubsetExport() {
+  // AC-54: publishing a subset leaves the unselected bundle byte-identical.
+  const std::filesystem::path directory = testDirectory() / "subset";
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  layout::LayoutBank core = buildReproducibleBank();
+  core.id = "bank_core";
+  core.slug = "core";
+  core.name = "Core";
+
+  layout::LayoutBank music = core;
+  music.id = "bank_music";
+  music.slug = "music";
+  music.name = "Music";
+
+  const std::filesystem::path staging = directory / "staging";
+  const std::filesystem::path destination = directory / "destination";
+  std::string error;
+  CHECK(stageReproducibleBundle(core, staging, error));
+  CHECK(error.empty());
+  CHECK(stageReproducibleBundle(music, staging, error));
+  CHECK(error.empty());
+  CHECK(sprout::exporting::publishStagedSet(staging, destination, {"core", "music"},
+                                            error));
+  CHECK(error.empty());
+
+  const std::filesystem::path musicBundle = destination / "music";
+  const auto before = listRelativeFiles(musicBundle);
+  std::map<std::string, std::string> beforeHashes;
+  for (const auto& relative : before) {
+    beforeHashes[relative.string()] =
+        sprout::exporting::hashFile((musicBundle / relative).string());
+  }
+
+  // Re-publish only Core.
+  CHECK(sprout::exporting::publishStagedSet(staging, destination, {"core"}, error));
+  CHECK(error.empty());
+
+  const auto after = listRelativeFiles(musicBundle);
+  CHECK(after.size() == before.size());
+  for (const auto& relative : after) {
+    const auto found = beforeHashes.find(relative.string());
+    CHECK(found != beforeHashes.end());
+    if (found != beforeHashes.end()) {
+      CHECK(found->second ==
+            sprout::exporting::hashFile((musicBundle / relative).string()));
+    }
+  }
+
+  // The untouched bundle still loads.
+  sprout::model::Bank parsed;
+  std::string parseError;
+  CHECK(sprout::model::loadBankFile((musicBundle / "bank.json").string(), parsed,
+                                    parseError));
+  CHECK(parseError.empty());
+
+  std::filesystem::remove_all(directory);
+}
+
 }  // namespace
 
 int main() {
@@ -1095,6 +1210,8 @@ int main() {
   testBankFxManifest();
   testExtensionFxManifest();
   testStagedSetGate();
+  testCrossBankDuplication();
+  testSubsetExport();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d export check(s) failed\n", g_failures);

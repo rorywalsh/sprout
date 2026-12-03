@@ -142,7 +142,7 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 | [~] | T084c | Preview FX provider registry: versioned, hash-pinned provider list; map core FX to stock/JSFX/Cabbage; no arbitrary VST/CLAP; report provider fidelity (registry, mapping, hash pinning, report and preview integration done; physical stock/JSFX/Cabbage provider instantiation pending). | T084b | EXP-18, EXP-32, EXP-33, AC-57 | A registered Cabbage low-pass previews a core low-pass and the report names the approximation. |
 | [x] | T084d | Custom extension FX: `SPROUT_EXT_FX` on event/group serialises under `extensions.<vendor>.fx` as a stable provider id plus declared public parameters only; preview resolves the same descriptor through the provider registry (unregistered ids stay unsupported). | T084b, T084c | EXT-1…EXT-5, EXP-33 | A custom Cabbage FX serialises provider id + parameters, never raw plugin state. |
 | [x] | T085 | Export-set atomicity: validate every staged bundle and the set as a whole (case-insensitive slug and cross-bank `bankId` uniqueness), then swap all selected banks together. | T073, T084 | EXP-29, AC-52 | A failure in one bank leaves every previous bundle unchanged. |
-| [ ] | T086 | Subset export and duplication report: publish selected banks only, leave others untouched, report cross-bank duplication. | T085 | EXP-30, EXP-10, EXP-14, AC-54, AC-55 | Subset export leaves unselected banks byte-identical on disk. |
+| [x] | T086 | Subset export and duplication report: publish selected banks only, leave others untouched, report cross-bank duplication. | T085 | EXP-30, EXP-10, EXP-14, AC-54, AC-55 | Subset export leaves unselected banks byte-identical on disk. |
 
 ## P7 — CsoundUnity adapter (post-v1 gate)
 

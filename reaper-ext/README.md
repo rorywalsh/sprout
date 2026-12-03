@@ -289,7 +289,10 @@ pending T073. Unsupported layouts block with a message rather than writing a par
 
 A successful export also writes `<destination>/sprout-export-report.txt`: tool version, timestamp,
 destination, format, set totals, per-bank events/layers/variations/segments, voice budget, size,
-duplicate savings, FX baked count and project warnings.
+within-bank duplicate savings, the cross-bank shared-audio cost (with the files involved), FX baked
+count and project warnings. Bundles are self-contained, so cross-bank duplication is rendered in every
+bundle and reported rather than shared. A subset export publishes only the selected banks and leaves
+every other bundle on disk untouched.
 
 Exports are reproducible (EXP-8, AC-6): the same project state and settings produce a byte-identical
 bundle. Everything downstream of REAPER's PCM decode is pure — the WAV writer, `bank.json`,

@@ -737,16 +737,24 @@ ExportResult exportBanksInteractive() {
     return {false, "Sprout: " + publishError};
   }
 
+  const exporting::CrossBankDuplication duplication =
+      exporting::measureCrossBankDuplication(staging, selected);
+
   std::string reportPath;
   std::string reportError;
   std::string message =
       "Sprout: exported " + std::to_string(selected.size()) + " bank(s) to " +
       destinationRoot.string() + " as WAV audio. Manifest and WAV validation passed.";
   if (exporting::writeExportReport(destinationRoot, reports, projectLayout.warnings,
-                                   SPROUT_VERSION, reportPath, reportError)) {
+                                   SPROUT_VERSION, duplication, reportPath,
+                                   reportError)) {
     message += " Report: " + reportPath + ".";
   } else {
     message += " The export report could not be written: " + reportError + ".";
+  }
+  if (duplication.duplicateCopies > 0) {
+    message += " Cross-bank duplication: " +
+               std::to_string(duplication.duplicateCopies) + " extra audio copy/copies.";
   }
   return {true, message};
 }

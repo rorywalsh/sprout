@@ -13,6 +13,11 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include <windows.h>
+#include <shlobj.h>
+#endif
+
 #include "authoring.h"
 #include "export/gate.h"
 #include "export/manifest.h"
@@ -122,6 +127,85 @@ std::filesystem::path stagingRoot() {
   }
 
   return std::filesystem::current_path() / "build" / "export-staging";
+}
+
+/** Default export destination: the open project's folder, otherwise the cwd. */
+std::filesystem::path defaultExportRoot() {
+  if (EnumProjects != nullptr) {
+    char projectFile[2048] = {};
+    if (EnumProjects(-1, projectFile, static_cast<int>(sizeof(projectFile))) != nullptr &&
+        projectFile[0] != '\0') {
+      return std::filesystem::path(projectFile).parent_path();
+    }
+  }
+  return std::filesystem::current_path();
+}
+
+#ifdef _WIN32
+/** Native Windows folder picker, used when REAPER has no GetUserFileName. */
+std::string chooseFolderNative(const std::string& title) {
+  const HRESULT initialised =
+      CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+  const bool shouldUninitialise = SUCCEEDED(initialised);
+
+  const std::wstring wideTitle(title.begin(), title.end());
+  wchar_t displayName[MAX_PATH] = {};
+  BROWSEINFOW info{};
+  info.hwndOwner = GetMainHwnd != nullptr ? GetMainHwnd() : nullptr;
+  info.lpszTitle = wideTitle.c_str();
+  info.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_EDITBOX;
+  info.pszDisplayName = displayName;
+
+  std::string result;
+  PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&info);
+  if (pidl != nullptr) {
+    wchar_t path[MAX_PATH] = {};
+    if (SHGetPathFromIDListW(pidl, path)) {
+      const int length =
+          WideCharToMultiByte(CP_UTF8, 0, path, -1, nullptr, 0, nullptr, nullptr);
+      if (length > 0) {
+        std::vector<char> buffer(static_cast<std::size_t>(length));
+        WideCharToMultiByte(CP_UTF8, 0, path, -1, buffer.data(), length, nullptr,
+                            nullptr);
+        result = buffer.data();
+      }
+    }
+    CoTaskMemFree(pidl);
+  }
+
+  if (shouldUninitialise) CoUninitialize();
+  return result;
+}
+#endif
+
+/** Choose a destination folder with the best picker this build supports. */
+bool chooseExportDestination(const std::string& title, std::string& destination) {
+  const std::filesystem::path initial = defaultExportRoot();
+
+  if (SproutGetUserFileName != nullptr) {
+    char buffer[4096] = {};
+    if (!SproutGetUserFileName(3, title.c_str(), initial.string().c_str(), "", buffer,
+                               static_cast<int>(sizeof(buffer)))) {
+      return false;
+    }
+    destination = buffer;
+    return !destination.empty();
+  }
+
+#ifdef _WIN32
+  destination = chooseFolderNative(title);
+  return !destination.empty();
+#else
+  if (GetUserInputs == nullptr) return false;
+  char buffer[4096] = {};
+  std::snprintf(buffer, sizeof(buffer), "%s", initial.string().c_str());
+  if (!GetUserInputs(title.c_str(), 1, "Destination folder", buffer,
+                     static_cast<int>(sizeof(buffer)))) {
+    return false;
+  }
+  destination = buffer;
+  return !destination.empty();
+#endif
 }
 
 bool renderVariation(const layout::LayoutVariation& variation,
@@ -658,27 +742,11 @@ ExportResult exportBanksInteractive() {
     }
   }
 
-  char destinationBuffer[4096] = {};
-  const std::string initialPath = std::filesystem::current_path().string();
-  bool choseDestination = false;
-  if (SproutGetUserFileName != nullptr) {
-    choseDestination = SproutGetUserFileName(
-        3, "Sprout: choose export destination", initialPath.c_str(), "",
-        destinationBuffer, static_cast<int>(sizeof(destinationBuffer)));
-  } else if (GetUserInputs != nullptr) {
-    // Older builds (for example 7.48) have no folder picker in the C API.
-    std::snprintf(destinationBuffer, sizeof(destinationBuffer), "%s",
-                  initialPath.c_str());
-    if (GetUserInputs("Sprout: export destination", 1, "Destination folder",
-                      destinationBuffer,
-                      static_cast<int>(sizeof(destinationBuffer)))) {
-      choseDestination = destinationBuffer[0] != '\0';
-    }
-  }
-  if (!choseDestination) {
+  std::string destinationText;
+  if (!chooseExportDestination("Sprout: choose export destination", destinationText)) {
     return {true, "Sprout: export cancelled; nothing written."};
   }
-  const std::filesystem::path destinationRoot(destinationBuffer);
+  const std::filesystem::path destinationRoot(destinationText);
   const std::filesystem::path staging = stagingRoot();
 
   const std::vector<exporting::ExportConflict> conflicts =

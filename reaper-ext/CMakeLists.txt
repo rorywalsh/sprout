@@ -145,7 +145,7 @@ elseif(WIN32)
     _CRT_SECURE_NO_WARNINGS
   )
   target_include_directories(reaper_sprout SYSTEM PRIVATE "${REAPER_SDK_DIR}")
-  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_export sprout_preview user32 gdi32 comctl32)
+  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_export sprout_preview user32 gdi32 comctl32 shell32 ole32)
   set_target_properties(reaper_sprout PROPERTIES
     PREFIX ""
     SUFFIX ".dll"

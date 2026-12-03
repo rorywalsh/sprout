@@ -68,10 +68,18 @@
 #define REAPERAPI_WANT_SetMediaItemTakeInfo_Value
 #define REAPERAPI_WANT_kbd_getTextFromCmd
 #define REAPERAPI_WANT_GetUserInputs
-#define REAPERAPI_WANT_GetUserFileName
 #define REAPERAPI_WANT_ShowMessageBox
 #define REAPERAPI_WANT_UpdateArrange
 #define REAPERAPI_WANT_UpdateTimeline
 #define REAPERAPI_WANT_ShowConsoleMsg
 
 #include "reaper_plugin_functions.h"
+
+// `GetUserFileName` (unified file/directory picker, used with mode 3 to choose a
+// folder) is absent from older builds such as 7.48. Resolve it optionally so the
+// extension still loads everywhere, and fall back to a typed path.
+using SproutGetUserFileNameFn = bool (*)(int mode, const char* caption,
+                                         const char* initialFileOrPath,
+                                         const char* extensionList, char* out,
+                                         int outSize);
+extern SproutGetUserFileNameFn SproutGetUserFileName;

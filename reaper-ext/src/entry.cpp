@@ -468,6 +468,11 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
   if (rec->caller_version < 0x200) return 0;
   if (REAPERAPI_LoadAPI(rec->GetFunc) != 0) return 0;
 
+  // Optional: absent on older builds (for example 7.48), which fall back to a
+  // typed destination path in the export dialog.
+  SproutGetUserFileName =
+      reinterpret_cast<SproutGetUserFileNameFn>(rec->GetFunc("GetUserFileName"));
+
   sprout::regions::load(rec);
 
   g_reaper = rec;

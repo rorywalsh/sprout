@@ -566,8 +566,7 @@ StagingResult renderSelectedBankToStaging() {
 }
 
 ExportResult exportBanksInteractive() {
-  if (GetUserInputs == nullptr || GetUserFileName == nullptr ||
-      ShowMessageBox == nullptr) {
+  if (GetUserInputs == nullptr || ShowMessageBox == nullptr) {
     return {false, "Sprout: this REAPER build is missing the dialog APIs."};
   }
 
@@ -660,9 +659,23 @@ ExportResult exportBanksInteractive() {
   }
 
   char destinationBuffer[4096] = {};
-  if (!GetUserFileName(3, "Sprout: choose export destination",
-                       std::filesystem::current_path().string().c_str(), "",
-                       destinationBuffer, static_cast<int>(sizeof(destinationBuffer)))) {
+  const std::string initialPath = std::filesystem::current_path().string();
+  bool choseDestination = false;
+  if (SproutGetUserFileName != nullptr) {
+    choseDestination = SproutGetUserFileName(
+        3, "Sprout: choose export destination", initialPath.c_str(), "",
+        destinationBuffer, static_cast<int>(sizeof(destinationBuffer)));
+  } else if (GetUserInputs != nullptr) {
+    // Older builds (for example 7.48) have no folder picker in the C API.
+    std::snprintf(destinationBuffer, sizeof(destinationBuffer), "%s",
+                  initialPath.c_str());
+    if (GetUserInputs("Sprout: export destination", 1, "Destination folder",
+                      destinationBuffer,
+                      static_cast<int>(sizeof(destinationBuffer)))) {
+      choseDestination = destinationBuffer[0] != '\0';
+    }
+  }
+  if (!choseDestination) {
     return {true, "Sprout: export cancelled; nothing written."};
   }
   const std::filesystem::path destinationRoot(destinationBuffer);

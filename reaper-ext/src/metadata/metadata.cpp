@@ -1,6 +1,10 @@
 #include "metadata/metadata.h"
 
+#include <cmath>
 #include <cstddef>
+#include <cstdlib>
+#include <iomanip>
+#include <sstream>
 #include <utility>
 
 namespace sprout::metadata {
@@ -85,6 +89,132 @@ std::string normaliseRegionGuid(const std::string& guid) { return normaliseGuid(
 
 std::string regionScopedKey(const char* key, const std::string& regionGuid) {
   return std::string(key) + ":" + regionGuid;
+}
+
+bool isKnownFxType(const std::string& type) {
+  return type == "gain" || type == "lowpass" || type == "highpass" ||
+         type == "bandpass" || type == "peaking" || type == "lowshelf" ||
+         type == "highshelf" || type == "compressor" || type == "delay";
+}
+
+namespace {
+std::vector<std::string> splitPreserve(const std::string& value, char delimiter) {
+  std::vector<std::string> parts;
+  std::string current;
+  for (const char character : value) {
+    if (character == delimiter) {
+      parts.push_back(current);
+      current.clear();
+    } else {
+      current.push_back(character);
+    }
+  }
+  parts.push_back(current);
+  return parts;
+}
+
+std::string numberText(double value) {
+  std::ostringstream out;
+  out << std::setprecision(9) << value;
+  return out.str();
+}
+}  // namespace
+
+bool parseFxChain(const std::string& spec, std::vector<FxSpec>& fx,
+                  std::vector<Issue>& issues) {
+  fx.clear();
+  if (spec.empty()) return true;
+
+  bool ok = true;
+  for (const std::string& token : splitPreserve(spec, ';')) {
+    if (token.empty()) continue;
+
+    std::vector<std::string> fields;
+    std::string current;
+    for (const char character : token) {
+      if (character == '|' && fields.size() < 3) {
+        fields.push_back(current);
+        current.clear();
+      } else {
+        current.push_back(character);
+      }
+    }
+    fields.push_back(current);
+
+    if (fields.size() != 4) {
+      report(issues, Severity::Error, kFxKey,
+             std::string(kFxKey) + " processor \"" + token +
+                 "\" must be id|type|bypass|params");
+      ok = false;
+      continue;
+    }
+
+    FxSpec parsed;
+    parsed.id = fields[0];
+    parsed.type = fields[1];
+    if (!isValidId(parsed.id)) {
+      report(issues, Severity::Error, kFxKey,
+             "FX id \"" + parsed.id + "\" is not a valid id");
+      ok = false;
+      continue;
+    }
+    if (!isKnownFxType(parsed.type)) {
+      report(issues, Severity::Error, kFxKey,
+             "FX \"" + parsed.id + "\" has unknown type \"" + parsed.type + "\"");
+      ok = false;
+      continue;
+    }
+    parsed.bypass = fields[2] == "1" || fields[2] == "true" || fields[2] == "yes";
+
+    for (const std::string& pair : splitPreserve(fields[3], ',')) {
+      if (pair.empty()) continue;
+      const std::size_t equals = pair.find('=');
+      if (equals == std::string::npos || equals == 0) {
+        report(issues, Severity::Error, kFxKey,
+               "FX \"" + parsed.id + "\" param \"" + pair + "\" must be name=value");
+        ok = false;
+        continue;
+      }
+      const std::string name = pair.substr(0, equals);
+      const std::string text = pair.substr(equals + 1);
+      char* end = nullptr;
+      const double value = std::strtod(text.c_str(), &end);
+      if (end == text.c_str() || *end != '\0' || !std::isfinite(value)) {
+        report(issues, Severity::Error, kFxKey,
+               "FX \"" + parsed.id + "\" param \"" + name + "\" value \"" + text +
+                   "\" is not a number");
+        ok = false;
+        continue;
+      }
+      parsed.params[name] = value;
+    }
+
+    fx.push_back(parsed);
+  }
+
+  return ok;
+}
+
+std::string serialiseFxChain(const std::vector<FxSpec>& fx) {
+  std::string text;
+  for (const FxSpec& processor : fx) {
+    if (!text.empty()) text.push_back(';');
+    text += processor.id;
+    text.push_back('|');
+    text += processor.type;
+    text.push_back('|');
+    text += processor.bypass ? "1" : "0";
+    text.push_back('|');
+    bool firstParam = true;
+    for (const auto& param : processor.params) {
+      if (!firstParam) text.push_back(',');
+      firstParam = false;
+      text += param.first;
+      text.push_back('=');
+      text += numberText(param.second);
+    }
+  }
+  return text;
 }
 
 void parseBank(const Fields& fields, BankMetadata& bank, std::vector<Issue>& issues) {

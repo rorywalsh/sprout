@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "metadata/metadata.h"
+
 namespace sprout::layout {
 
 /** One REAPER region as the adapter sees it (EXP-4). */
@@ -127,12 +129,7 @@ struct LayoutLayer {
 };
 
 /** One canonical core processor in an event or group bank FX chain (FX-1…FX-3). */
-struct LayoutFx {
-  std::string id;
-  std::string type;
-  bool bypass = false;
-  std::map<std::string, double> params;
-};
+using LayoutFx = metadata::FxSpec;
 
 struct LayoutGroup {
   std::string id;

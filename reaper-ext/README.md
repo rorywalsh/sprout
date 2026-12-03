@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t083 (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t084b (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -136,6 +136,8 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Event | `SPROUT_START_SEGMENT` | Segment id the timeline starts in |
 | Event | `SPROUT_SEGMENT_ID:<guid>` | Segment id for the region with that GUID (braces stripped) |
 | Event | `SPROUT_SEGMENT_LOOP:<guid>` | `0` or `1` for that region |
+| Event/Group | `SPROUT_FX` | Canonical bank FX chain: `id\|type\|bypass\|k=v,...` per processor, separated by `;` |
+| Group | `SPROUT_GROUP_ID` | Stable group id used by `layer.groupId` |
 | Group | `SPROUT_GROUP_ID` | Stable generated id for a group folder, unique within the event |
 | Event/Group | `SPROUT_FX` | Canonical bank FX chain: `id\|type\|bypass\|k=v,k=v` per processor, `;` between processors |
 | Layer | `SPROUT_LAYER_ID` | Stable generated id, unique within the event |
@@ -167,6 +169,13 @@ regions have no `P_EXT` state; region names and bounds are still read live from 
 (0..1). The value is stored as `SPROUT_PARAM_reverbSend` and exported as that bundle's bank
 parameter, so two banks can ship different defaults. The bank name is also written back to the track
 name for clarity; the stable `bankId` never changes.
+
+**Sprout: Bank FX...** edits the canonical FX chain on an event or group folder. The command prompt
+accepts `add <type>`, `edit <n>`, `remove <n>`, `up <n>`, `down <n>`, `clear` and `done`; adding a
+processor prompts for its type and legal parameters. The chain is stored as `SPROUT_FX` and exported
+as `event.fx` or `groups[].fx`; it is skipped during the bounce. Folder FX are the preview
+representation — the automatic provider mapping from canonical processors to REAPER/JSFX/Cabbage
+lands with T084c.
 
 **Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank, event and
 group ids, writes the bank name from the track name, and defaults a missing event type to `action`

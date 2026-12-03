@@ -86,8 +86,9 @@ group/event folder when the engine should apply it.
 
 Supported v1 effects: gain, lowpass, highpass, bandpass, peaking, lowshelf, highshelf, compressor and
 delay. Effects are processed in the order you arrange them. A processor can be bypassed without
-deleting its settings. Custom engine FX must be registered with the project/provider list; arbitrary
-VST or CLAP plugins are not used as bank FX.
+deleting its settings. Use **Sprout: Bank FX...** on the event or group folder to add, edit, remove or
+reorder these processors without touching JSON. Custom engine FX must be registered with the
+project/provider list; arbitrary VST or CLAP plugins are not used as bank FX.
 
 **Parameter sliders** let the game drive a property while the sound plays. A parameter targets one
 scope — bank, event, layer, group or effect — and one property. Examples: layer gain, event pan, FX

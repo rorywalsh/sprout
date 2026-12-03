@@ -18,12 +18,17 @@ MediaTrack* activeTrack();
 MediaTrack* trackUnderMouse();
 
 bool isBank(MediaTrack* track);
+/** True for an event or group folder that can own bank FX. */
+bool isBankFxHost(MediaTrack* track);
 bool isPlaylistLayer(MediaTrack* track);
 bool isScatterLayer(MediaTrack* track);
 bool isInsideEvent(MediaTrack* track);
 
 /** Edit the enclosing bank's name and bank-scoped reverb send. */
 Result editBank(MediaTrack* track);
+
+/** Edit the canonical bank FX chain on an event or group folder. */
+Result editBankFx(MediaTrack* track);
 
 /** Edit playlist mode/cooldown/avoid-repeat and per-variation weights. */
 Result editPlaylist(MediaTrack* track);

@@ -214,95 +214,15 @@ void addIssues(ProjectLayout& layout, const std::string& context,
   }
 }
 
-std::vector<std::string> splitPreserve(const std::string& value, char delimiter) {
-  std::vector<std::string> parts;
-  std::string current;
-  for (const char character : value) {
-    if (character == delimiter) {
-      parts.push_back(current);
-      current.clear();
-    } else {
-      current.push_back(character);
-    }
-  }
-  parts.push_back(current);
-  return parts;
-}
-
-bool isKnownFxType(const std::string& type) {
-  return type == "gain" || type == "lowpass" || type == "highpass" ||
-         type == "bandpass" || type == "peaking" || type == "lowshelf" ||
-         type == "highshelf" || type == "compressor" || type == "delay";
-}
-
-/**
- * Decode the canonical bank FX chain from a folder's `SPROUT_FX` value:
- * `id|type|bypass|k=v,k=v` per processor, processors separated by `;`.
- * Invalid entries are reported and skipped (EXP-32, FX-1…FX-3).
- */
 std::vector<LayoutFx> parseFxSpec(const std::string& spec, const std::string& context,
                                   ProjectLayout& layout) {
   std::vector<LayoutFx> fx;
-  if (spec.empty()) return fx;
-
-  for (const std::string& token : splitPreserve(spec, ';')) {
-    if (token.empty()) continue;
-
-    std::vector<std::string> fields;
-    std::string current;
-    for (const char character : token) {
-      if (character == '|' && fields.size() < 3) {
-        fields.push_back(current);
-        current.clear();
-      } else {
-        current.push_back(character);
-      }
+  std::vector<metadata::Issue> issues;
+  if (!metadata::parseFxChain(spec, fx, issues)) {
+    for (const auto& issue : issues) {
+      layout.errors.push_back(context + ": " + issue.message);
     }
-    fields.push_back(current);
-
-    if (fields.size() != 4) {
-      layout.errors.push_back(context + ": " + metadata::kFxKey + " processor \"" + token +
-                              "\" must be id|type|bypass|params");
-      continue;
-    }
-
-    LayoutFx parsed;
-    parsed.id = fields[0];
-    parsed.type = fields[1];
-    if (!metadata::isValidId(parsed.id)) {
-      layout.errors.push_back(context + ": FX id \"" + parsed.id + "\" is not a valid id");
-      continue;
-    }
-    if (!isKnownFxType(parsed.type)) {
-      layout.errors.push_back(context + ": FX \"" + parsed.id + "\" has unknown type \"" +
-                              parsed.type + "\"");
-      continue;
-    }
-    parsed.bypass = fields[2] == "1" || fields[2] == "true" || fields[2] == "yes";
-
-    for (const std::string& pair : splitPreserve(fields[3], ',')) {
-      if (pair.empty()) continue;
-      const std::size_t equals = pair.find('=');
-      if (equals == std::string::npos) {
-        layout.errors.push_back(context + ": FX \"" + parsed.id + "\" param \"" + pair +
-                                "\" must be name=value");
-        continue;
-      }
-      const std::string name = pair.substr(0, equals);
-      const std::string text = pair.substr(equals + 1);
-      char* end = nullptr;
-      const double value = std::strtod(text.c_str(), &end);
-      if (end == text.c_str() || *end != '\0' || !std::isfinite(value)) {
-        layout.errors.push_back(context + ": FX \"" + parsed.id + "\" param \"" + name +
-                                "\" value \"" + text + "\" is not a number");
-        continue;
-      }
-      parsed.params[name] = value;
-    }
-
-    fx.push_back(parsed);
   }
-
   return fx;
 }
 

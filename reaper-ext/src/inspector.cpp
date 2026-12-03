@@ -109,6 +109,20 @@ bool isBank(MediaTrack* track) {
   return track != nullptr && enclosingBank(track) == track;
 }
 
+bool isBankFxHost(MediaTrack* track) {
+  if (track == nullptr || enclosingBank(track) == nullptr) return false;
+  if (GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH") <= 0) return false;
+
+  const int count = CountTracks(nullptr);
+  const std::vector<int> depths = trackDepths(count);
+  for (int index = 0; index < count; index += 1) {
+    if (GetTrack(nullptr, index) != track) continue;
+    const int depth = depths[static_cast<std::size_t>(index)];
+    return depth == 1 || depth == 2;
+  }
+  return false;
+}
+
 bool isInsideEvent(MediaTrack* track) {
   if (track == nullptr) return false;
   const int count = CountTracks(nullptr);
@@ -141,6 +155,14 @@ Result editBank(MediaTrack* track) {
     return {false, "Sprout: select a track inside a bank folder."};
   }
   const properties_ui::Result result = properties_ui::editBank(bank);
+  return {result.ok, result.message};
+}
+
+Result editBankFx(MediaTrack* track) {
+  if (!isBankFxHost(track)) {
+    return {false, "Sprout: select an event or group folder track."};
+  }
+  const properties_ui::Result result = properties_ui::editBankFx(track);
   return {result.ok, result.message};
 }
 

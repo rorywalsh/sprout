@@ -56,6 +56,27 @@ struct Issue {
   std::string message;
 };
 
+/** One canonical core processor in an event or group bank FX chain (FX-1…FX-3). */
+struct FxSpec {
+  std::string id;
+  std::string type;
+  bool bypass = false;
+  std::map<std::string, double> params;
+};
+
+/** True for the core processor types in FX-1. */
+bool isKnownFxType(const std::string& type);
+
+/**
+ * Decode `SPROUT_FX`: `id|type|bypass|k=v,k=v` per processor, separated by `;`.
+ * Invalid processors are reported and skipped (EXP-32, FX-1…FX-3).
+ */
+bool parseFxChain(const std::string& spec, std::vector<FxSpec>& fx,
+                  std::vector<Issue>& issues);
+
+/** Encode a canonical chain in the same `SPROUT_FX` format. */
+std::string serialiseFxChain(const std::vector<FxSpec>& fx);
+
 struct BankMetadata {
   std::string id;
   std::string name;

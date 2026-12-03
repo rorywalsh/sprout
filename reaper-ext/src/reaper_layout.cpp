@@ -24,7 +24,7 @@ std::string trackName(MediaTrack* track) {
 
 std::string extensionString(MediaTrack* track, const char* key) {
   const std::string fullKey = std::string("P_EXT:") + key;
-  char buffer[512] = {};
+  char buffer[8192] = {};
   if (!GetSetMediaTrackInfo_String(track, fullKey.c_str(), buffer, false)) {
     return {};
   }

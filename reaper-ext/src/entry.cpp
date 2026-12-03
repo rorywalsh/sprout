@@ -36,6 +36,7 @@ int g_preview_stop_command = 0;
 int g_preview_jump_command = 0;
 int g_preview_scatter_command = 0;
 int g_bank_properties_command = 0;
+int g_bank_fx_command = 0;
 int g_playlist_properties_command = 0;
 int g_scatter_properties_command = 0;
 SproutUiHost g_host{};
@@ -163,6 +164,9 @@ void populateTrackMenu(HMENU handle) {
   if (sprout::inspector::isBank(track)) {
     items.push_back({&g_bank_properties_command, "Sprout: Bank properties..."});
   }
+  if (sprout::inspector::isBankFxHost(track)) {
+    items.push_back({&g_bank_fx_command, "Sprout: Bank FX..."});
+  }
 
   if (items.empty() || menuHasCommand(handle, *items.front().command)) return;
 
@@ -197,6 +201,7 @@ void menuHook(const char* menu_id, void* menu, int flag) {
       {&g_inspect_command, "Sprout: Inspect layout"},
       {&g_create_bank_command, "Sprout: Create bank"},
       {&g_bank_properties_command, "Sprout: Bank properties..."},
+      {&g_bank_fx_command, "Sprout: Bank FX..."},
       {&g_create_action_command, "Sprout: Create action event"},
       {&g_create_timeline_command, "Sprout: Create timeline event"},
       {&g_assign_segment_command, "Sprout: Assign selected region as segment"},
@@ -343,6 +348,14 @@ int commandHook(int command, int flag) {
     return 1;
   }
 
+  if (command == g_bank_fx_command) {
+    MediaTrack* track = sprout::inspector::activeTrack();
+    if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
+    const sprout::inspector::Result result = sprout::inspector::editBankFx(track);
+    logLine((result.message + "\n").c_str());
+    return 1;
+  }
+
   if (command == g_playlist_properties_command) {
     MediaTrack* track = sprout::inspector::activeTrack();
     if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
@@ -388,6 +401,7 @@ void registerActions() {
   static gaccel_register_t preview_jump_accelerator{};
   static gaccel_register_t preview_scatter_accelerator{};
   static gaccel_register_t bank_properties_accelerator{};
+  static gaccel_register_t bank_fx_accelerator{};
   static gaccel_register_t playlist_properties_accelerator{};
   static gaccel_register_t scatter_properties_accelerator{};
 
@@ -425,6 +439,8 @@ void registerActions() {
                  &g_preview_scatter_command, &preview_scatter_accelerator);
   registerAction("SPROUT_BANK_PROPERTIES", "Sprout: Bank properties...",
                  &g_bank_properties_command, &bank_properties_accelerator);
+  registerAction("SPROUT_BANK_FX", "Sprout: Bank FX...", &g_bank_fx_command,
+                 &bank_fx_accelerator);
   registerAction("SPROUT_PLAYLIST_PROPERTIES", "Sprout: Playlist properties...",
                  &g_playlist_properties_command, &playlist_properties_accelerator);
   registerAction("SPROUT_SCATTER_PROPERTIES", "Sprout: Scatter properties...",
@@ -474,8 +490,8 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
                 "Sprout native %s (%s, %s): extensions menu %s, dock window %s, "
                 "actions show=%d inspect=%d bank=%d action=%d timeline=%d "
                 "segment=%d loop=%d start=%d clear=%d prepare=%d render=%d "
-                "export=%d preview=%d/%d/%d/scatter=%d/bankprop=%d/playlist=%d/"
-                "scatterprop=%d, region API %s.\n",
+                "export=%d preview=%d/%d/%d/scatter=%d/bankprop=%d/bankfx=%d/"
+                "playlist=%d/scatterprop=%d, region API %s.\n",
                 kVersion, sproutPlatformName(), sproutArchName(),
                 AddExtensionsMainMenu != nullptr ? "available" : "missing",
                 (g_host.dockWindowAddEx != nullptr || g_host.dockWindowAdd != nullptr)
@@ -488,7 +504,8 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
                 g_export_banks_command, g_preview_start_command,
                 g_preview_stop_command, g_preview_jump_command,
                 g_preview_scatter_command, g_bank_properties_command,
-                g_playlist_properties_command, g_scatter_properties_command,
+                g_bank_fx_command, g_playlist_properties_command,
+                g_scatter_properties_command,
                 sprout::regions::available() ? "available" : "missing");
   logLine(message);
 

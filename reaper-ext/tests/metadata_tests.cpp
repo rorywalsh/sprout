@@ -210,6 +210,34 @@ void testBankValidation() {
   CHECK(contains(issues, "key has no parameter name"));
 }
 
+void testFxChainRoundTrip() {
+  std::vector<sprout::metadata::FxSpec> fx;
+  std::vector<Issue> issues;
+  CHECK(sprout::metadata::parseFxChain(
+      "fx_lp|lowpass|0|cutoffHz=800,q=1.2;"
+      "fx_gain|gain|1|gainDb=-3",
+      fx, issues));
+  CHECK(issues.empty());
+  CHECK(fx.size() == 2);
+  CHECK(fx[0].id == "fx_lp");
+  CHECK(fx[0].type == "lowpass");
+  CHECK(!fx[0].bypass);
+  CHECK(fx[0].params.at("cutoffHz") == 800);
+  CHECK(fx[0].params.at("q") == 1.2);
+  CHECK(fx[1].bypass);
+  CHECK(fx[1].params.at("gainDb") == -3);
+
+  const std::string serialised = sprout::metadata::serialiseFxChain(fx);
+  CHECK(serialised == "fx_lp|lowpass|0|cutoffHz=800,q=1.2;fx_gain|gain|1|gainDb=-3");
+
+  fx.clear();
+  issues.clear();
+  CHECK(!sprout::metadata::parseFxChain(
+      "fx_bad|notatype|0|cutoffHz=800;fx_nonumber|gain|0|gainDb=nope", fx, issues));
+  CHECK(contains(issues, "unknown type"));
+  CHECK(contains(issues, "is not a number"));
+}
+
 }  // namespace
 
 int main() {
@@ -220,6 +248,7 @@ int main() {
   testSegmentRoundTrip();
   testSegmentValidation();
   testBankValidation();
+  testFxChainRoundTrip();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d metadata check(s) failed\n", g_failures);

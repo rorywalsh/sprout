@@ -1,7 +1,9 @@
 #include "properties_ui.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -15,6 +17,7 @@
 #include <commctrl.h>
 #endif
 
+#include "layout/layout.h"
 #include "metadata/metadata.h"
 #include "preview.h"
 #include "reaper_api.h"
@@ -24,7 +27,7 @@ namespace {
 
 std::string trackString(MediaTrack* track, const char* key) {
   if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return {};
-  char buffer[1024] = {};
+  char buffer[8192] = {};
   const std::string fullKey = std::string("P_EXT:") + key;
   if (!GetSetMediaTrackInfo_String(track, fullKey.c_str(), buffer, false)) return {};
   return std::string(buffer);
@@ -1221,6 +1224,278 @@ Result editScatterDialog(MediaTrack* track) {
 #endif  // _WIN32
 
 }  // namespace
+
+namespace {
+
+struct FxParamDef {
+  const char* name;
+  double defaultValue;
+  double min;
+  double max;
+};
+
+std::vector<FxParamDef> fxParamDefs(const std::string& type) {
+  if (type == "gain") return {{"gainDb", 0, -24, 24}};
+  if (type == "lowpass" || type == "highpass" || type == "bandpass") {
+    return {{"cutoffHz", 1000, 20, 24000}, {"q", 0.707, 0.05, 20}};
+  }
+  if (type == "peaking" || type == "lowshelf" || type == "highshelf") {
+    return {{"cutoffHz", 1000, 20, 24000},
+            {"q", 0.707, 0.05, 20},
+            {"gainDb", 0, -24, 24}};
+  }
+  if (type == "compressor") {
+    return {{"thresholdDb", -20, -96, 0},
+            {"ratio", 4, 1, 20},
+            {"attackMs", 10, 0, 1000},
+            {"releaseMs", 100, 0, 5000},
+            {"kneeDb", 6, 0, 40}};
+  }
+  if (type == "delay") {
+    return {{"timeMs", 250, 0, 5000},
+            {"feedback", 0.3, 0, 0.99},
+            {"mix", 0.3, 0, 1}};
+  }
+  return {};
+}
+
+std::string trimText(std::string value) {
+  const std::size_t first = value.find_first_not_of(" \t");
+  if (first == std::string::npos) return {};
+  const std::size_t last = value.find_last_not_of(" \t");
+  return value.substr(first, last - first + 1);
+}
+
+bool parseStrictNumber(const std::string& text, double& value) {
+  const std::string trimmed = trimText(text);
+  if (trimmed.empty()) return false;
+  char* end = nullptr;
+  value = std::strtod(trimmed.c_str(), &end);
+  return end != trimmed.c_str() && *end == '\0' && std::isfinite(value);
+}
+
+std::string describeFxChain(const std::vector<metadata::FxSpec>& fx) {
+  std::ostringstream out;
+  for (std::size_t index = 0; index < fx.size(); index += 1) {
+    if (index > 0) out << "; ";
+    out << index + 1 << ") " << fx[index].type;
+    if (fx[index].bypass) out << " (bypass)";
+    for (const auto& param : fx[index].params) {
+      out << ' ' << param.first << '=' << formatNumber(param.second);
+    }
+  }
+  return out.str();
+}
+
+bool promptFxParams(const metadata::FxSpec& current, const std::string& type,
+                    metadata::FxSpec& updated, std::string& error) {
+  error.clear();
+  const std::vector<FxParamDef> defs = fxParamDefs(type);
+  if (defs.empty()) {
+    error = "Sprout: unknown FX type \"" + type + "\".";
+    return false;
+  }
+
+  std::ostringstream captions;
+  std::ostringstream values;
+  for (std::size_t index = 0; index < defs.size(); index += 1) {
+    if (index > 0) {
+      captions << ',';
+      values << ',';
+    }
+    captions << defs[index].name;
+    const auto existing = current.params.find(defs[index].name);
+    values << (existing == current.params.end() ? defs[index].defaultValue
+                                                : existing->second);
+  }
+  captions << ",Bypass (yes/no)";
+  values << ',' << (current.bypass ? "yes" : "no");
+
+  char buffer[1024] = {};
+  std::snprintf(buffer, sizeof(buffer), "%s", values.str().c_str());
+  if (!GetUserInputs("Sprout: Bank FX", static_cast<int>(defs.size() + 1),
+                     captions.str().c_str(), buffer,
+                     static_cast<int>(sizeof(buffer)))) {
+    return false;
+  }
+
+  const std::vector<std::string> fields = splitCsv(buffer);
+  if (fields.size() < defs.size() + 1) {
+    error = "Sprout: the FX dialog returned an unexpected value.";
+    return false;
+  }
+
+  updated = current;
+  updated.type = type;
+  updated.params.clear();
+  for (std::size_t index = 0; index < defs.size(); index += 1) {
+    double value = 0;
+    if (!parseStrictNumber(fields[index], value)) {
+      error = std::string("Sprout: ") + defs[index].name + " must be a number.";
+      return false;
+    }
+    if (value < defs[index].min || value > defs[index].max) {
+      error = std::string("Sprout: ") + defs[index].name + " must be between " +
+              formatNumber(defs[index].min) + " and " +
+              formatNumber(defs[index].max) + ".";
+      return false;
+    }
+    updated.params[defs[index].name] = value;
+  }
+  updated.bypass = isYes(trimText(fields[defs.size()]));
+  return true;
+}
+
+bool promptFxType(std::string& type) {
+  char buffer[128] = {};
+  if (!GetUserInputs("Sprout: Bank FX (gain, lowpass, highpass, bandpass, "
+                     "peaking, lowshelf, highshelf, compressor, delay)",
+                     1, "Type", buffer, static_cast<int>(sizeof(buffer)))) {
+    return false;
+  }
+  type = trimText(buffer);
+  return !type.empty();
+}
+
+bool promptFxIndex(std::size_t count, std::size_t& index) {
+  char buffer[64] = {};
+  std::snprintf(buffer, sizeof(buffer), "1");
+  if (!GetUserInputs("Sprout: Bank FX", 1,
+                     ("Processor number (1-" + std::to_string(count) + ")").c_str(),
+                     buffer, static_cast<int>(sizeof(buffer)))) {
+    return false;
+  }
+  double value = 0;
+  if (!parseStrictNumber(buffer, value)) return false;
+  const int number = static_cast<int>(value);
+  if (number < 1 || static_cast<std::size_t>(number) > count) return false;
+  index = static_cast<std::size_t>(number - 1);
+  return true;
+}
+
+}  // namespace
+
+Result editBankFx(MediaTrack* track) {
+  if (track == nullptr) {
+    return {false, "Sprout: select an event or group folder track."};
+  }
+  if (GetUserInputs == nullptr) {
+    return {false, "Sprout: this REAPER build has no input dialog."};
+  }
+
+  std::vector<metadata::FxSpec> fx;
+  std::vector<metadata::Issue> issues;
+  const std::string original = trackString(track, metadata::kFxKey);
+  if (!metadata::parseFxChain(original, fx, issues)) {
+    const std::string detail =
+        issues.empty() ? std::string{} : " " + issues.front().message;
+    return {false, "Sprout: existing bank FX is invalid." + detail};
+  }
+
+  for (;;) {
+    const std::string description =
+        fx.empty() ? std::string("(empty)") : describeFxChain(fx);
+    std::ostringstream captions;
+    captions << "Current chain,Command: add <type> / edit <n> / remove <n> / "
+                "up <n> / down <n> / clear / done";
+    std::ostringstream values;
+    values << description << ',';
+    char buffer[8192] = {};
+    std::snprintf(buffer, sizeof(buffer), "%s", values.str().c_str());
+    if (!GetUserInputs("Sprout: Bank FX", 2, captions.str().c_str(), buffer,
+                       static_cast<int>(sizeof(buffer)))) {
+      return {true, "Sprout: bank FX unchanged."};
+    }
+
+    const std::vector<std::string> fields = splitCsv(buffer);
+    const std::string command = trimText(fields.size() > 1 ? fields[1] : "");
+    if (command.empty() || command == "done") break;
+
+    std::istringstream words(command);
+    std::string verb;
+    std::string argument;
+    words >> verb >> argument;
+    std::transform(verb.begin(), verb.end(), verb.begin(),
+                   [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
+
+    if (verb == "add") {
+      std::string type = trimText(argument);
+      if (type.empty() && !promptFxType(type)) continue;
+      if (!metadata::isKnownFxType(type)) {
+        ShowMessageBox(("Sprout: unknown FX type \"" + type + "\".").c_str(),
+                       "Sprout: Bank FX", 0);
+        continue;
+      }
+      metadata::FxSpec added;
+      added.id = layout::newUuidV7();
+      added.type = type;
+      std::string error;
+      if (!promptFxParams({}, type, added, error)) {
+        if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Bank FX", 0);
+        continue;
+      }
+      fx.push_back(added);
+      continue;
+    }
+
+    if (verb == "edit" || verb == "remove" || verb == "up" || verb == "down") {
+      if (fx.empty()) {
+        ShowMessageBox("Sprout: there are no bank FX to edit.",
+                       "Sprout: Bank FX", 0);
+        continue;
+      }
+      std::size_t index = 0;
+      double number = 0;
+      const bool hasIndex = parseStrictNumber(argument, number);
+      if (hasIndex) {
+        const int position = static_cast<int>(number);
+        if (position < 1 || static_cast<std::size_t>(position) > fx.size()) {
+          ShowMessageBox("Sprout: processor number is out of range.",
+                         "Sprout: Bank FX", 0);
+          continue;
+        }
+        index = static_cast<std::size_t>(position - 1);
+      } else if (!promptFxIndex(fx.size(), index)) {
+        continue;
+      }
+
+      if (verb == "edit") {
+        metadata::FxSpec updated = fx[index];
+        std::string error;
+        if (!promptFxParams(fx[index], fx[index].type, updated, error)) {
+          if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Bank FX", 0);
+          continue;
+        }
+        fx[index] = updated;
+      } else if (verb == "remove") {
+        fx.erase(fx.begin() + static_cast<std::ptrdiff_t>(index));
+      } else if (verb == "up" && index > 0) {
+        std::swap(fx[index], fx[index - 1]);
+      } else if (verb == "down" && index + 1 < fx.size()) {
+        std::swap(fx[index], fx[index + 1]);
+      }
+      continue;
+    }
+
+    if (verb == "clear") {
+      if (ShowMessageBox("Clear every bank FX processor on this folder?",
+                         "Sprout: Bank FX", 4) == 6) {
+        fx.clear();
+      }
+      continue;
+    }
+
+    ShowMessageBox("Sprout: use add, edit, remove, up, down, clear or done.",
+                   "Sprout: Bank FX", 0);
+  }
+
+  const std::string serialised = metadata::serialiseFxChain(fx);
+  if (serialised == original) {
+    return {true, "Sprout: bank FX unchanged."};
+  }
+  setTrackString(track, metadata::kFxKey, serialised);
+  return {true, previewNote("Sprout: bank FX updated.")};
+}
 
 Result editBank(MediaTrack* track) {
   if (track == nullptr) return {false, "Sprout: select a bank folder."};

@@ -19,10 +19,11 @@ adapter.
 ## Status
 
 Working: the v1.0.0 schema (tag `schema-v1.0.0`), the validator, the Web Audio reference runtime,
-the player demo, and the conformance runner with its adapter protocol. Not yet: the native REAPER
-extension, the full fixture catalogue and the CsoundUnity adapter. `tasks.md` is the source of truth
-for what exists **and what is next** (follow the first unchecked task); `plan.md` §10 gives the
-milestone exit criteria.
+the player demo, the conformance runner with its adapter protocol, and the native REAPER extension
+with authoring, preview and multi-bank export. Not yet: preview render escalation (T078), the native
+conformance adapter (T079), the external designer trial (T081) and the CsoundUnity adapter (P7).
+`tasks.md` is the source of truth for what exists **and what is next** (follow the first unchecked
+task); `plan.md` §10 gives the milestone exit criteria.
 
 ## Requirements
 
@@ -62,6 +63,11 @@ pnpm demo
 Open `http://localhost:5173/`, choose a fixture, press **Load**, then **Trigger** (action events) or
 **Start** (timelines). Browsers require a click before audio can play. See
 [`packages/README.md`](./packages/README.md) for the demo details and the package map.
+
+To try the REAPER front-end, build and install the extension as described in
+[`reaper-ext/README.md`](./reaper-ext/README.md). Create a bank, add events and layers in the
+REAPER timeline, then run **Sprout: Export banks...** to write one self-contained bundle per bank
+under the destination root.
 
 Useful checks:
 

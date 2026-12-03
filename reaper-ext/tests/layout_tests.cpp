@@ -63,6 +63,8 @@ std::vector<TrackSnapshot> twoBankProject() {
       {"var_bed", "bed", "bed", "bed.ogg", 0, 0, 10},
   };
 
+  tracks[0].bankReverbSend = "0.4";
+  tracks[5].bankReverbSend = "0.2";
   return tracks;
 }
 
@@ -77,6 +79,7 @@ void testTwoBankLayout() {
   CHECK(core.id == "bank_core");
   CHECK(core.slug == "core-sound");
   CHECK(core.name == "Core Sound");
+  CHECK(core.parameters.at("reverbSend") == 0.4);
   CHECK(core.events.size() == 1);
   CHECK(core.events[0].id == "evt_step");
   CHECK(core.events[0].type == "action");
@@ -89,6 +92,7 @@ void testTwoBankLayout() {
 
   const auto& music = layout.banks[1];
   CHECK(music.id == "bank_music");
+  CHECK(music.parameters.at("reverbSend") == 0.2);
   CHECK(music.events.size() == 1);
   CHECK(music.events[0].type == "timeline");
 
@@ -100,6 +104,19 @@ void testTwoBankLayout() {
             "variation \"variation_18\" [var_18] slug=variation-18 lane=0") !=
         std::string::npos);
   CHECK(description.find("group \"Distance\"") != std::string::npos);
+}
+
+void testInvalidBankReverbSend() {
+  std::vector<TrackSnapshot> tracks = {
+      {"Core", 1, "bank_core", "Core", "", "", 0, 0, 0},
+      {"Step", 1, "", "", "evt_step", "action", 0, 0, 0},
+      {"lyr", -2, "", "", "", "", 1, 0, 0},
+  };
+  tracks[0].bankReverbSend = "1.5";
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(contains(layout.errors, "reverbSend must be a number between 0 and 1"));
+  CHECK(sprout::layout::hasBlockingErrors(layout));
 }
 
 void testOrphanEvent() {
@@ -584,6 +601,7 @@ void testLayerSourceValidation() {
 
 int main() {
   testTwoBankLayout();
+  testInvalidBankReverbSend();
   testOrphanEvent();
   testUnlabelledFolders();
   testTrackOutsideEvent();

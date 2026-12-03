@@ -58,11 +58,36 @@ void testNoTarget() {
   CHECK(plan.unmute.empty());
 }
 
+void testTransportStopSync() {
+  CHECK(!sprout::preview::transportLeftPlayback(false, 0));
+  CHECK(!sprout::preview::transportLeftPlayback(false, 1));
+  CHECK(!sprout::preview::transportLeftPlayback(true, 1));
+  CHECK(sprout::preview::transportLeftPlayback(true, 0));
+  CHECK(sprout::preview::transportLeftPlayback(true, 2));
+}
+
+void testTransportCommandAction() {
+  using sprout::preview::TransportCommandAction;
+
+  CHECK(sprout::preview::transportCommandAction(false, 0) ==
+        TransportCommandAction::StartPreview);
+  CHECK(sprout::preview::transportCommandAction(false, 1) ==
+        TransportCommandAction::Pass);
+  CHECK(sprout::preview::transportCommandAction(false, 2) ==
+        TransportCommandAction::Pass);
+  CHECK(sprout::preview::transportCommandAction(true, 0) ==
+        TransportCommandAction::StopPreview);
+  CHECK(sprout::preview::transportCommandAction(true, 1) ==
+        TransportCommandAction::StopPreview);
+}
+
 }  // namespace
 
 int main() {
   testEventIsolation();
   testNoTarget();
+  testTransportStopSync();
+  testTransportCommandAction();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d preview check(s) failed\n", g_failures);

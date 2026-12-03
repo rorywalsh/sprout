@@ -11,6 +11,9 @@ struct Result {
   std::string message;
 };
 
+/** Edit the bank name and bank-scoped reverb send. */
+Result editBank(MediaTrack* track);
+
 /** Slider-based editor for a playlist layer track. */
 Result editPlaylist(MediaTrack* track);
 

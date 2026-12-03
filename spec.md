@@ -198,7 +198,6 @@ Three layers, strictly separated:
 | PLA-8 | `playlist.cooldownSec` (default 0) sets a minimum interval before the **same** variation may be selected again, measured from its last start. An item may override it with its own `cooldownSec`. Cooldown is tracked per item per PLA-6 state. |
 | PLA-9 | Cooldown is **best effort**: items inside their cooldown window are excluded from selection for `random`, `shuffle` and `round_robin`; `round_robin` skips them and advances its cursor. If every candidate is cooling down, cooldown is ignored, the normal mode decides, and an observation is logged. |
 | PLA-10 | Cooldown subsumes `avoidImmediateRepeat` when both are set; designers do not need both. Setting a cooldown on a single-item playlist makes repeated triggers deterministic but still spaced, never silent. |
-| PLA-11 | `playlist.retriggerSec` (default 0) sets a global minimum interval between the start of any two plays of that playlist, independent of variation choice. A trigger inside the gap is ignored: the layer produces no sound and a `retrigger_gap` observation is logged. When the gap has elapsed, normal selection resumes and the per-variation cooldown from PLA-8/PLA-9 still applies. |
 
 **Scatter (`SCT-*`).** A playlist chooses one variation per trigger, like a multi-instrument. A
 **scatter** keeps emitting variations while the playhead is inside its span, and its spawns overlap:
@@ -359,14 +358,14 @@ flowchart LR
 | EXP-8 | Export output is byte-identical for identical project state and settings, including audio, for every bank in the set. |
 | EXP-9 | Within a bank, rendered file names are derived from stable slugs (`audio/<event>__<layer>__<variation>.<ext>`), collision-checked before rendering and case-insensitively unique (BANK-6). Bank slugs are unique across the destination. |
 | EXP-10 | Identical source audio reached from multiple layers **within one bank** may be rendered once and referenced twice; the exporter reports per-bank size and duplicate savings. Bundles are self-contained, so cross-bank duplicates are rendered in each bank and reported as a set-level cost. |
-| EXP-11 | Track or item FX present in REAPER are **baked into the bounce**. Bank FX come only from the inspector, so an effect is never applied twice. When the exporter detects REAPER FX, it states this explicitly in the export report. |
+| EXP-11 | FX on layer tracks, items and takes are **baked into the bounce**. FX on event and group folder tracks are declarative bank FX: they are serialised into the manifest and bypassed while rendering, so an effect is never applied twice. A folder FX must resolve to a supported core processor or a registered extension FX; otherwise export blocks with a named error. The export report lists both baked and bank FX. |
 | EXP-12 | Export refuses to run when semantic validation fails, and lists every problem with track, region, marker and plain-language guidance. Structural problems must be fixable without reading JSON. |
 | EXP-13 | Export never writes into a bank directory that contains a previous Sprout bundle unless the designer confirms replacement, and never deletes unrelated files in the destination. |
 | EXP-14 | The export report records tool version, destination, audio format, per-bank event/layer/variation counts, voice budget, size, duplicate savings, every validation warning, and set totals across banks. This is the only place provenance is kept (BANK-3). |
 | EXP-15 | The extension previews events. Preview is a **tool feature only**: it adds no fields to the bank and stores no state in it. The bank never describes how a preview should look or sound. |
 | EXP-16 | Preview capability follows the event type. Action events, and timeline events without jumps or automated parameters, are previewed with REAPER's normal transport — position the cursor, loop a region for a segment, play. Timeline events with jumps or parameter automation use the extension's preview engine, which evaluates the same segment, loop and jump rules as the exported bank and exposes live parameter values. Scatter layers are realised (EXP-23), because their content is generated rather than placed. |
 | EXP-17 | The preview engine must not introduce a second interpretation of the format. It exercises the same rules as export (segments, loops, jumps, layer timing, playlist selection) and can emit an observation log for debugging. Where preview and export disagree, the exported bundle is authoritative and the disagreement is a bug. |
-| EXP-18 | Preview covers layers, timing, segments, jumps and parameter response. Bank FX are audible in preview only where the extension can reproduce them with REAPER's stock plugins; the preview reports every processor it cannot reproduce. A preview is not a substitute for conformance. |
+| EXP-18 | Preview covers layers, timing, segments, jumps and parameter response. Bank FX are reproduced through a versioned preview-provider registry: stock REAPER FX, bundled JSFX, or an explicitly listed and content-pinned Cabbage reference provider. The preview reports the provider, fidelity (exact, approximate or unsupported) and tolerances. Arbitrary VST/CLAP plugins are never loaded. A preview is not a substitute for conformance. |
 | EXP-19 | Preview leaves no residue: it uses temporary tracks/items or undo-isolated changes, restores transport, cursor and selection on stop, and never modifies the authored project. |
 | EXP-20 | Authoring layout: a bank is a top-level folder; an event is a folder inside exactly one bank; groups are folders between the layer tracks and the event folder, mirroring `groupId`; layers are child tracks; playlist variations are stacked lanes on their layer track (one variation per lane); scatter pools are items on their layer track and the span comes from the inspector. The exporter and preview both rely on this layout. |
 | EXP-21 | Preview isolates the selected event by muting every other event's folder, remembering prior mute state and restoring it on stop. Tracks that do not belong to any event (buses, returns, reference tracks) are left untouched, so shared reverb or monitoring is not silenced by accident. |
@@ -379,6 +378,9 @@ flowchart LR
 | EXP-28 | The destination layout is `<root>/<bank-slug>/` per bank, each with its own `bank.json` and `audio/`. Bank slugs derive from the bank name, are collision-checked and case-insensitively unique. |
 | EXP-29 | The export set is atomic: every selected bank is staged and validated; if any fails, nothing is published and every existing bundle is untouched. On success, all banks are swapped together. |
 | EXP-30 | Export defaults to all banks and may export a subset; unselected banks are left untouched. Cross-bank audio duplication is inherent to self-contained bundles and is reported per bank and for the set. |
+| EXP-31 | FX role is determined by authoring location: layer-track, item and take FX shape the source and are baked; group-folder FX are `groups[].fx`; event-folder FX are `event.fx`. Bank FX are bypassed during bounce. FX on a bank folder have no v1 scope and block export. |
+| EXP-32 | Bank FX are authored as canonical core processors or registered extension FX. A REAPER plugin on a folder is a preview representation, not the serialised contract. Export writes processor type and declared parameters; it never writes plugin paths, VST/CLAP identifiers, raw plugin state or the plugin's full parameter set. |
+| EXP-33 | Custom engine FX live under `extensions.<vendor>.fx` on their owner. The bank stores a stable provider id and only the declared public parameter values. Provider descriptors are versioned, content-hashed and supplied by the adapter or project; adding one does not change the bank schema. Unlisted plugins are never loaded. |
 
 ### 6.11 Extension namespace (`EXT-*`)
 
@@ -476,8 +478,6 @@ v1; §9's phase table maps them to milestones.
   exclusion rather than a silent trigger.
 - **AC-17** Given every item cooling down at once, when triggered, then the cooldown is ignored, a
   variation is chosen by the normal mode, and an observation notes the override.
-- **AC-18** Given `retriggerSec: 1.0`, when the event is triggered at 0, 0.5 and 1.0 s, then the
-  0.5 s trigger produces no variation and logs `retrigger_gap`, and the 1.0 s trigger plays normally.
 
 **Scatter layers**
 
@@ -580,6 +580,15 @@ v1; §9's phase table maps them to milestones.
   unchanged and still loads.
 - **AC-55** Given the same source audio used by an event in two banks, when exporting, then each
   bundle contains its own copy and the report lists the cross-bank duplication cost.
+
+**FX authoring and preview providers**
+
+- **AC-56** Given a low-pass on a group folder and a bake-only filter on a layer track, when
+  exported, then the group low-pass is in `bank.json`, the layer filter is baked into the WAV, and
+  the group low-pass is not.
+- **AC-57** Given a registered Cabbage custom FX on a group folder, when exported, then the manifest
+  stores its provider id and declared parameter values only; when previewed, the extension loads the
+  listed provider and reports its fidelity.
 
 ## 9. Milestones
 

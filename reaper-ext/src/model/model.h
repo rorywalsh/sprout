@@ -27,7 +27,6 @@ struct Playlist {
   PlaylistMode mode = PlaylistMode::Random;
   bool avoidImmediateRepeat = true;
   double cooldownSec = 0;
-  double retriggerSec = 0;
   std::vector<PlaylistItem> items;
 };
 
@@ -156,8 +155,6 @@ struct SelectionState {
   std::vector<std::string> shuffleOrder;
   int roundRobinIndex = 0;
   std::map<std::string, double> lastStart;
-  /** Event time of the last play, used by the global retrigger gap (PLA-11). */
-  std::optional<double> lastPlayAt;
 };
 
 struct SelectionRequest {
@@ -166,16 +163,12 @@ struct SelectionRequest {
   bool avoidImmediateRepeat = true;
   double cooldownSec = 0;
   double now = 0;
-  /** Minimum time between any two plays; earlier triggers are silent (PLA-11). */
-  double retriggerSec = 0;
 };
 
 struct SelectionResult {
   std::vector<PlaylistItem> picks;
   SelectionState state;
   bool cooldownOverridden = false;
-  /** True when the global retrigger gap suppressed this trigger (PLA-11). */
-  bool retriggerSkipped = false;
 };
 
 SelectionResult selectVariations(const SelectionState& state, const SelectionRequest& request,

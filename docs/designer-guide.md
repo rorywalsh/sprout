@@ -78,9 +78,16 @@ shared, so variation avoidance still makes sense across one-shots.
 Use **groups** to route several layers through one bus and one FX chain. Layers without a group go to
 the event master chain.
 
+**Where you put an effect decides who applies it.** Layer-track, item and take FX are baked into the
+exported audio. Group-folder FX become bank group FX, and event-folder FX become bank master FX; those
+are written to the bank and skipped during the bounce, so the game engine applies them. Preview keeps
+both audible. Put an effect on the layer/take when it is part of the recorded sound; put it on the
+group/event folder when the engine should apply it.
+
 Supported v1 effects: gain, lowpass, highpass, bandpass, peaking, lowshelf, highshelf, compressor and
 delay. Effects are processed in the order you arrange them. A processor can be bypassed without
-deleting its settings.
+deleting its settings. Custom engine FX must be registered with the project/provider list; arbitrary
+VST or CLAP plugins are not used as bank FX.
 
 **Parameter sliders** let the game drive a property while the sound plays. A parameter targets one
 scope — bank, event, layer, group or effect — and one property. Examples: layer gain, event pan, FX
@@ -102,10 +109,12 @@ The native extension auditions an event inside your project instead of starting 
 
 - **Isolate** mutes everything outside the selected event folder and restores your mute state when you
   stop. Buses and returns keep their state.
+- **Space starts preview** when a track inside an event is selected and the transport is stopped.
+  The same key ends preview while it is active. The preview action's toolbar button lights while
+  preview is active.
 - **Loop** repeats the active segment.
 - **Switch variations** during a playlist event follows the same weighted/cooldown choice the game
-  runtime will make. The retrigger gap silences whole passes until the minimum time between plays has
-  elapsed.
+  runtime will make.
 - **Scatter preview** creates one item per scheduled spawn, with the same seed the runtime will use,
   so what you hear is what the runtime will schedule.
 - **Jumps** and non-reproducible parameter targets are previewed by rendering the relevant segments;
@@ -138,16 +147,18 @@ The exported folder plus its audio is the bank your game loads.
 - No automatic transitions, conditions or priorities between segments; the game decides jumps.
 - No per-segment envelope reset; timeline envelopes use monotonic elapsed time.
 - No implicit layer looping: shorten a layer with a duration or provide looped audio for segments.
+- No trigger debounce: the game decides whether a repeated trigger should be ignored. Cooldown only
+  spaces variation reuse; it never silences a trigger.
 
 ## Field cheat sheet
 
 | Concept | What to set | Notes |
 | :--- | :--- | :--- |
-| Bank | ID, name, optional parameters | IDs are stable across renames and exports |
+| Bank | ID, name, optional reverb send | IDs are stable across renames and exports |
 | Event | ID, name, type | Action or timeline; timeline also needs a duration |
 | Layer | ID, mode | Exactly one of file, playlist, scatter |
 | Layer timing | start time, duration | Absolute on the event timeline; duration truncates |
-| Playlist | mode, weights, cooldown, retrigger gap | Weights must be positive |
+| Playlist | mode, weights, cooldown | Weights must be positive |
 | Scatter | rate, jitter, concurrency, spread | Needs a finite layer duration |
 | Segment | ID, name, start, end, loop | Half-open spans; gaps are allowed |
 | Group | ID, name, FX chain | Optional routing bus |

@@ -95,7 +95,6 @@ export interface Playlist {
   mode: PlaylistMode
   avoidImmediateRepeat?: boolean
   cooldownSec?: number
-  retriggerSec?: number
   items: PlaylistItem[]
 }
 

@@ -103,6 +103,25 @@ bool writeBankManifest(const layout::LayoutBank& bank,
   json << "  \"schemaVersion\": \"1.0.0\",\n";
   json << "  \"bankId\": " << jsonString(bank.id) << ",\n";
   json << "  \"name\": " << jsonString(bank.name) << ",\n";
+  if (!bank.parameters.empty()) {
+    json << "  \"parameters\": [\n";
+    std::size_t parameterIndex = 0;
+    for (const auto& parameter : bank.parameters) {
+      json << "    {\n";
+      json << "      \"id\": " << jsonString("par_" + parameter.first) << ",\n";
+      json << "      \"name\": " << jsonString(parameter.first) << ",\n";
+      json << "      \"defaultValue\": " << number(parameter.second) << ",\n";
+      json << "      \"min\": 0,\n";
+      json << "      \"max\": 1,\n";
+      json << "      \"unit\": \"normalized\",\n";
+      json << "      \"target\": { \"scope\": \"bank\", \"property\": \"reverbSend\" }\n";
+      json << "    }";
+      parameterIndex += 1;
+      if (parameterIndex < bank.parameters.size()) json << ',';
+      json << "\n";
+    }
+    json << "  ],\n";
+  }
   json << "  \"events\": [\n";
 
   for (std::size_t eventIndex = 0; eventIndex < bank.events.size(); eventIndex += 1) {
@@ -180,10 +199,6 @@ bool writeBankManifest(const layout::LayoutBank& bank,
         if (layer.playlistCooldownSec > 0) {
           layerJson << "          \"cooldownSec\": " << number(layer.playlistCooldownSec)
                     << ",\n";
-        }
-        if (layer.playlistRetriggerSec > 0) {
-          layerJson << "          \"retriggerSec\": "
-                    << number(layer.playlistRetriggerSec) << ",\n";
         }
         layerJson << "          \"items\": [\n";
         for (std::size_t index = 0; index < layer.variations.size(); index += 1) {

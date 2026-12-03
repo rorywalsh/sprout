@@ -124,6 +124,9 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.parentFxCount = parentFxCount;
     snapshot.bankId = extensionString(track, metadata::kBankIdKey);
     snapshot.bankName = extensionString(track, metadata::kBankNameKey);
+    const std::string reverbKey =
+        std::string(metadata::kBankParameterPrefix) + "reverbSend";
+    snapshot.bankReverbSend = extensionString(track, reverbKey.c_str());
     snapshot.eventId = extensionString(track, metadata::kEventIdKey);
     snapshot.eventType = extensionString(track, metadata::kEventTypeKey);
     snapshot.eventSlug = extensionString(track, metadata::kEventSlugKey);
@@ -139,8 +142,6 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.playlistMode = playlistMode.empty() ? "random" : playlistMode;
     snapshot.playlistCooldownSec = parseDouble(
         extensionString(track, metadata::kPlaylistCooldownKey), 0.0);
-    snapshot.playlistRetriggerSec = parseDouble(
-        extensionString(track, metadata::kPlaylistRetriggerKey), 0.0);
     const std::string avoidRepeat =
         extensionString(track, metadata::kPlaylistAvoidRepeatKey);
     snapshot.avoidImmediateRepeat =

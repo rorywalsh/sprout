@@ -353,38 +353,6 @@ void testPlaylistCooldownSpacing() {
   CHECK(!immediateRepeat);
 }
 
-void testPlaylistRetriggerGap() {
-  std::vector<sprout::model::PlaylistItem> items;
-  sprout::model::PlaylistItem a;
-  a.id = "a";
-  items.push_back(a);
-  sprout::model::PlaylistItem b;
-  b.id = "b";
-  items.push_back(b);
-
-  SelectionState state;
-  Rng rng(12);
-
-  const auto first = sprout::model::selectVariations(
-      state, {&items, PlaylistMode::RoundRobin, true, 0, 0, 1.0}, rng);
-  CHECK(first.picks.size() == 1);
-  CHECK(first.picks.front().id == "a");
-  CHECK(!first.retriggerSkipped);
-
-  const auto skipped = sprout::model::selectVariations(
-      first.state, {&items, PlaylistMode::RoundRobin, true, 0, 0.5, 1.0}, rng);
-  CHECK(skipped.picks.empty());
-  CHECK(skipped.retriggerSkipped);
-  CHECK(skipped.state.lastPlayAt.has_value());
-  CHECK_NEAR(*skipped.state.lastPlayAt, 0, 1e-9);
-
-  const auto third = sprout::model::selectVariations(
-      skipped.state, {&items, PlaylistMode::RoundRobin, true, 0, 1.0, 1.0}, rng);
-  CHECK(third.picks.size() == 1);
-  CHECK(third.picks.front().id == "b");
-  CHECK(!third.retriggerSkipped);
-}
-
 void testEnvelopeMirrorsExample() {
   Bank bank;
   std::string error;
@@ -412,7 +380,6 @@ int main() {
   testTransportLoop();
   testTransportJumpAndUnknown();
   testPlaylistCooldownSpacing();
-  testPlaylistRetriggerGap();
   testEnvelopeMirrorsExample();
 
   if (g_failures != 0) {

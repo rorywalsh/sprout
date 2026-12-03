@@ -8,6 +8,7 @@
 #include "export_reaper.h"
 #include "inspector.h"
 #include "preview.h"
+#include "preview/plan.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
 #include "reaper_regions.h"
@@ -34,9 +35,23 @@ int g_preview_start_command = 0;
 int g_preview_stop_command = 0;
 int g_preview_jump_command = 0;
 int g_preview_scatter_command = 0;
+int g_bank_properties_command = 0;
 int g_playlist_properties_command = 0;
 int g_scatter_properties_command = 0;
 SproutUiHost g_host{};
+
+int previewToggleState(int command) {
+  if (command != g_preview_start_command) return -1;
+  return sprout::preview::isActive() ? 1 : 0;
+}
+
+void refreshPreviewToggle() {
+  if (RefreshToolbar != nullptr) RefreshToolbar(g_preview_start_command);
+}
+
+void previewTimerTick() {
+  if (sprout::preview::timerTick()) refreshPreviewToggle();
+}
 
 struct MenuItem {
   int* command;
@@ -59,6 +74,56 @@ bool menuHasCommand(HMENU menu, int command) {
 
 void logLine(const char* text) {
   if (ShowConsoleMsg != nullptr) ShowConsoleMsg(text);
+}
+
+constexpr int kTransportPlayStop = 40044;
+constexpr int kTransportPlay = 1007;
+bool g_handlingTransport = false;
+
+/**
+ * Keyboard-only hook: Space normally runs Transport: Play/Stop. While a Sprout
+ * event is selected, start preview from a stopped transport instead, and stop
+ * the preview from the same shortcut while it is active.
+ */
+bool actionHook(KbdSectionInfo* section, int command, int val, int val2, int relmode,
+                HWND hwnd) {
+  (void)section;
+  (void)val;
+  (void)val2;
+  (void)relmode;
+  (void)hwnd;
+
+  if (g_handlingTransport) return false;
+  if (command != kTransportPlayStop && command != kTransportPlay) return false;
+
+  const int playState = GetPlayState != nullptr ? GetPlayState() : 0;
+  const sprout::preview::TransportCommandAction action =
+      sprout::preview::transportCommandAction(sprout::preview::isActive(), playState);
+
+  if (action == sprout::preview::TransportCommandAction::StopPreview) {
+    g_handlingTransport = true;
+    const sprout::preview::PreviewResult result = sprout::preview::stop();
+    g_handlingTransport = false;
+    logLine((result.message + "\n").c_str());
+    if (GetPlayState != nullptr && (GetPlayState() & 1) != 0 &&
+        Main_OnCommand != nullptr) {
+      Main_OnCommand(1016, 0);  // Transport: Stop
+    }
+    refreshPreviewToggle();
+    return true;
+  }
+
+  if (action == sprout::preview::TransportCommandAction::StartPreview) {
+    g_handlingTransport = true;
+    const sprout::preview::PreviewResult result = sprout::preview::start();
+    g_handlingTransport = false;
+    if (!result.ok) return false;
+    logLine((result.message + "\n").c_str());
+    refreshPreviewToggle();
+    return true;
+  }
+
+  return false;
 }
 
 void logResult(const sprout::authoring::CreationResult& result) {
@@ -95,6 +160,10 @@ void populateTrackMenu(HMENU handle) {
     }
   }
 
+  if (sprout::inspector::isBank(track)) {
+    items.push_back({&g_bank_properties_command, "Sprout: Bank properties..."});
+  }
+
   if (items.empty() || menuHasCommand(handle, *items.front().command)) return;
 
   InsertMenu(handle, 0, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
@@ -127,6 +196,7 @@ void menuHook(const char* menu_id, void* menu, int flag) {
       {&g_show_command, "Sprout: Show browser"},
       {&g_inspect_command, "Sprout: Inspect layout"},
       {&g_create_bank_command, "Sprout: Create bank"},
+      {&g_bank_properties_command, "Sprout: Bank properties..."},
       {&g_create_action_command, "Sprout: Create action event"},
       {&g_create_timeline_command, "Sprout: Create timeline event"},
       {&g_assign_segment_command, "Sprout: Assign selected region as segment"},
@@ -241,12 +311,14 @@ int commandHook(int command, int flag) {
   if (command == g_preview_start_command) {
     const sprout::preview::PreviewResult result = sprout::preview::start();
     logLine((result.message + "\n").c_str());
+    refreshPreviewToggle();
     return 1;
   }
 
   if (command == g_preview_stop_command) {
     const sprout::preview::PreviewResult result = sprout::preview::stop();
     logLine((result.message + "\n").c_str());
+    refreshPreviewToggle();
     return 1;
   }
 
@@ -259,6 +331,14 @@ int commandHook(int command, int flag) {
   if (command == g_preview_scatter_command) {
     const sprout::preview::PreviewResult result =
         sprout::preview::scatterSettings();
+    logLine((result.message + "\n").c_str());
+    return 1;
+  }
+
+  if (command == g_bank_properties_command) {
+    MediaTrack* track = sprout::inspector::activeTrack();
+    if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
+    const sprout::inspector::Result result = sprout::inspector::editBank(track);
     logLine((result.message + "\n").c_str());
     return 1;
   }
@@ -307,6 +387,7 @@ void registerActions() {
   static gaccel_register_t preview_stop_accelerator{};
   static gaccel_register_t preview_jump_accelerator{};
   static gaccel_register_t preview_scatter_accelerator{};
+  static gaccel_register_t bank_properties_accelerator{};
   static gaccel_register_t playlist_properties_accelerator{};
   static gaccel_register_t scatter_properties_accelerator{};
 
@@ -342,12 +423,16 @@ void registerActions() {
                  &g_preview_jump_command, &preview_jump_accelerator);
   registerAction("SPROUT_PREVIEW_SCATTER", "Sprout: Preview scatter settings...",
                  &g_preview_scatter_command, &preview_scatter_accelerator);
+  registerAction("SPROUT_BANK_PROPERTIES", "Sprout: Bank properties...",
+                 &g_bank_properties_command, &bank_properties_accelerator);
   registerAction("SPROUT_PLAYLIST_PROPERTIES", "Sprout: Playlist properties...",
                  &g_playlist_properties_command, &playlist_properties_accelerator);
   registerAction("SPROUT_SCATTER_PROPERTIES", "Sprout: Scatter properties...",
                  &g_scatter_properties_command, &scatter_properties_accelerator);
 
+  g_reaper->Register("toggleaction", reinterpret_cast<void*>(previewToggleState));
   g_reaper->Register("hookcommand", reinterpret_cast<void*>(commandHook));
+  g_reaper->Register("hookcommand2", reinterpret_cast<void*>(actionHook));
 }
 }  // namespace
 
@@ -357,7 +442,7 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
 
   if (rec == nullptr) {
     if (g_reaper != nullptr) {
-      g_reaper->Register("-timer", reinterpret_cast<void*>(sprout::preview::timerTick));
+      g_reaper->Register("-timer", reinterpret_cast<void*>(previewTimerTick));
     }
     sprout::regions::load(nullptr);
     g_reaper = nullptr;
@@ -380,7 +465,7 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
 
   registerActions();
   rec->Register("hookcustommenu", reinterpret_cast<void*>(menuHook));
-  rec->Register("timer", reinterpret_cast<void*>(sprout::preview::timerTick));
+  rec->Register("timer", reinterpret_cast<void*>(previewTimerTick));
 
   if (AddExtensionsMainMenu != nullptr) AddExtensionsMainMenu();
 
@@ -389,8 +474,8 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
                 "Sprout native %s (%s, %s): extensions menu %s, dock window %s, "
                 "actions show=%d inspect=%d bank=%d action=%d timeline=%d "
                 "segment=%d loop=%d start=%d clear=%d prepare=%d render=%d "
-                "export=%d preview=%d/%d/%d/scatter=%d/playlist=%d/scatterprop=%d, "
-                "region API %s.\n",
+                "export=%d preview=%d/%d/%d/scatter=%d/bankprop=%d/playlist=%d/"
+                "scatterprop=%d, region API %s.\n",
                 kVersion, sproutPlatformName(), sproutArchName(),
                 AddExtensionsMainMenu != nullptr ? "available" : "missing",
                 (g_host.dockWindowAddEx != nullptr || g_host.dockWindowAdd != nullptr)
@@ -402,8 +487,8 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
                 g_clear_segment_command, g_prepare_ids_command, g_render_bank_command,
                 g_export_banks_command, g_preview_start_command,
                 g_preview_stop_command, g_preview_jump_command,
-                g_preview_scatter_command, g_playlist_properties_command,
-                g_scatter_properties_command,
+                g_preview_scatter_command, g_bank_properties_command,
+                g_playlist_properties_command, g_scatter_properties_command,
                 sprout::regions::available() ? "available" : "missing");
   logLine(message);
 

@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "metadata/metadata.h"
 #include "properties_ui.h"
 #include "reaper_api.h"
 
@@ -41,6 +42,33 @@ int subtreeEnd(const std::vector<int>& depths, int start) {
   return end;
 }
 
+MediaTrack* enclosingBank(MediaTrack* track) {
+  if (track == nullptr) return nullptr;
+
+  const int count = CountTracks(nullptr);
+  const std::vector<int> depths = trackDepths(count);
+  int selected = -1;
+  for (int index = 0; index < count; index += 1) {
+    if (GetTrack(nullptr, index) == track) {
+      selected = index;
+      break;
+    }
+  }
+  if (selected < 0) return nullptr;
+
+  for (int index = 0; index < count; index += 1) {
+    if (depths[static_cast<std::size_t>(index)] != 0) continue;
+    MediaTrack* bank = GetTrack(nullptr, index);
+    if (bank == nullptr) continue;
+    if (trackString(bank, metadata::kBankIdKey).empty() &&
+        trackString(bank, metadata::kBankNameKey).empty()) {
+      continue;
+    }
+    if (selected >= index && selected <= subtreeEnd(depths, index)) return bank;
+  }
+  return nullptr;
+}
+
 }  // namespace
 
 MediaTrack* activeTrack() {
@@ -77,6 +105,10 @@ bool isScatterLayer(MediaTrack* track) {
   return CountTrackMediaItems(track) > 1;
 }
 
+bool isBank(MediaTrack* track) {
+  return track != nullptr && enclosingBank(track) == track;
+}
+
 bool isInsideEvent(MediaTrack* track) {
   if (track == nullptr) return false;
   const int count = CountTracks(nullptr);
@@ -101,6 +133,15 @@ bool isInsideEvent(MediaTrack* track) {
     if (selected >= index && selected <= subtreeEnd(depths, index)) return true;
   }
   return false;
+}
+
+Result editBank(MediaTrack* track) {
+  MediaTrack* bank = enclosingBank(track);
+  if (bank == nullptr) {
+    return {false, "Sprout: select a track inside a bank folder."};
+  }
+  const properties_ui::Result result = properties_ui::editBank(bank);
+  return {result.ok, result.message};
 }
 
 Result editPlaylist(MediaTrack* track) {

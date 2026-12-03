@@ -11,8 +11,6 @@ export interface SelectionState {
   readonly shuffleOrder: readonly string[]
   readonly roundRobinIndex: number
   readonly lastStart: Readonly<Record<string, number>>
-  /** Event time of the last play, used by the global retrigger gap (PLA-11). */
-  readonly lastPlayAt?: number
 }
 
 export const initialSelectionState: SelectionState = {
@@ -26,8 +24,6 @@ export interface SelectionRequest {
   readonly mode: PlaylistMode
   readonly avoidImmediateRepeat?: boolean | undefined
   readonly cooldownSec?: number | undefined
-  /** Minimum time between any two plays; earlier triggers are silent (PLA-11). */
-  readonly retriggerSec?: number | undefined
   /** Event timeline position in seconds, used for cooldown windows. */
   readonly now: number
 }
@@ -37,8 +33,6 @@ export interface SelectionResult {
   readonly state: SelectionState
   /** True when every candidate was cooling down and cooldown was ignored (PLA-9). */
   readonly cooldownOverridden: boolean
-  /** True when the global retrigger gap suppressed this trigger (PLA-11). */
-  readonly retriggerSkipped: boolean
 }
 
 const weightOf = (item: PlaylistItem): number => item.weight ?? 1
@@ -113,7 +107,7 @@ const withPicks = (
   const base: SelectionState = { ...state, ...extra, lastStart }
   if (picks.length === 0) return base
 
-  return { ...base, lastPickId: picks[picks.length - 1]!.id, lastPlayAt: now }
+  return { ...base, lastPickId: picks[picks.length - 1]!.id }
 }
 
 /**
@@ -129,25 +123,13 @@ export function selectVariations(
   rng: Rng,
 ): SelectionResult {
   const items = request.items
-  if (items.length === 0) {
-    return { picks: [], state, cooldownOverridden: false, retriggerSkipped: false }
-  }
-
-  const retriggerSec = request.retriggerSec ?? 0
-  if (
-    retriggerSec > 0 &&
-    state.lastPlayAt !== undefined &&
-    request.now < state.lastPlayAt + retriggerSec
-  ) {
-    return { picks: [], state, cooldownOverridden: false, retriggerSkipped: true }
-  }
+  if (items.length === 0) return { picks: [], state, cooldownOverridden: false }
 
   if (request.mode === 'concurrent') {
     return {
       picks: items,
       state: withPicks(state, items, request.now),
       cooldownOverridden: false,
-      retriggerSkipped: false,
     }
   }
 
@@ -176,7 +158,6 @@ export function selectVariations(
       picks: [choice],
       state: withPicks(state, [choice], request.now, { roundRobinIndex: nextIndex }),
       cooldownOverridden: overridden,
-      retriggerSkipped: false,
     }
   }
 
@@ -193,7 +174,6 @@ export function selectVariations(
       picks: [choice],
       state: withPicks(state, [choice], request.now),
       cooldownOverridden: available.overridden,
-      retriggerSkipped: false,
     }
   }
 
@@ -217,6 +197,5 @@ export function selectVariations(
     picks: [choice],
     state: withPicks(state, [choice], request.now, { shuffleOrder: remaining.slice(1) }),
     cooldownOverridden: available.overridden,
-    retriggerSkipped: false,
   }
 }

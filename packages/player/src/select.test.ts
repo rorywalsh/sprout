@@ -135,36 +135,6 @@ describe('playlist selection', () => {
     expect(second.picks[0]!.id).toBe('b')
   })
 
-  it('silences triggers inside the global retrigger gap', () => {
-    const items = [item('a'), item('b'), item('c')]
-    const rng = createRng(9)
-
-    const first = selectVariations(
-      initialSelectionState,
-      { items, mode: 'round_robin', retriggerSec: 1, now: 0 },
-      rng,
-    )
-    expect(first.picks.map((pick) => pick.id)).toEqual(['a'])
-    expect(first.retriggerSkipped).toBe(false)
-
-    const second = selectVariations(
-      first.state,
-      { items, mode: 'round_robin', retriggerSec: 1, now: 0.5 },
-      rng,
-    )
-    expect(second.picks).toEqual([])
-    expect(second.retriggerSkipped).toBe(true)
-    expect(second.state.lastPlayAt).toBe(0)
-
-    const third = selectVariations(
-      second.state,
-      { items, mode: 'round_robin', retriggerSec: 1, now: 1 },
-      rng,
-    )
-    expect(third.picks.map((pick) => pick.id)).toEqual(['b'])
-    expect(third.retriggerSkipped).toBe(false)
-  })
-
   it('returns every item in concurrent mode', () => {
     const items = [item('a'), item('b'), item('c')]
 

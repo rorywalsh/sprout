@@ -20,4 +20,14 @@ IsolationPlan planIsolation(const std::vector<TrackScope>& tracks, int targetEve
   return plan;
 }
 
+bool transportLeftPlayback(bool seenPlaying, int playState) {
+  return seenPlaying && (playState & 1) == 0;
+}
+
+TransportCommandAction transportCommandAction(bool previewActive, int playState) {
+  if (previewActive) return TransportCommandAction::StopPreview;
+  if (playState == 0) return TransportCommandAction::StartPreview;
+  return TransportCommandAction::Pass;
+}
+
 }  // namespace sprout::preview

@@ -20,8 +20,11 @@ PreviewResult stop();
 /** Seek/loop to the selected region, or the event's start segment. */
 PreviewResult jump();
 
-/** REAPER timer callback: advance playlist variations on each loop pass. */
-void timerTick();
+/**
+ * REAPER timer callback: advance playlist variations on each loop pass.
+ * Returns true when the session ended because the transport left playback.
+ */
+bool timerTick();
 
 /** Prompt for a preview seed/spawn rate and re-realise scatter layers. */
 PreviewResult scatterSettings();

@@ -80,7 +80,6 @@ struct TrackSnapshot {
   /** Playlist settings, defaulted when the track has no metadata. */
   std::string playlistMode = "random";
   double playlistCooldownSec = 0;
-  double playlistRetriggerSec = 0;
   bool avoidImmediateRepeat = true;
   double scatterRate = 4;
   double scatterRateRandom = 0.25;
@@ -91,6 +90,8 @@ struct TrackSnapshot {
   double scatterPitchRandomSemitones = 0;
   double scatterCooldownSec = 0;
   bool scatterAvoidRepeat = true;
+  /** Raw `SPROUT_PARAM_reverbSend` value from P_EXT. */
+  std::string bankReverbSend;
 };
 
 struct LayoutLayer {
@@ -108,7 +109,6 @@ struct LayoutLayer {
   double pan = 0;
   std::string playlistMode = "random";
   double playlistCooldownSec = 0;
-  double playlistRetriggerSec = 0;
   bool avoidImmediateRepeat = true;
   double scatterRate = 4;
   double scatterRateRandom = 0.25;
@@ -153,6 +153,8 @@ struct LayoutBank {
   std::string id;
   std::string slug;
   std::string name;
+  /** Bank-scoped parameters that have a v1 property target. */
+  std::map<std::string, double> parameters;
   std::vector<LayoutEvent> events;
 };
 

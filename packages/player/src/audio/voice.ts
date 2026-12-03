@@ -177,7 +177,6 @@ export function buildVoice(options: VoiceBuildOptions): BuiltVoice {
           mode: layer.playlist.mode,
           avoidImmediateRepeat: layer.playlist.avoidImmediateRepeat,
           cooldownSec: layer.playlist.cooldownSec,
-          retriggerSec: layer.playlist.retriggerSec,
           now: options.now,
         },
         options.rng,

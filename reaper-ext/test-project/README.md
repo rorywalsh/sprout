@@ -110,33 +110,24 @@ Playlist Bank              bank folder
 ```
 
 All bank/event/layer/variation identity and playlist settings are stored in `P_EXT`. The layer uses
-`shuffle`, cooldown `1.0`, retrigger gap `1.0`, avoid-repeat `1`; `medium` has its own `1.5 s`
-cooldown and `soft` has double weight. Previewing the event loops its content span and logs the
-chosen variation with its pass time. With the 0.8 s loop and a 1.0 s retrigger gap, the preview plays
-on one pass and is silent on the next:
-
-```
-Sprout: preview pass 1 at 0.00 s, layer "Footsteps" -> soft
-Sprout: preview pass 2 at 0.80 s, layer "Footsteps" -> silence (retrigger gap 1.00 s)
-Sprout: preview pass 3 at 1.60 s, layer "Footsteps" -> hard
-```
-
-The retrigger gap is the delay between any two plays. Cooldown is separate: it prevents the same
-variation from returning too soon while other variations can still fill an allowed pass. With the
-0.8 s loop, the 1.0 s layer cooldown prevents a variation from returning on the next allowed pass,
-and `medium` stays out for longer because of its 1.5 s override. If every candidate is cooling, the
-log shows `(cooldown override: all candidates cooling)` rather than silently ignoring the cooldown.
+`shuffle`, cooldown `1.0`, avoid-repeat `1`; `medium` has its own `1.5 s` cooldown and `soft` has
+double weight. Previewing the event loops its content span and logs the chosen variation with its
+pass time. With the 0.8 s loop, the 1.0 s layer cooldown prevents a variation from returning on the
+next pass, and `medium` stays out for longer because of its 1.5 s override. If every candidate is
+cooling, the log shows `(cooldown override: all candidates cooling)` rather than silently ignoring
+the cooldown.
 
 Because the sample is in `shuffle`, every variation is dealt once per cycle, so the cooldown may not
-change the order until the cycle wraps. The retrigger gap is easier to hear because it silences whole
-passes; set it to `0` to hear every pass.
+change the order until the cycle wraps. To hear the cooldown clearly, use **Sprout: Playlist
+properties...** to switch the mode to `random`; then keep the layer cooldown above `0.8 s`. The
+startup log lists each variation's effective cooldown.
 
-This is the best project for checking weights/cooldown/retrigger selection and for exporting a
-complete playlist manifest. Right-click the `Footsteps` track and choose **Sprout: Playlist
-properties...** to open the slider window: change the mode (for example `round_robin`), drag the
-layer cooldown or retrigger gap, then pick `soft`, `medium` or `hard` in the variation selector to
-adjust its weight and cooldown. Leave **Use layer cooldown** checked on `soft`/`hard`; uncheck it on
-`medium` to keep its own `1.5 s` cooldown. If preview is running it restarts with the new settings.
+This is the best project for checking weights/cooldown selection and for exporting a complete
+playlist manifest. Right-click the `Footsteps` track and choose **Sprout: Playlist properties...**
+to open the slider window: change the mode (for example `round_robin`), drag the layer cooldown,
+then pick `soft`, `medium` or `hard` in the variation selector to adjust its weight and cooldown.
+Leave **Use layer cooldown** checked on `soft`/`hard`; uncheck it on `medium` to keep its own
+`1.5 s` cooldown. If preview is running it restarts with the new settings.
 
 ## `sprout-scatter.rpp` — a scatter layer
 

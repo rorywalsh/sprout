@@ -110,6 +110,9 @@ the requirements would produce an ambiguous or unvalidatable shape.
 | SD-17 | Add `layer.spawnRate` to the property vocabulary. | Scatter density must be drivable by a game parameter without timeline edits (SCT-8), and the property table is the only place targets are legal. | PROP-1, SCT-8 |
 | SD-18 | Fix the authoring layout: event = folder, groups = nested folders, layers = child tracks, playlist variations = stacked lanes, scatter pool = items on the layer track. | Preview's conduct mode depends on unambiguous event membership and one-lane-per-variation; export reads the same structure. | EXP-20 … EXP-24 |
 | SD-19 | `Segment.loop` replaces the self-transition loop; `Transition` and `Condition` do not exist in v1.0.0. | A loop is a property of a span, not an edge: sample-accurate and needing no evaluation. Automatic transitions are deferred (spec Appendix A) and re-added additively. | SEG-5, Q26 |
+| SD-20 | Retrigger suppression is host policy, not bank data. | The host knows whether a repeat is a duplicate input or an intentional overlap; a bank that silently dropped triggers would hide gameplay-visible failures. Cooldown remains an authored per-variation constraint (SD-13). | PLA-8…PLA-10 |
+| SD-21 | FX role follows authoring location: event/group folder FX are bank FX; layer/item/take FX are baked. | One unambiguous boundary. Folder FX map directly to the bank's event and group chains, while source FX belong to the rendered asset. Bypassing folder FX during bounce prevents double-processing and preserves the GRP-3 signal order. | EXP-11, EXP-31, AC-56 |
+| SD-22 | Bank FX use canonical processors or registered extension FX; preview providers come from a versioned, hash-pinned registry. | The bank must not contain plugin paths or opaque state. A registry lets stock/JSFX/Cabbage approximate an engine without changing the format; declared public parameters are the only serialised plugin values. | EXP-18, EXP-32, EXP-33, AC-57 |
 
 **Schema authoring rules**
 
@@ -402,12 +405,16 @@ preview audio mechanism is Q21/Q22, both proposed with defaults.
 2. Create an event inside that bank (action or timeline) → new folder track, styled, cursor at 0
    (`EXP-2`, `EXP-20`).
 3. Add layers as child tracks. A playlist layer stacks one variation per lane; a scatter layer's items
-   are its spawn pool (`LAY-1`, `LAY-2`, `PLA-*`, `SCT-1`).
+   are its spawn pool (`LAY-1`, `LAY-2`, `PLA-*`, `SCT-1`). Layer, item and take FX are baked; group
+   and event folder FX become bank FX (`EXP-11`, `EXP-31`).
 4. For timelines: draw regions for segments (`EXP-4`) and set the start segment and loop flags in the
    inspector. There is no transition editor in v1.0.0.
-5. Preview with the cheapest mode the event needs (§8.3, `EXP-24`).
-6. Validate: the inspector runs the validator and lists problems against tracks, regions and markers.
-7. Export: choose a destination root, the banks to publish and the audio format, then render, validate
+5. Add bank FX on group or event folders with the Sprout FX editor. The folder FX remain audible in
+   preview and are bypassed during export; canonical parameters are written to the manifest
+   (`EXP-32`).
+6. Preview with the cheapest mode the event needs (§8.3, `EXP-24`).
+7. Validate: the inspector runs the validator and lists problems against tracks, regions and markers.
+8. Export: choose a destination root, the banks to publish and the audio format, then render, validate
    and swap the whole set atomically (`EXP-6`, `EXP-7`, `EXP-29`).
 
 ### 8.3 Preview architecture — conduct, realise, render
@@ -465,7 +472,7 @@ If real-time scrubbing later becomes mandatory, the upgrade is a hosted VST/CLAP
 | Collect sources | Per bank: event folder → group folders → layer tracks → variation lanes (playlist) or pool items (scatter) | Stable slugs assigned before rendering (`EXP-9`, `EXP-20`). |
 | Render | Per bank into its own staging directory | Fixed settings: 48 kHz, no normalisation, no dither, tail off. |
 | Encode | WAV 24-bit default; Vorbis/Opus via REAPER's encoder or an external encoder | Preserve loopable length: no tail padding (BANK-11); verify by re-reading the header. |
-| Bake FX | REAPER FX are part of the bounce (`EXP-11`) | Bank FX never come from track FX. |
+| Bake FX | Layer/item/take FX are part of the bounce (`EXP-11`) | Event/group folder FX are bank FX: bypass them while rendering, then serialise them. |
 | Validate | Run the validator on every staged bundle, then set-level checks (bank slugs, IDs, collisions) | One failure blocks the whole set (`EXP-12`, `EXP-29`, AC-52). |
 | Swap | Move all staged bank directories into place together; on any failure keep the previous set | `EXP-7`, `EXP-13`, `EXP-29`. |
 | Report | Tool version, destination, format, per-bank counts, size, duplicate savings, warnings, set totals | `EXP-14`, the only provenance. |
@@ -492,7 +499,35 @@ If real-time scrubbing later becomes mandatory, the upgrade is a hosted VST/CLAP
 - *Language barrier.* Every validation code must carry a REAPER-side instruction, not just a JSON
   pointer (`DOC-3`, EXP-12).
 
-### 8.6 Preview non-goals
+### 8.6 FX authoring and preview providers
+
+FX role is structural, not a per-plugin checkbox:
+
+- layer-track, item and take FX are source processing and are baked;
+- group-folder FX become `groups[].fx`;
+- event-folder FX become `event.fx`;
+- bank-folder FX have no v1 scope and block export.
+
+Folder FX stay active during preview, so the designer hears the bank chain. Export bypasses the
+folder chains before rendering, then writes their canonical processors to the manifest. A folder FX
+that cannot be represented as a core processor or a registered extension FX is an export error, not a
+silent bake.
+
+Bank FX are authored as canonical processors. The canonical type and declared parameters live in
+Sprout metadata; the REAPER plugin is a preview representation. Stock REAPER FX may be mapped through
+an allowlist, but an unmappable plugin must block export rather than guess.
+
+Custom engine FX live under `extensions.<vendor>.fx` on the event or group. The bank stores a stable
+provider id and only the declared public parameter values — not a plugin path, raw state chunk or the
+plugin's full parameter set. For Cabbage/Csound providers, named Csound channels are the parameter
+contract.
+
+Preview providers come from a versioned, content-hashed registry. Stock REAPER FX and bundled JSFX
+are preferred; a Cabbage reference provider is allowed only when listed, hash-pinned, opt-in and
+matched to the engine's DSP source. Arbitrary VST/CLAP plugins are not loaded. Every provider reports
+its fidelity (`exact`, `approximate`, `unsupported`) and any tolerance.
+
+### 8.7 Preview non-goals
 
 Preview is not a runtime: it has no game-side parameter sources, no polyphony budgeting across events,
 and no network or host integration. It is not sample-accurate automation, and passing a preview is not

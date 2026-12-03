@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <iomanip>
 #include <random>
 #include <set>
@@ -59,7 +61,6 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
   layer.pan = track.pan;
   layer.playlistMode = track.playlistMode;
   layer.playlistCooldownSec = track.playlistCooldownSec;
-  layer.playlistRetriggerSec = track.playlistRetriggerSec;
   layer.avoidImmediateRepeat = track.avoidImmediateRepeat;
   layer.scatterRate = track.scatterRate;
   layer.scatterRateRandom = track.scatterRateRandom;
@@ -110,11 +111,6 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
     if (layer.playlistCooldownSec < 0) {
       layout.errors.push_back("layer \"" + track.name + "\": " +
                               metadata::kPlaylistCooldownKey +
-                              " must be zero or positive");
-    }
-    if (layer.playlistRetriggerSec < 0) {
-      layout.errors.push_back("layer \"" + track.name + "\": " +
-                              metadata::kPlaylistRetriggerKey +
                               " must be zero or positive");
     }
   }
@@ -256,6 +252,10 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
     metadata::Fields bankFields;
     if (!track.bankId.empty()) bankFields[metadata::kBankIdKey] = track.bankId;
     if (!track.bankName.empty()) bankFields[metadata::kBankNameKey] = track.bankName;
+    if (!track.bankReverbSend.empty()) {
+      bankFields[std::string(metadata::kBankParameterPrefix) + "reverbSend"] =
+          track.bankReverbSend;
+    }
 
     metadata::BankMetadata bankMetadata;
     std::vector<metadata::Issue> bankIssues;
@@ -271,6 +271,23 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
     bank.id = bankMetadata.id.empty() ? "(no id)" : bankMetadata.id;
     bank.name = bankMetadata.name.empty() ? track.name : bankMetadata.name;
     bank.slug = slugify(bank.name);
+    for (const auto& parameter : bankMetadata.parameters) {
+      if (parameter.first != "reverbSend") {
+        layout.warnings.push_back("bank folder \"" + track.name + "\": parameter \"" +
+                                  parameter.first +
+                                  "\" has no v1 bank property and is not exported");
+        continue;
+      }
+      char* end = nullptr;
+      const double value = std::strtod(parameter.second.c_str(), &end);
+      if (end == parameter.second.c_str() || *end != '\0' ||
+          !std::isfinite(value) || value < 0 || value > 1) {
+        layout.errors.push_back("bank folder \"" + track.name +
+                                "\": reverbSend must be a number between 0 and 1");
+        continue;
+      }
+      bank.parameters["reverbSend"] = value;
+    }
     consumed[index] = true;
 
     std::set<std::string> eventIds;

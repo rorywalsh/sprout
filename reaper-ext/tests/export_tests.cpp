@@ -218,6 +218,7 @@ void testManifest() {
 
   layout::LayoutBank bank;
   bank.id = "bank_core";
+  bank.parameters["reverbSend"] = 0.35;
   bank.name = "Core";
   bank.slug = "core";
 
@@ -289,6 +290,13 @@ void testManifest() {
   CHECK(sprout::model::loadBankFile((directory / "bank.json").string(), parsed, parseError));
   CHECK(parseError.empty());
   CHECK(parsed.bankId == "bank_core");
+  CHECK(parsed.parameters.size() == 1);
+  CHECK(parsed.parameters[0].id == "par_reverbSend");
+  CHECK(parsed.parameters[0].name == "reverbSend");
+  CHECK(parsed.parameters[0].defaultValue == 0.35);
+  CHECK(parsed.parameters[0].target.has_value());
+  CHECK(parsed.parameters[0].target->scope == sprout::model::TargetScope::Bank);
+  CHECK(parsed.parameters[0].target->property == "reverbSend");
   CHECK(parsed.events.size() == 2);
   CHECK(parsed.events[0].layers.size() == 1);
   CHECK(parsed.events[0].layers[0].playlist.has_value());
@@ -304,6 +312,23 @@ void testManifest() {
   CHECK(parsed.events[1].segments.size() == 1);
   CHECK(parsed.events[1].segments[0].loop);
   CHECK(parsed.events[1].duration == 8);
+
+  const std::filesystem::path musicDirectory = directory / "music";
+  std::filesystem::create_directories(musicDirectory);
+  layout::LayoutBank music = bank;
+  music.id = "bank_music";
+  music.name = "Music";
+  music.slug = "music";
+  music.parameters["reverbSend"] = 0.1;
+  CHECK(sprout::exporting::writeBankManifest(music, musicDirectory, audio, error));
+  CHECK(error.empty());
+
+  sprout::model::Bank musicParsed;
+  CHECK(sprout::model::loadBankFile((musicDirectory / "bank.json").string(), musicParsed,
+                                    parseError));
+  CHECK(parseError.empty());
+  CHECK(musicParsed.parameters.size() == 1);
+  CHECK(musicParsed.parameters[0].defaultValue == 0.1);
 
   std::filesystem::remove_all(directory);
 }

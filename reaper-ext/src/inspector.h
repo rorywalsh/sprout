@@ -17,9 +17,13 @@ MediaTrack* activeTrack();
 /** Track under the mouse, falling back to activeTrack(). For context menus. */
 MediaTrack* trackUnderMouse();
 
+bool isBank(MediaTrack* track);
 bool isPlaylistLayer(MediaTrack* track);
 bool isScatterLayer(MediaTrack* track);
 bool isInsideEvent(MediaTrack* track);
+
+/** Edit the enclosing bank's name and bank-scoped reverb send. */
+Result editBank(MediaTrack* track);
 
 /** Edit playlist mode/cooldown/avoid-repeat and per-variation weights. */
 Result editPlaylist(MediaTrack* track);

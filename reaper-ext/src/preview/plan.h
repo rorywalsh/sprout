@@ -22,4 +22,21 @@ struct IsolationPlan {
 /** Plan the event-folder isolation used by preview (AC-46). */
 IsolationPlan planIsolation(const std::vector<TrackScope>& tracks, int targetEvent);
 
+/** True when preview saw playback and the transport has since left the playing state. */
+bool transportLeftPlayback(bool seenPlaying, int playState);
+
+/** What a transport Play/Stop shortcut should do while Sprout preview is available. */
+enum class TransportCommandAction {
+  /** Run REAPER's normal transport action. */
+  Pass,
+  StartPreview,
+  StopPreview,
+};
+
+/**
+ * Decide how to handle Play/Stop from the keyboard. Preview starts only from a
+ * stopped transport; while preview is active the same shortcut stops it.
+ */
+TransportCommandAction transportCommandAction(bool previewActive, int playState);
+
 }  // namespace sprout::preview

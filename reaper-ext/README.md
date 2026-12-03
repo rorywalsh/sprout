@@ -68,7 +68,7 @@ Restart REAPER. On load the extension logs a line to the REAPER console (**View 
 for example:
 
 ```
-Sprout native 0.1.0-t077b2 (Windows, x64): extensions menu available, dock window available, actions ...
+Sprout native 0.1.0-t083 (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
 Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
@@ -129,7 +129,7 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | :--- | :--- | :--- |
 | Bank | `SPROUT_BANK_ID` | Stable generated id, unique across the export set |
 | Bank | `SPROUT_BANK_NAME` | Human bank name used for the slug and `bank.json` |
-| Bank | `SPROUT_PARAM_<name>` | Bank-scoped parameter value (format lands with T083) |
+| Bank | `SPROUT_PARAM_<name>` | Bank-scoped parameter value; `reverbSend` is exported in v1 |
 | Event | `SPROUT_EVENT_ID` | Stable generated id, unique within its bank |
 | Event | `SPROUT_EVENT_TYPE` | `action` or `timeline` |
 | Event | `SPROUT_EVENT_SLUG` | Stable export slug, unique within the bank |
@@ -140,7 +140,6 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Layer | `SPROUT_LAYER_SLUG` | Stable export slug, unique within the event |
 | Layer | `SPROUT_PLAYLIST_MODE` | `random`, `shuffle`, `round_robin` or `concurrent` |
 | Layer | `SPROUT_PLAYLIST_COOLDOWN` | Playlist cooldown in seconds |
-| Layer | `SPROUT_PLAYLIST_RETRIGGER` | Minimum seconds between any two plays; early triggers are silent |
 | Layer | `SPROUT_PLAYLIST_AVOID_REPEAT` | `1` or `0` |
 | Layer | `SPROUT_SCATTER_RATE` | Spawns per second |
 | Layer | `SPROUT_SCATTER_RATE_RANDOM` | Interval jitter fraction, 0..1 |
@@ -161,6 +160,11 @@ silently. Invalid ids, an unknown event type, and duplicate bank/event ids are *
 export. A missing bank name falls back to the track name and a missing event type falls back to
 `action`, each with an explicit warning. Segment metadata lives on the event track because REAPER
 regions have no `P_EXT` state; region names and bounds are still read live from REAPER.
+
+**Sprout: Bank properties...** edits the selected bank folder's name and its `reverbSend` value
+(0..1). The value is stored as `SPROUT_PARAM_reverbSend` and exported as that bundle's bank
+parameter, so two banks can ship different defaults. The bank name is also written back to the track
+name for clarity; the stable `bankId` never changes.
 
 **Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank and event
 ids, writes the bank name from the track name, and defaults a missing event type to `action` (or
@@ -269,6 +273,14 @@ Preview uses REAPER's transport; it does not create a second player:
 4. Run **Sprout: Stop preview** to restore every mute, the previous loop range, repeat state and
    cursor; playback is stopped if preview started it.
 
+Pressing Space with a track inside an event selected starts the preview when the transport is
+stopped, so the usual transport key auditions the event without a separate command. The same Space
+(REAPER's **Transport: Play/Stop** or **Transport: Play**) ends the preview and restores every mute,
+loop and cursor while it is active. This hook is keyboard-only, so the transport Play button keeps its
+normal behaviour. The preview action is registered as a toggle, so a REAPER toolbar button stays lit
+while a preview is active and turns off when preview ends. Starting playback again does not restart
+preview.
+
 Preview identifies events structurally, exactly like the inspector: a depth-1 folder inside a bank is
 an event even when it has no `SPROUT_EVENT_ID` yet. Stable IDs are required for export, not for
 preview.
@@ -282,24 +294,20 @@ cooldown and `avoidImmediateRepeat` come from the layer/variation `P_EXT` keys a
 fixed lane changes to the selected variation and the console logs the pick, for example:
 
 ```
-Sprout: playlist "Footsteps", layer cooldown 1.00 s, retrigger gap 1.00 s: soft x2.00 / 1.00 s, medium x1.00 / 1.50 s, hard x1.00 / 1.00 s
-Sprout: preview pass 2 at 0.80 s, layer "Footsteps" -> silence (retrigger gap 1.00 s)
+Sprout: playlist "Footsteps", layer cooldown 1.00 s: soft x2.00 / 1.00 s, medium x1.00 / 1.50 s, hard x1.00 / 1.00 s
+Sprout: preview pass 2 at 0.80 s, layer "Footsteps" -> hard
 Sprout: preview pass 3 at 1.60 s, layer "Footsteps" -> medium
 ```
 
-There are two separate timing controls:
-
-- **Cooldown** (`cooldownSec`, per variation or item override) is measured from each variation's
-  last start. A cooldown shorter than the loop span cannot prevent the next pass, and when every
-  candidate is still cooling the shared model ignores the cooldown (PLA-9); the pass log then ends
-  with `(cooldown override: all candidates cooling)`.
-- **Retrigger gap** (`retriggerSec`, layer-level) gates the whole playlist. A trigger inside the gap
-  is ignored, so the layer is silent — this is the delay between any two plays. It is independent of
-  which variation would have been chosen.
+Cooldown is measured from each variation's last start. A cooldown shorter than the loop span cannot
+prevent the next pass, and when every candidate is still cooling the shared model ignores the
+cooldown (PLA-9); the pass log then ends with
+`(cooldown override: all candidates cooling)`. The startup line shows the effective cooldown for
+every variation, so it is easy to see whether an override is being applied.
 
 In `shuffle`, each variation is dealt once per cycle, so a cooldown may not change the audible order
-until the cycle wraps. The retrigger gap is easier to hear in any mode because it silences complete
-passes.
+until the cycle wraps. Use `random` mode with a cooldown longer than the loop span to hear the
+cooldown directly.
 
 Lane play states are saved on preview start and restored on stop. `concurrent` playlists keep all
 variations playing.
@@ -315,8 +323,8 @@ deletes every realised item and restores the pool mutes.
 Right-click a layer track in the track control panel to edit its runtime settings without JSON:
 
 - **Sprout: Playlist properties...** — mode (`random`, `shuffle`, `round_robin`, `concurrent`),
-  layer cooldown, retrigger gap, avoid-repeat, and per-variation weight/cooldown. Pick a variation
-  from the selector; **Use layer cooldown** leaves that variation inheriting the layer value.
+  layer cooldown, avoid-repeat, and per-variation weight/cooldown. Pick a variation from the
+  selector; **Use layer cooldown** leaves that variation inheriting the layer value.
 - **Sprout: Scatter properties...** — spawn rate, rate jitter, max count/concurrent, pan spread,
   gain/pitch randomisation, cooldown and avoid-repeat.
 - **Sprout: Preview event** / **Sprout: Stop preview** — when the track is inside an event.

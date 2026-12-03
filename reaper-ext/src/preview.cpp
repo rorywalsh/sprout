@@ -61,6 +61,7 @@ struct PreviewSession {
   double cursor = 0;
   int playState = 0;
   bool startedPlayback = false;
+  bool transportSeenPlaying = false;
 
   bool hasSegment = false;
   double segmentStart = 0;
@@ -266,7 +267,6 @@ void applyPlaylistPass(int pass) {
     request.mode = layer.playlist.mode;
     request.avoidImmediateRepeat = layer.playlist.avoidImmediateRepeat;
     request.cooldownSec = layer.playlist.cooldownSec;
-    request.retriggerSec = layer.playlist.retriggerSec;
     request.now = now;
 
     model::Rng rng(model::hashSeed(0, eventKey, layer.layerId, pass));
@@ -299,14 +299,6 @@ void applyPlaylistPass(int pass) {
       if (result.cooldownOverridden) {
         message += " (cooldown override: all candidates cooling)";
       }
-      ShowConsoleMsg((message + "\n").c_str());
-    } else if (ShowConsoleMsg != nullptr && result.retriggerSkipped) {
-      std::string message =
-          "Sprout: preview pass " + std::to_string(pass + 1) + " at " +
-          formatSeconds(now) + " s, layer \"" +
-          (layer.layerName.empty() ? layer.layerId : layer.layerName) +
-          "\" -> silence (retrigger gap " +
-          formatSeconds(layer.playlist.retriggerSec) + " s)";
       ShowConsoleMsg((message + "\n").c_str());
     }
   }
@@ -345,7 +337,6 @@ void buildPlaylists(const layout::LayoutEvent& event) {
     preview.playlist.mode = playlistMode(layer.playlistMode);
     preview.playlist.avoidImmediateRepeat = layer.avoidImmediateRepeat;
     preview.playlist.cooldownSec = layer.playlistCooldownSec;
-    preview.playlist.retriggerSec = layer.playlistRetriggerSec;
 
     std::set<int> lanes;
     for (const auto& variation : layer.variations) {
@@ -377,12 +368,7 @@ void buildPlaylists(const layout::LayoutEvent& event) {
       summary << "Sprout: playlist \""
               << (layer.name.empty() ? layer.id : layer.name)
               << "\", layer cooldown " << formatSeconds(layer.playlistCooldownSec)
-              << " s";
-      if (layer.playlistRetriggerSec > 0) {
-        summary << ", retrigger gap "
-                << formatSeconds(layer.playlistRetriggerSec) << " s";
-      }
-      summary << ":";
+              << " s:";
       for (const auto& item : preview.playlist.items) {
         const auto name = preview.nameById.find(item.id);
         const double cooldown =
@@ -645,6 +631,7 @@ PreviewResult start() {
   g_session.repeat = GetSetRepeat(-1);
   g_session.cursor = GetCursorPosition();
   g_session.playState = GetPlayState != nullptr ? GetPlayState() : 0;
+  g_session.transportSeenPlaying = (g_session.playState & 1) != 0;
 
   if (event != nullptr && !event->segments.empty()) {
     const layout::LayoutSegment* segment = &event->segments.front();
@@ -716,14 +703,15 @@ PreviewResult start() {
   return {true, message};
 }
 
-PreviewResult stop() {
+namespace {
+PreviewResult endSession(bool stopTransport) {
   if (!g_session.active) {
     return {true, "Sprout: no preview is active."};
   }
 
   const std::size_t restored = g_session.mutes.size();
-  const bool stoppedPlayback = g_session.startedPlayback;
-  if (g_session.startedPlayback && Main_OnCommand != nullptr) {
+  const bool stoppedPlayback = g_session.startedPlayback && stopTransport;
+  if (stoppedPlayback && Main_OnCommand != nullptr) {
     Main_OnCommand(1016, 0);  // Transport: Stop
   }
   restoreProjectState();
@@ -735,6 +723,9 @@ PreviewResult stop() {
   message += ".";
   return {true, message};
 }
+}  // namespace
+
+PreviewResult stop() { return endSession(true); }
 
 bool isActive() { return g_session.active; }
 
@@ -840,12 +831,20 @@ PreviewResult scatterSettings() {
                     formatSeconds(g_session.scatterRateOverride) + " per second."};
 }
 
-void timerTick() {
-  if (!g_session.active || g_session.playlists.empty() || !g_session.hasSegment) {
-    return;
+bool timerTick() {
+  if (!g_session.active || GetPlayState == nullptr) return false;
+
+  const int playState = GetPlayState();
+  if ((playState & 1) != 0) {
+    g_session.transportSeenPlaying = true;
+  } else if (transportLeftPlayback(g_session.transportSeenPlaying, playState)) {
+    const PreviewResult result = endSession(false);
+    if (ShowConsoleMsg != nullptr) ShowConsoleMsg((result.message + "\n").c_str());
+    return true;
   }
-  if (GetPlayState == nullptr || GetPlayPosition == nullptr) return;
-  if ((GetPlayState() & 1) == 0) return;
+
+  if (g_session.playlists.empty() || !g_session.hasSegment) return false;
+  if (GetPlayPosition == nullptr || (playState & 1) == 0) return false;
 
   const double position = GetPlayPosition();
   if (position + 0.05 < g_session.lastPlayPosition) {
@@ -854,6 +853,7 @@ void timerTick() {
     realiseScatter(g_session.pass);
   }
   g_session.lastPlayPosition = position;
+  return false;
 }
 
 }  // namespace sprout::preview

@@ -97,10 +97,8 @@ Cooldown (`playlist.cooldownSec`, item override) excludes a variation until its 
 every candidate is cooling, ignore cooldown, pick normally and log `cooldown_override`
 (`PLA-8`, `PLA-9`). Selection state survives one-shot triggers (`PLA-6`).
 
-The global retrigger gap (`playlist.retriggerSec`) is separate: it gates the whole playlist. A trigger
-before the gap has elapsed since the last play is ignored, so the layer is silent and logs
-`retrigger_gap`; only after the gap does normal selection (including per-variation cooldown) run
-(`PLA-11`). The gap is per event/layer state and survives one-shot triggers.
+The bank does not suppress triggers. If the game needs debounce or duplicate-input rejection, it
+decides that before calling `trigger`; cooldown only changes which variation is selected.
 
 ## Scatter
 
@@ -158,6 +156,11 @@ order; a bypassed processor is skipped (`FX-2`). Supported v1 types are declared
 Parameter targets must address a real processor and a parameter that type supports (`FX-3`, `FX-5`).
 An unsupported FX type must fail in strict mode and bypass with a warning in lenient mode; never
 silently drop audio (`FX-4`).
+
+The bank contains canonical processors and declared parameter values, never an authoring host's
+plugin paths or opaque state (`EXP-32`). Custom engine FX live under `extensions.<vendor>.fx` with a
+stable provider id and public parameters (`EXP-33`); a provider may be previewed by a registered
+stock/JSFX/Cabbage implementation, but the runtime contract is still the extension payload.
 
 ## Codecs and audio formats
 

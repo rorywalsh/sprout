@@ -22,7 +22,6 @@ inline constexpr const char* kVariationWeightKey = "SPROUT_VARIATION_WEIGHT";
 inline constexpr const char* kVariationCooldownKey = "SPROUT_VARIATION_COOLDOWN";
 inline constexpr const char* kPlaylistModeKey = "SPROUT_PLAYLIST_MODE";
 inline constexpr const char* kPlaylistCooldownKey = "SPROUT_PLAYLIST_COOLDOWN";
-inline constexpr const char* kPlaylistRetriggerKey = "SPROUT_PLAYLIST_RETRIGGER";
 inline constexpr const char* kPlaylistAvoidRepeatKey = "SPROUT_PLAYLIST_AVOID_REPEAT";
 inline constexpr const char* kScatterRateKey = "SPROUT_SCATTER_RATE";
 inline constexpr const char* kScatterRateRandomKey = "SPROUT_SCATTER_RATE_RANDOM";

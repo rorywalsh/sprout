@@ -366,6 +366,19 @@ console logs every spawn. **Sprout: Preview scatter settings...** changes the pr
 rate and re-realises immediately; rate 0 produces no items and the layer is silent. Stopping preview
 deletes every realised item and restores the pool mutes.
 
+### Preview render (T078)
+
+Preview escalates only as far as the event needs: **conduct** (REAPER transport, isolation, loop, lane
+switching) for actions and simple timelines, **realise** (scatter items), then **render** for
+crossfaded jumps and for parameters that cannot be mapped to a live REAPER control. The portable
+renderer plans the segment window, derives a cache key from `(segment, parameter-set, seed)`, and
+applies an equal-power crossfade so a jump is click-free (asserted by the discontinuity test). Preview
+also logs the residual approximations it always makes: no 3D placement, bank FX approximated through
+the provider registry, and playlist cooldown/shuffle state from a fresh seed.
+
+Wiring the REAPER render/playback path for crossfaded jumps and non-mappable parameters is the
+remaining step (T078).
+
 ### Track context menu
 
 Right-click a layer track in the track control panel to edit its runtime settings without JSON:

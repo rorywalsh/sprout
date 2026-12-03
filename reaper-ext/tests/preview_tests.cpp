@@ -5,6 +5,7 @@
 #include "metadata/metadata.h"
 #include "preview/plan.h"
 #include "preview/provider.h"
+#include "preview/render.h"
 
 namespace {
 
@@ -260,6 +261,67 @@ void testPreviewClassification() {
   CHECK(absent.text.find("missing (add ReaComp)") != std::string::npos);
 }
 
+void testPreviewMode() {
+  using namespace sprout::preview;
+
+  CHECK(planPreviewMode(false, false, {}).mode == PreviewMode::Conduct);
+  CHECK(planPreviewMode(false, false, {}).reasons.empty());
+
+  const PreviewEscalation scatter = planPreviewMode(true, false, {});
+  CHECK(scatter.mode == PreviewMode::Realise);
+  CHECK(!scatter.reasons.empty());
+
+  CHECK(planPreviewMode(false, true, {}).mode == PreviewMode::Render);
+  CHECK(planPreviewMode(false, false, {"cutoffHz"}).mode == PreviewMode::Render);
+  CHECK(planPreviewMode(false, false, {"gainDb", "pan"}).mode == PreviewMode::Conduct);
+  CHECK(planPreviewMode(true, true, {}).mode == PreviewMode::Render);
+
+  CHECK(jumpNeedsRender(0.05));
+  CHECK(!jumpNeedsRender(0.0));
+  CHECK(isLiveMappableProperty("gainDb"));
+  CHECK(isLiveMappableProperty("pan"));
+  CHECK(!isLiveMappableProperty("cutoffHz"));
+  CHECK(!isLiveMappableProperty("spawnRate"));
+
+  CHECK(modeName(PreviewMode::Render) == "render");
+  CHECK(modeName(PreviewMode::Realise) == "realise");
+  CHECK(modeName(PreviewMode::Conduct) == "conduct");
+}
+
+void testRenderCacheKey() {
+  using namespace sprout::preview;
+
+  const std::string key = renderCacheKey("seg_bed", "gainDb=1;pan=0", 42);
+  CHECK(!key.empty());
+  CHECK(key.size() == 16);
+  CHECK(key == renderCacheKey("seg_bed", "gainDb=1;pan=0", 42));
+  CHECK(key != renderCacheKey("seg_intro", "gainDb=1;pan=0", 42));
+  CHECK(key != renderCacheKey("seg_bed", "gainDb=2;pan=0", 42));
+  CHECK(key != renderCacheKey("seg_bed", "gainDb=1;pan=0", 43));
+}
+
+void testCrossfadeRemovesClick() {
+  using namespace sprout::preview;
+  constexpr int channels = 1;
+
+  // Two opposite-phase segments cut at a non-zero sample (AC-22).
+  const std::vector<double> outgoing(480 * 20, 0.5);
+  const std::vector<double> incoming(480 * 20, -0.5);
+
+  std::vector<double> hardCut = outgoing;
+  hardCut.insert(hardCut.end(), incoming.begin(), incoming.end());
+  CHECK(maxDiscontinuity(hardCut, channels) > kClickThreshold);
+
+  const std::vector<double> mixed = crossfade(outgoing, incoming, channels, 480);
+  CHECK(maxDiscontinuity(mixed, channels) <= kClickThreshold);
+}
+
+void testResidualApproximations() {
+  const std::vector<std::string> list = sprout::preview::residualApproximations();
+  CHECK(!list.empty());
+  for (const std::string& item : list) CHECK(!item.empty());
+}
+
 }  // namespace
 
 int main() {
@@ -273,6 +335,10 @@ int main() {
   testProviderPreference();
   testExtensionFxProviders();
   testPreviewClassification();
+  testPreviewMode();
+  testRenderCacheKey();
+  testCrossfadeRemovesClick();
+  testResidualApproximations();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d preview check(s) failed\n", g_failures);

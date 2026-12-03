@@ -17,6 +17,7 @@
 #include "model/model.h"
 #include "preview/plan.h"
 #include "preview/provider.h"
+#include "preview/render.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
 #include "reaper_regions.h"
@@ -755,6 +756,12 @@ PreviewResult start() {
     if (!fxReport.text.empty() && ShowConsoleMsg != nullptr) {
       ShowConsoleMsg(("Sprout: preview FX providers:\n" + fxReport.text).c_str());
     }
+  }
+  const std::vector<std::string> approximations = residualApproximations();
+  if (!approximations.empty() && ShowConsoleMsg != nullptr) {
+    std::string text = "Sprout: preview approximations:\n";
+    for (const std::string& item : approximations) text += "  - " + item + "\n";
+    ShowConsoleMsg(text.c_str());
   }
   if (g_session.startedPlayback) message += "; playing";
   message += ".";

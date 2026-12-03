@@ -60,6 +60,10 @@ struct TrackSnapshot {
   /** Distinct fixed lanes that contain items (0 for ordinary tracks). */
   int laneCount = 0;
   int fixedLanes = 0;
+  /** Stable group id, or empty when this track is not a group folder. */
+  std::string groupId;
+  /** Canonical bank FX chain (`SPROUT_FX`) authored on an event/group folder. */
+  std::string fxSpec;
   /** Stable event slug, or empty when the project has not been prepared yet. */
   std::string eventSlug;
   /** Stable layer id/slug, or empty when the project has not been prepared yet. */
@@ -122,8 +126,18 @@ struct LayoutLayer {
   std::vector<LayoutVariation> variations;
 };
 
+/** One canonical core processor in an event or group bank FX chain (FX-1…FX-3). */
+struct LayoutFx {
+  std::string id;
+  std::string type;
+  bool bypass = false;
+  std::map<std::string, double> params;
+};
+
 struct LayoutGroup {
+  std::string id;
   std::string name;
+  std::vector<LayoutFx> fx;
   std::vector<LayoutLayer> layers;
 };
 
@@ -145,6 +159,7 @@ struct LayoutEvent {
   std::vector<LayoutSegment> segments;
   std::vector<LayoutLayer> layers;
   std::vector<LayoutGroup> groups;
+  std::vector<LayoutFx> fx;
   /** Project track index of the event folder; -1 when unavailable. */
   int trackIndex = -1;
 };

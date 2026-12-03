@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -10,6 +11,7 @@
 #include "export/manifest.h"
 #include "export/plan.h"
 #include "export/report.h"
+#include "export/staging.h"
 #include "export/wav.h"
 #include "model/model.h"
 
@@ -443,6 +445,487 @@ void testExportReport() {
   std::filesystem::remove_all(directory, cleanupError);
 }
 
+// ---------------------------------------------------------------------------
+// Reproducibility (AC-6, EXP-8)
+//
+// A bundle exported twice from unchanged project state must be byte-identical,
+// audio included. The REAPER render path (renderVariation) reads samples from a
+// PCM source and is only deterministic within one REAPER version (plan R5), so
+// that step cannot run headlessly here. Everything downstream of it is
+// portable: WavWriter, writeBankManifest, writeStagingReport and
+// publishStagedSet are the exact functions the exporter calls, so this test
+// covers every byte the exporter controls once the PCM decode is pinned.
+// ---------------------------------------------------------------------------
+
+/** Fixed source tree: one action event (playlist) and one timeline event. */
+layout::LayoutBank buildReproducibleBank() {
+  layout::LayoutBank bank;
+  bank.id = "bank_repro";
+  bank.slug = "repro";
+  bank.name = "Repro";
+  bank.parameters["reverbSend"] = 0.35;
+
+  layout::LayoutEvent action;
+  action.id = "evt_step";
+  action.slug = "footstep";
+  action.name = "Footstep";
+  action.type = "action";
+
+  layout::LayoutLayer steps;
+  steps.id = "lyr_footsteps";
+  steps.slug = "footsteps";
+  steps.name = "Footsteps";
+  steps.mode = "playlist";
+  steps.playlistMode = "shuffle";
+  steps.playlistCooldownSec = 2;
+  steps.avoidImmediateRepeat = false;
+  for (int index = 0; index < 2; index += 1) {
+    layout::LayoutVariation variation;
+    variation.id = "var_" + std::to_string(index);
+    variation.slug = index == 0 ? "one" : "two";
+    variation.name = variation.slug;
+    variation.audio = index == 0 ? "source-one.wav" : "source-two.wav";
+    variation.lane = index;
+    variation.length = 0.5;
+    variation.gainDb = index == 0 ? 0 : -6;
+    variation.weight = index == 0 ? 2 : 0.5;
+    variation.cooldownSec = index == 0 ? -1 : 1.5;
+    steps.variations.push_back(variation);
+  }
+  action.layers.push_back(steps);
+
+  layout::LayoutEvent timeline;
+  timeline.id = "evt_music";
+  timeline.slug = "music";
+  timeline.name = "Music";
+  timeline.type = "timeline";
+  timeline.startSegmentId = "seg_intro";
+  timeline.segments.push_back({"seg_intro", "Intro", "region", 0, 8, true});
+
+  layout::LayoutLayer bed;
+  bed.id = "lyr_bed";
+  bed.slug = "bed";
+  bed.name = "Bed";
+  bed.mode = "audio";
+  layout::LayoutVariation bedVariation;
+  bedVariation.id = "var_bed";
+  bedVariation.slug = "bed";
+  bedVariation.name = "bed";
+  bedVariation.audio = "bed.wav";
+  bedVariation.length = 8;
+  bed.variations.push_back(bedVariation);
+  timeline.layers.push_back(bed);
+
+  bank.events.push_back(action);
+  bank.events.push_back(timeline);
+  return bank;
+}
+
+/** Write a deterministic 24-bit WAV: a fixed-frequency sine, inverted for the
+ *  second channel so stereo output differs from mono. */
+bool writeDeterministicWav(const std::filesystem::path& path, int channels,
+                           std::size_t frames, double frequency, std::string& error) {
+  sprout::exporting::WavWriter writer;
+  if (!writer.open(path.string(), channels, 48000, error)) return false;
+
+  std::vector<double> buffer(frames * static_cast<std::size_t>(channels));
+  for (std::size_t frame = 0; frame < frames; frame += 1) {
+    const double sample =
+        0.5 * std::sin(2.0 * 3.14159265358979323846 * frequency *
+                       static_cast<double>(frame) / 48000.0);
+    for (int channel = 0; channel < channels; channel += 1) {
+      buffer[frame * static_cast<std::size_t>(channels) +
+             static_cast<std::size_t>(channel)] =
+          channel == 0 ? sample : -sample;
+    }
+  }
+
+  if (!writer.writeFrames(buffer.data(), frames, error)) return false;
+  return writer.close(error);
+}
+
+/**
+ * Produce a complete bundle (audio/, staging.txt, bank.json) for `bank`, the
+ * way the exporter does, but from deterministic audio instead of a PCM source.
+ */
+bool stageReproducibleBundle(const layout::LayoutBank& bank,
+                             const std::filesystem::path& stagingRoot,
+                             std::string& error) {
+  error.clear();
+  const std::filesystem::path bankDirectory = stagingRoot / bank.slug;
+  std::error_code code;
+  std::filesystem::remove_all(bankDirectory, code);
+  std::filesystem::create_directories(bankDirectory / "audio", code);
+  if (code) {
+    error = "could not create " + bankDirectory.string() + ": " + code.message();
+    return false;
+  }
+
+  std::map<std::string, std::string> variationAudio;
+  int variationIndex = 0;
+
+  const auto stageLayer = [&](const layout::LayoutEvent& event,
+                              const layout::LayoutLayer& layer) -> bool {
+    for (const auto& variation : layer.variations) {
+      const std::string relative =
+          sprout::exporting::audioFileName(event.slug, layer.slug, variation.slug);
+      const std::string key =
+          sprout::exporting::variationKey(event.slug, layer.slug, variation.slug);
+      // Deterministic content that still differs between variations.
+      const double frequency = 220.0 * (1 + (variationIndex % 5));
+      const int channels = variationIndex % 2 == 0 ? 1 : 2;
+      const std::filesystem::path output = bankDirectory / relative;
+      if (!writeDeterministicWav(output, channels, 24000, frequency, error)) {
+        return false;
+      }
+      variationAudio[key] = relative;
+      variationIndex += 1;
+    }
+    return true;
+  };
+
+  for (const auto& event : bank.events) {
+    for (const auto& layer : event.layers) {
+      if (!stageLayer(event, layer)) return false;
+    }
+    for (const auto& group : event.groups) {
+      for (const auto& layer : group.layers) {
+        if (!stageLayer(event, layer)) return false;
+      }
+    }
+  }
+
+  sprout::exporting::writeStagingReport(bankDirectory, bank, variationAudio);
+  return sprout::exporting::writeBankManifest(bank, bankDirectory, variationAudio,
+                                              error);
+}
+
+/** Every regular file under `root`, as paths relative to `root`, sorted. */
+std::vector<std::filesystem::path> listRelativeFiles(const std::filesystem::path& root) {
+  std::vector<std::filesystem::path> files;
+  std::error_code code;
+  for (std::filesystem::recursive_directory_iterator it(root, code), end; it != end;
+       it.increment(code)) {
+    if (code) break;
+    if (it->is_regular_file(code)) {
+      files.push_back(std::filesystem::relative(it->path(), root));
+    }
+  }
+  std::sort(files.begin(), files.end());
+  return files;
+}
+
+bool byteIdentical(const std::filesystem::path& first,
+                   const std::filesystem::path& second, std::string& mismatch) {
+  std::error_code code;
+  const auto firstSize = std::filesystem::file_size(first, code);
+  const auto secondSize = std::filesystem::file_size(second, code);
+  if (code) {
+    mismatch = code.message();
+    return false;
+  }
+  if (firstSize != secondSize) {
+    mismatch = first.string() + " (" + std::to_string(firstSize) + " bytes) vs " +
+               second.string() + " (" + std::to_string(secondSize) + " bytes)";
+    return false;
+  }
+
+  std::ifstream firstStream(first, std::ios::binary);
+  std::ifstream secondStream(second, std::ios::binary);
+  std::vector<char> firstBytes(static_cast<std::size_t>(firstSize));
+  std::vector<char> secondBytes(static_cast<std::size_t>(secondSize));
+  firstStream.read(firstBytes.data(),
+                   static_cast<std::streamsize>(firstBytes.size()));
+  secondStream.read(secondBytes.data(),
+                    static_cast<std::streamsize>(secondBytes.size()));
+  if (firstBytes != secondBytes) {
+    mismatch = first.string() + " and " + second.string() + " differ in content";
+    return false;
+  }
+  return true;
+}
+
+void testExportReproducibility() {
+  const std::filesystem::path directory = testDirectory() / "repro";
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  const layout::LayoutBank bank = buildReproducibleBank();
+  const std::filesystem::path firstStaging = directory / "staging-a";
+  const std::filesystem::path secondStaging = directory / "staging-b";
+  const std::filesystem::path firstDestination = directory / "export-a";
+  const std::filesystem::path secondDestination = directory / "export-b";
+
+  std::string error;
+  CHECK(stageReproducibleBundle(bank, firstStaging, error));
+  CHECK(error.empty());
+  CHECK(stageReproducibleBundle(bank, secondStaging, error));
+  CHECK(error.empty());
+
+  CHECK(sprout::exporting::publishStagedSet(firstStaging, firstDestination, {"repro"},
+                                            error));
+  CHECK(error.empty());
+  CHECK(sprout::exporting::publishStagedSet(secondStaging, secondDestination,
+                                            {"repro"}, error));
+  CHECK(error.empty());
+
+  const std::filesystem::path firstBundle = firstDestination / "repro";
+  const std::filesystem::path secondBundle = secondDestination / "repro";
+
+  const auto firstFiles = listRelativeFiles(firstBundle);
+  const auto secondFiles = listRelativeFiles(secondBundle);
+  CHECK(firstFiles == secondFiles);
+  CHECK(firstFiles.size() >= 3);  // bank.json, staging.txt and at least one audio file
+
+  bool hasAudio = false;
+  for (const auto& relative : firstFiles) {
+    if (relative.parent_path() == "audio") hasAudio = true;
+    std::string mismatch;
+    CHECK(byteIdentical(firstBundle / relative, secondBundle / relative, mismatch));
+    if (!mismatch.empty()) std::fprintf(stderr, "  %s\n", mismatch.c_str());
+  }
+  CHECK(hasAudio);
+
+  // Negative control: a changed bank parameter must change the manifest bytes.
+  layout::LayoutBank changed = bank;
+  changed.parameters["reverbSend"] = 0.5;
+  const std::filesystem::path changedStaging = directory / "staging-c";
+  std::string changedError;
+  CHECK(stageReproducibleBundle(changed, changedStaging, changedError));
+  CHECK(changedError.empty());
+  std::string mismatch;
+  CHECK(!byteIdentical(firstBundle / "bank.json", changedStaging / "repro" / "bank.json",
+                       mismatch));
+
+  std::filesystem::remove_all(directory);
+}
+
+void testGroupAndScatterManifest() {
+  const std::filesystem::path directory = testDirectory() / "groups";
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  layout::LayoutBank bank;
+  bank.id = "bank_groups";
+  bank.slug = "groups";
+  bank.name = "Groups";
+
+  layout::LayoutEvent action;
+  action.id = "evt_distant";
+  action.slug = "distant";
+  action.name = "Distant";
+  action.type = "action";
+
+  layout::LayoutLayer direct;
+  direct.id = "lyr_direct";
+  direct.slug = "direct";
+  direct.name = "Direct";
+  direct.mode = "audio";
+  direct.variations.push_back({"var_direct", "direct", "direct", "direct.wav", 0, 0, 1.0});
+  action.layers.push_back(direct);
+
+  layout::LayoutGroup group;
+  group.id = "grp_far";
+  group.name = "Far";
+  layout::LayoutLayer scatter;
+  scatter.id = "lyr_scatter";
+  scatter.slug = "scatter";
+  scatter.name = "Scatter";
+  scatter.mode = "scatter";
+  scatter.scatterRate = 6;
+  scatter.scatterMaxConcurrent = 4;
+  scatter.scatterPanSpread = 0.25;
+  scatter.variations = {
+      {"var_s1", "s1", "s1", "s1.wav", 0, 0, 1.0},
+      {"var_s2", "s2", "s2", "s2.wav", 0, 3.0, 1.0},
+  };
+  group.layers.push_back(scatter);
+  action.groups.push_back(group);
+  bank.events.push_back(action);
+
+  std::map<std::string, std::string> audio;
+  audio["distant__direct__direct"] = "audio/distant__direct__direct.wav";
+  audio["distant__scatter__s1"] = "audio/distant__scatter__s1.wav";
+  audio["distant__scatter__s2"] = "audio/distant__scatter__s2.wav";
+
+  std::string error;
+  CHECK(sprout::exporting::writeBankManifest(bank, directory, audio, error));
+  CHECK(error.empty());
+
+  sprout::model::Bank parsed;
+  std::string parseError;
+  CHECK(sprout::model::loadBankFile((directory / "bank.json").string(), parsed, parseError));
+  CHECK(parseError.empty());
+  CHECK(parsed.events.size() == 1);
+
+  const auto& event = parsed.events[0];
+  CHECK(event.groups.size() == 1);
+  CHECK(event.groups[0].id == "grp_far");
+  CHECK(event.groups[0].name == "Far");
+  CHECK(event.layers.size() == 2);  // direct layer + grouped scatter layer
+
+  const sprout::model::Layer* scatterLayer = nullptr;
+  for (const auto& layer : event.layers) {
+    if (layer.id == "lyr_scatter") scatterLayer = &layer;
+  }
+  CHECK(scatterLayer != nullptr);
+  if (scatterLayer != nullptr) {
+    CHECK(scatterLayer->groupId == "grp_far");
+    CHECK(scatterLayer->scatter.has_value());
+    CHECK(scatterLayer->scatter->items.size() == 2);
+    CHECK(scatterLayer->scatter->spawnRate == 6);
+    CHECK(scatterLayer->scatter->maxConcurrent == 4);
+    CHECK(scatterLayer->duration.has_value());
+    // Action content span: max(position + length) over the pool = 3.0 + 1.0.
+    CHECK(*scatterLayer->duration == 4.0);
+  }
+
+  {
+    std::ifstream stream(directory / "bank.json");
+    const std::string content((std::istreambuf_iterator<char>(stream)),
+                              std::istreambuf_iterator<char>());
+    CHECK(content.find("\"groups\"") != std::string::npos);
+    CHECK(content.find("\"groupId\": \"grp_far\"") != std::string::npos);
+    CHECK(content.find("\"scatter\"") != std::string::npos);
+    CHECK(content.find("\"duration\"") != std::string::npos);
+    CHECK(content.find("\"spawnRate\"") != std::string::npos);
+  }
+
+  std::filesystem::remove_all(directory);
+}
+
+void testMultiBankExport() {
+  // AC-50 / AC-53: two banks export as two self-contained bundles, each with its
+  // own bank.json, distinct bankId and its own bank parameters.
+  const std::filesystem::path directory = testDirectory() / "multibank";
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  layout::LayoutBank core = buildReproducibleBank();
+  core.id = "bank_core";
+  core.slug = "core";
+  core.name = "Core";
+
+  layout::LayoutBank music = core;
+  music.id = "bank_music";
+  music.slug = "music";
+  music.name = "Music";
+  music.parameters["reverbSend"] = 0.1;
+
+  const std::filesystem::path staging = directory / "staging";
+  const std::filesystem::path destination = directory / "destination";
+
+  std::string error;
+  CHECK(stageReproducibleBundle(core, staging, error));
+  CHECK(error.empty());
+  CHECK(stageReproducibleBundle(music, staging, error));
+  CHECK(error.empty());
+
+  CHECK(sprout::exporting::publishStagedSet(staging, destination, {"core", "music"},
+                                            error));
+  CHECK(error.empty());
+
+  CHECK(std::filesystem::exists(destination / "core" / "bank.json"));
+  CHECK(std::filesystem::exists(destination / "music" / "bank.json"));
+  CHECK(std::filesystem::exists(destination / "core" / "audio"));
+  CHECK(std::filesystem::exists(destination / "music" / "audio"));
+
+  sprout::model::Bank coreParsed;
+  sprout::model::Bank musicParsed;
+  std::string parseError;
+  CHECK(sprout::model::loadBankFile((destination / "core" / "bank.json").string(),
+                                    coreParsed, parseError));
+  CHECK(parseError.empty());
+  CHECK(sprout::model::loadBankFile((destination / "music" / "bank.json").string(),
+                                    musicParsed, parseError));
+  CHECK(parseError.empty());
+
+  CHECK(coreParsed.bankId == "bank_core");
+  CHECK(musicParsed.bankId == "bank_music");
+  CHECK(coreParsed.parameters.size() == 1);
+  CHECK(coreParsed.parameters[0].defaultValue == 0.35);
+  CHECK(musicParsed.parameters.size() == 1);
+  CHECK(musicParsed.parameters[0].defaultValue == 0.1);
+
+  std::filesystem::remove_all(directory);
+}
+
+void testBankFxManifest() {
+  // AC-56: event and group folder FX are declarative bank FX in the manifest,
+  // while the bounce stays dry (baking is covered in export_reaper.cpp).
+  const std::filesystem::path directory = testDirectory() / "bankfx";
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  layout::LayoutBank bank;
+  bank.id = "bank_fx";
+  bank.slug = "fx";
+  bank.name = "FX";
+
+  layout::LayoutEvent action;
+  action.id = "evt_fx";
+  action.slug = "fx";
+  action.name = "FX";
+  action.type = "action";
+
+  layout::LayoutFx masterFx;
+  masterFx.id = "fx_master";
+  masterFx.type = "gain";
+  masterFx.params["gainDb"] = -3;
+  action.fx.push_back(masterFx);
+
+  layout::LayoutLayer direct;
+  direct.id = "lyr_direct";
+  direct.slug = "direct";
+  direct.name = "Direct";
+  direct.mode = "audio";
+  direct.variations.push_back({"var_direct", "direct", "direct", "direct.wav", 0, 0, 1.0});
+  action.layers.push_back(direct);
+
+  layout::LayoutGroup group;
+  group.id = "grp_far";
+  group.name = "Far";
+  layout::LayoutFx lowpass;
+  lowpass.id = "fx_lp";
+  lowpass.type = "lowpass";
+  lowpass.params["cutoffHz"] = 800;
+  lowpass.params["q"] = 0.707;
+  group.fx.push_back(lowpass);
+  action.groups.push_back(group);
+  bank.events.push_back(action);
+
+  std::map<std::string, std::string> audio;
+  audio["fx__direct__direct"] = "audio/fx__direct__direct.wav";
+
+  std::string error;
+  CHECK(sprout::exporting::writeBankManifest(bank, directory, audio, error));
+  CHECK(error.empty());
+
+  sprout::model::Bank parsed;
+  std::string parseError;
+  CHECK(sprout::model::loadBankFile((directory / "bank.json").string(), parsed, parseError));
+  CHECK(parseError.empty());
+  CHECK(parsed.events.size() == 1);
+  CHECK(parsed.events[0].fx.size() == 1);
+  CHECK(parsed.events[0].fx[0].id == "fx_master");
+  CHECK(parsed.events[0].fx[0].type == "gain");
+  CHECK(parsed.events[0].groups.size() == 1);
+  CHECK(parsed.events[0].groups[0].fx.size() == 1);
+  CHECK(parsed.events[0].groups[0].fx[0].id == "fx_lp");
+  CHECK(parsed.events[0].groups[0].fx[0].type == "lowpass");
+
+  {
+    std::ifstream stream(directory / "bank.json");
+    const std::string content((std::istreambuf_iterator<char>(stream)),
+                              std::istreambuf_iterator<char>());
+    CHECK(content.find("\"fx\"") != std::string::npos);
+    CHECK(content.find("\"lowpass\"") != std::string::npos);
+    CHECK(content.find("\"cutoffHz\"") != std::string::npos);
+  }
+
+  std::filesystem::remove_all(directory);
+}
+
 }  // namespace
 
 int main() {
@@ -455,6 +938,10 @@ int main() {
   testPublishStagedSet();
   testManifest();
   testExportReport();
+  testExportReproducibility();
+  testGroupAndScatterManifest();
+  testMultiBankExport();
+  testBankFxManifest();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d export check(s) failed\n", g_failures);

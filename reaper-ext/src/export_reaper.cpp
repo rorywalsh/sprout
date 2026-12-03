@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <map>
 #include <set>
@@ -17,6 +16,7 @@
 #include "authoring.h"
 #include "export/manifest.h"
 #include "export/plan.h"
+#include "export/staging.h"
 #include "export/wav.h"
 #include "model/model.h"
 #include "version.h"
@@ -377,199 +377,6 @@ bool stageFxVariation(const layout::LayoutVariation& variation,
   return ok;
 }
 
-void clearTakeFx(MediaItem_Take* take) {
-  if (take == nullptr || TakeFX_GetCount == nullptr || TakeFX_Delete == nullptr) return;
-  while (TakeFX_GetCount(take) > 0) {
-    if (!TakeFX_Delete(take, 0)) break;
-  }
-}
-
-void logFolderFx(const char* text) {
-  if (ShowConsoleMsg == nullptr) return;
-  const std::string message = std::string("Sprout: folder-FX: ") + text + "\n";
-  ShowConsoleMsg(message.c_str());
-}
-
-/**
- * Bake folder FX without the modal render action: apply the item's own track and
- * take FX, then move it temporarily onto each folder ancestor and apply that
- * track's FX in turn. The item is returned by the undo block.
- */
-bool stageAncestorFxVariation(const layout::LayoutVariation& variation,
-                              const std::filesystem::path& output, std::string& error,
-                              std::string& warning) {
-  if (variation.item == nullptr || Main_OnCommand == nullptr ||
-      Undo_BeginBlock2 == nullptr || Undo_EndBlock2 == nullptr ||
-      Undo_DoUndo2 == nullptr || GetMediaItem_Track == nullptr ||
-      GetParentTrack == nullptr || MoveMediaItemToTrack == nullptr ||
-      CountSelectedMediaItems == nullptr || GetSelectedMediaItem == nullptr ||
-      SetMediaItemSelected == nullptr) {
-    error = "this REAPER build is missing the folder-FX APIs";
-    return false;
-  }
-
-  MediaItem* item = static_cast<MediaItem*>(variation.item);
-  MediaTrack* originalTrack = GetMediaItem_Track(item);
-  if (originalTrack == nullptr) {
-    error = "\"" + variation.name + "\" has no track";
-    return false;
-  }
-  logFolderFx("start");
-
-  std::vector<MediaTrack*> ancestors;
-  int guard = 0;
-  for (MediaTrack* current = GetParentTrack(originalTrack);
-       current != nullptr && guard < 64; current = GetParentTrack(current), guard += 1) {
-    if (TrackFX_GetCount != nullptr && TrackFX_GetCount(current) == 0) continue;
-    ancestors.push_back(current);
-  }
-
-  std::vector<MediaItem*> previousSelection;
-  const int selectedCount = CountSelectedMediaItems(nullptr);
-  for (int index = 0; index < selectedCount; index += 1) {
-    MediaItem* selected = GetSelectedMediaItem(nullptr, index);
-    if (selected != nullptr) previousSelection.push_back(selected);
-  }
-  for (MediaItem* selected : previousSelection) SetMediaItemSelected(selected, false);
-
-  const double savedItemVolume =
-      GetMediaItemInfo_Value != nullptr ? GetMediaItemInfo_Value(item, "D_VOL") : 1.0;
-  MediaItem_Take* originalTake = GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
-  const double savedTakeVolume =
-      originalTake != nullptr && GetMediaItemTakeInfo_Value != nullptr
-          ? GetMediaItemTakeInfo_Value(originalTake, "D_VOL")
-          : 1.0;
-  const double savedTakePan =
-      originalTake != nullptr && GetMediaItemTakeInfo_Value != nullptr
-          ? GetMediaItemTakeInfo_Value(originalTake, "D_PAN")
-          : 0.0;
-
-  const std::string originalAudio = variation.audio;
-  Undo_BeginBlock2(nullptr);
-
-  const auto applyOnce = [&]() {
-    if (SetMediaItemInfo_Value != nullptr) {
-      SetMediaItemInfo_Value(item, "D_VOL", 1.0);
-    }
-    MediaItem_Take* current = GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
-    if (current != nullptr && SetMediaItemTakeInfo_Value != nullptr) {
-      SetMediaItemTakeInfo_Value(current, "D_VOL", 1.0);
-      SetMediaItemTakeInfo_Value(current, "D_PAN", 0.0);
-    }
-    SetMediaItemSelected(item, true);
-    Main_OnCommand(40209, 0);
-    clearTakeFx(GetActiveTake != nullptr ? GetActiveTake(item) : nullptr);
-  };
-
-  applyOnce();
-  logFolderFx("local FX applied");
-  for (MediaTrack* ancestor : ancestors) {
-    MoveMediaItemToTrack(item, ancestor);
-    applyOnce();
-    logFolderFx("ancestor FX applied");
-  }
-
-  MediaItem_Take* bakedTake = GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
-  const std::string bakedSource = takeSourcePath(bakedTake);
-
-  bool ok = false;
-  if (bakedSource.empty() || bakedSource == originalAudio) {
-    error = "REAPER did not create a baked take for \"" + variation.name + "\"";
-  } else {
-    const std::uint64_t frames = exporting::outputFrameCount(
-        variation.length, variation.sourceLength, variation.startOffset,
-        variation.loop, 48000);
-    if (frames == 0) {
-      error = "\"" + variation.name + "\" has no frames to bake";
-    } else {
-      logFolderFx("staging");
-      layout::LayoutVariation baked;
-      baked.audio = bakedSource;
-      baked.name = variation.name;
-      baked.length = static_cast<double>(frames) / 48000.0;
-      baked.loop = false;
-      baked.startOffset = 0;
-      baked.playrate = 1;
-      ok = renderVariation(baked, output, error, warning);
-    }
-  }
-
-  // Return the item to its layer track even if a nested undo only reverts the
-  // last apply-FX step.
-  MoveMediaItemToTrack(item, originalTrack);
-
-  Undo_EndBlock2(nullptr, "Sprout: bake folder FX", -1);
-  const int undone = Undo_DoUndo2(nullptr);
-  if (undone == 0 && ok) {
-    ok = false;
-    error = "baked \"" + variation.name +
-            "\" but could not undo the temporary folder-FX apply; use REAPER undo";
-  }
-  if (UpdateArrange != nullptr) UpdateArrange();
-
-  if (GetMediaItemInfo_Value != nullptr && SetMediaItemInfo_Value != nullptr) {
-    const double current = GetMediaItemInfo_Value(item, "D_VOL");
-    if (std::fabs(current - savedItemVolume) > 1e-9) {
-      SetMediaItemInfo_Value(item, "D_VOL", savedItemVolume);
-    }
-  }
-  MediaItem_Take* restoredTake = GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
-  if (restoredTake != nullptr && GetMediaItemTakeInfo_Value != nullptr &&
-      SetMediaItemTakeInfo_Value != nullptr) {
-    const double currentVolume = GetMediaItemTakeInfo_Value(restoredTake, "D_VOL");
-    if (std::fabs(currentVolume - savedTakeVolume) > 1e-9) {
-      SetMediaItemTakeInfo_Value(restoredTake, "D_VOL", savedTakeVolume);
-    }
-    const double currentPan = GetMediaItemTakeInfo_Value(restoredTake, "D_PAN");
-    if (std::fabs(currentPan - savedTakePan) > 1e-9) {
-      SetMediaItemTakeInfo_Value(restoredTake, "D_PAN", savedTakePan);
-    }
-  }
-
-  SetMediaItemSelected(item, false);
-  for (MediaItem* selected : previousSelection) SetMediaItemSelected(selected, true);
-  logFolderFx("restored");
-  return ok;
-}
-
-void writeStagingReport(const std::filesystem::path& bankDirectory,
-                        const layout::LayoutBank& bank,
-                        const std::map<std::string, std::string>& variationAudio) {
-  std::ofstream report(bankDirectory / "staging.txt", std::ios::trunc);
-  if (!report) return;
-
-  const auto writeVariation = [&report, &variationAudio](const std::string& eventSlug,
-                                                         const std::string& layerSlug,
-                                                         const std::string& variationSlug) {
-    const std::string key = eventSlug + "__" + layerSlug + "__" + variationSlug;
-    report << "    variation " << variationSlug;
-    const auto entry = variationAudio.find(key);
-    if (entry != variationAudio.end()) report << " -> " << entry->second;
-    report << "\n";
-  };
-
-  report << "Sprout staging\n";
-  report << "bank " << bank.slug << "\n";
-  for (const auto& event : bank.events) {
-    report << "event " << event.slug << "\n";
-    for (const auto& layer : event.layers) {
-      report << "  layer " << layer.slug << " (" << layer.mode << ")\n";
-      for (const auto& variation : layer.variations) {
-        writeVariation(event.slug, layer.slug, variation.slug);
-      }
-    }
-    for (const auto& group : event.groups) {
-      report << "  group\n";
-      for (const auto& layer : group.layers) {
-        report << "  layer " << layer.slug << " (" << layer.mode << ")\n";
-        for (const auto& variation : layer.variations) {
-          writeVariation(event.slug, layer.slug, variation.slug);
-        }
-      }
-    }
-  }
-}
-
 }  // namespace
 
 StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdinal,
@@ -641,12 +448,13 @@ StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdi
         return false;
       }
 
-      const bool hasParentFx = layer.parentFxCount > 0;
+      // Only layer-track and take FX are baked into the bounce. Group/event
+      // folder FX are declarative bank FX written to the manifest, so the audio
+      // stays dry (EXP-31). Bank-folder FX block export during layout detection.
       const bool hasLocalFx = layer.trackFxCount > 0 || variation.takeFxCount > 0;
-      const bool hasFx = hasParentFx || hasLocalFx;
       std::ostringstream key;
-      key << hash << ':' << (hasFx ? layer.id : std::string()) << ':'
-          << (hasFx ? variation.id : std::string()) << ':'
+      key << hash << ':' << (hasLocalFx ? layer.id : std::string()) << ':'
+          << (hasLocalFx ? variation.id : std::string()) << ':'
           << std::setprecision(17) << variation.startOffset << ':'
           << variation.length << ':' << variation.playrate;
       const auto existing = staged.find(key.str());
@@ -663,9 +471,7 @@ StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdi
       const std::filesystem::path output = bankDirectory / relative;
       std::string warning;
       bool stagedOk = false;
-      if (hasParentFx) {
-        stagedOk = stageAncestorFxVariation(variation, output, error, warning);
-      } else if (hasLocalFx) {
+      if (hasLocalFx) {
         stagedOk = stageFxVariation(variation, output, error, warning);
       } else {
         stagedOk = renderVariation(variation, output, error, warning);
@@ -676,7 +482,7 @@ StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdi
       staged[key.str()] = relative;
       variationAudio[variationKey] = relative;
       rendered += 1;
-      if (hasFx) {
+      if (hasLocalFx) {
         fxBaked += 1;
         stats.fxBaked += 1;
       }
@@ -701,7 +507,7 @@ StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdi
     }
   }
 
-  writeStagingReport(bankDirectory, bank, variationAudio);
+  exporting::writeStagingReport(bankDirectory, bank, variationAudio);
 
   if (!exporting::writeBankManifest(bank, bankDirectory, variationAudio, error)) {
     return {false, "Sprout: " + error};

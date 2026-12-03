@@ -63,6 +63,8 @@ std::vector<TrackSnapshot> twoBankProject() {
       {"var_bed", "bed", "bed", "bed.ogg", 0, 0, 10},
   };
 
+  tracks[3].groupId = "grp_distance";
+
   tracks[0].bankReverbSend = "0.4";
   tracks[5].bankReverbSend = "0.2";
   return tracks;
@@ -86,6 +88,7 @@ void testTwoBankLayout() {
   CHECK(core.events[0].layers.size() == 1);
   CHECK(core.events[0].layers[0].laneCount == 3);
   CHECK(core.events[0].groups.size() == 1);
+  CHECK(core.events[0].groups[0].id == "grp_distance");
   CHECK(core.events[0].groups[0].name == "Distance");
   CHECK(core.events[0].groups[0].layers.size() == 1);
   CHECK(core.events[0].groups[0].layers[0].itemCount == 2);
@@ -117,6 +120,90 @@ void testInvalidBankReverbSend() {
   const ProjectLayout layout = sprout::layout::detectLayout(tracks);
   CHECK(contains(layout.errors, "reverbSend must be a number between 0 and 1"));
   CHECK(sprout::layout::hasBlockingErrors(layout));
+}
+
+void testGroupIds() {
+  // A group without a stable id warns but still parses with a placeholder id.
+  const std::vector<TrackSnapshot> missing = {
+      {"Core", 1, "bank_core", "Core", "", "", 0, 0, 0},
+      {"Event", 1, "", "", "evt", "action", 0, 0, 0},
+      {"Group", 1, "", "", "", "", 0, 0, 0},
+      {"lyr", -3, "", "", "", "", 1, 0, 0},
+  };
+  const ProjectLayout missingLayout = sprout::layout::detectLayout(missing);
+  CHECK(missingLayout.banks[0].events[0].groups.size() == 1);
+  CHECK(missingLayout.banks[0].events[0].groups[0].id == "(no id)");
+  CHECK(contains(missingLayout.warnings, "group \"Group\" has no stable id"));
+
+  // A malformed group id is an error.
+  std::vector<TrackSnapshot> invalid = missing;
+  invalid[2].groupId = "bad id";
+  const ProjectLayout invalidLayout = sprout::layout::detectLayout(invalid);
+  CHECK(contains(invalidLayout.errors,
+                 "SPROUT_GROUP_ID \"bad id\" is not a valid id"));
+  CHECK(sprout::layout::hasBlockingErrors(invalidLayout));
+
+  // Two groups in one event sharing an id is an error.
+  std::vector<TrackSnapshot> duplicate = {
+      {"Core", 1, "bank_core", "Core", "", "", 0, 0, 0},
+      {"Event", 1, "", "", "evt", "action", 0, 0, 0},
+      {"Group A", 1, "", "", "", "", 0, 0, 0},
+      {"lyr_a", -1, "", "", "", "", 1, 0, 0},
+      {"Group B", 1, "", "", "", "", 0, 0, 0},
+      {"lyr_b", -3, "", "", "", "", 1, 0, 0},
+  };
+  duplicate[2].groupId = "grp_same";
+  duplicate[4].groupId = "grp_same";
+  const ProjectLayout duplicateLayout = sprout::layout::detectLayout(duplicate);
+  CHECK(contains(duplicateLayout.errors,
+                 "group id \"grp_same\" is used by more than one group"));
+}
+
+void testBankFx() {
+  // Canonical event/group FX are decoded from `SPROUT_FX`.
+  std::vector<TrackSnapshot> tracks = {
+      {"Core", 1, "bank_core", "Core", "", "", 0, 0, 0},
+      {"Event", 1, "", "", "evt", "action", 0, 0, 0},
+      {"Group", 1, "", "", "", "", 0, 0, 0},
+      {"lyr", -3, "", "", "", "", 1, 0, 0},
+  };
+  tracks[1].fxSpec = "fx_gain|gain|0|gainDb=-3";
+  tracks[2].groupId = "grp_far";
+  tracks[2].fxSpec =
+      "fx_lp|lowpass|0|cutoffHz=800,q=0.707;fx_comp|compressor|1|thresholdDb=-20,ratio=4";
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(layout.errors.empty());
+  const auto& event = layout.banks[0].events[0];
+  CHECK(event.fx.size() == 1);
+  CHECK(event.fx[0].id == "fx_gain");
+  CHECK(event.fx[0].type == "gain");
+  CHECK(event.fx[0].params.at("gainDb") == -3);
+  CHECK(event.groups.size() == 1);
+  CHECK(event.groups[0].fx.size() == 2);
+  CHECK(event.groups[0].fx[0].id == "fx_lp");
+  CHECK(event.groups[0].fx[0].type == "lowpass");
+  CHECK(event.groups[0].fx[0].params.at("cutoffHz") == 800);
+  CHECK(event.groups[0].fx[1].bypass);
+
+  // A bank folder carrying FX blocks export (EXP-31).
+  std::vector<TrackSnapshot> bankFx = tracks;
+  bankFx[0].trackFxCount = 1;
+  const ProjectLayout blocked = sprout::layout::detectLayout(bankFx);
+  CHECK(contains(blocked.errors, "bank FX have no v1 scope"));
+  CHECK(sprout::layout::hasBlockingErrors(blocked));
+
+  // Malformed and duplicate processors are reported.
+  std::vector<TrackSnapshot> badType = tracks;
+  badType[2].fxSpec = "fx_lp|notatype|0|cutoffHz=800";
+  const ProjectLayout badTypeLayout = sprout::layout::detectLayout(badType);
+  CHECK(contains(badTypeLayout.errors, "unknown type"));
+
+  std::vector<TrackSnapshot> duplicate = tracks;
+  duplicate[1].fxSpec = "fx_dup|gain|0|gainDb=0";
+  duplicate[2].fxSpec = "fx_dup|gain|0|gainDb=0";
+  const ProjectLayout duplicateLayout = sprout::layout::detectLayout(duplicate);
+  CHECK(contains(duplicateLayout.errors, "is used by more than one processor"));
 }
 
 void testOrphanEvent() {
@@ -602,6 +689,8 @@ void testLayerSourceValidation() {
 int main() {
   testTwoBankLayout();
   testInvalidBankReverbSend();
+  testGroupIds();
+  testBankFx();
   testOrphanEvent();
   testUnlabelledFolders();
   testTrackOutsideEvent();

@@ -20,6 +20,7 @@ const std::string kEventTypeKey = extensionKey(metadata::kEventTypeKey);
 const std::string kEventSlugKey = extensionKey(metadata::kEventSlugKey);
 const std::string kLayerIdKey = extensionKey(metadata::kLayerIdKey);
 const std::string kLayerSlugKey = extensionKey(metadata::kLayerSlugKey);
+const std::string kGroupIdKey = extensionKey(metadata::kGroupIdKey);
 const std::string kVariationIdKey = extensionKey(metadata::kVariationIdKey);
 const std::string kVariationSlugKey = extensionKey(metadata::kVariationSlugKey);
 
@@ -667,6 +668,7 @@ CreationResult prepareStableIds() {
   int eventSlugs = 0;
   int layerIds = 0;
   int layerSlugs = 0;
+  int groupIds = 0;
   int variationIds = 0;
   int variationSlugs = 0;
 
@@ -738,7 +740,16 @@ CreationResult prepareStableIds() {
         MediaTrack* layerTrack = GetTrack(nullptr, layerIndex);
         if (layerTrack == nullptr) continue;
         if (!readString(layerTrack, kEventIdKey).empty()) continue;
-        if (GetMediaTrackInfo_Value(layerTrack, "I_FOLDERDEPTH") > 0) continue;
+        if (GetMediaTrackInfo_Value(layerTrack, "I_FOLDERDEPTH") > 0) {
+          // A depth-2 folder is a group. Nested groups are not exported, so only
+          // the outermost group needs a stable id for `layer.groupId`.
+          if (depths[static_cast<std::size_t>(layerIndex)] == 2 &&
+              readString(layerTrack, kGroupIdKey).empty()) {
+            writeString(layerTrack, kGroupIdKey, layout::newUuidV7());
+            groupIds += 1;
+          }
+          continue;
+        }
 
         std::string layerId = readString(layerTrack, kLayerIdKey);
         if (layerId.empty()) {
@@ -798,9 +809,9 @@ CreationResult prepareStableIds() {
       std::to_string(bankNames) + " name; events +" + std::to_string(eventIds) +
       " id, +" + std::to_string(eventTypes) + " type, +" +
       std::to_string(eventSlugs) + " slug; layers +" + std::to_string(layerIds) +
-      " id, +" + std::to_string(layerSlugs) + " slug; variations +" +
-      std::to_string(variationIds) + " id, +" + std::to_string(variationSlugs) +
-      " slug).";
+      " id, +" + std::to_string(layerSlugs) + " slug; groups +" +
+      std::to_string(groupIds) + " id; variations +" + std::to_string(variationIds) +
+      " id, +" + std::to_string(variationSlugs) + " slug).";
   return {true, message};
 }
 

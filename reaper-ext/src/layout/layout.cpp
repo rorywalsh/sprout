@@ -214,6 +214,111 @@ void addIssues(ProjectLayout& layout, const std::string& context,
   }
 }
 
+std::vector<std::string> splitPreserve(const std::string& value, char delimiter) {
+  std::vector<std::string> parts;
+  std::string current;
+  for (const char character : value) {
+    if (character == delimiter) {
+      parts.push_back(current);
+      current.clear();
+    } else {
+      current.push_back(character);
+    }
+  }
+  parts.push_back(current);
+  return parts;
+}
+
+bool isKnownFxType(const std::string& type) {
+  return type == "gain" || type == "lowpass" || type == "highpass" ||
+         type == "bandpass" || type == "peaking" || type == "lowshelf" ||
+         type == "highshelf" || type == "compressor" || type == "delay";
+}
+
+/**
+ * Decode the canonical bank FX chain from a folder's `SPROUT_FX` value:
+ * `id|type|bypass|k=v,k=v` per processor, processors separated by `;`.
+ * Invalid entries are reported and skipped (EXP-32, FX-1…FX-3).
+ */
+std::vector<LayoutFx> parseFxSpec(const std::string& spec, const std::string& context,
+                                  ProjectLayout& layout) {
+  std::vector<LayoutFx> fx;
+  if (spec.empty()) return fx;
+
+  for (const std::string& token : splitPreserve(spec, ';')) {
+    if (token.empty()) continue;
+
+    std::vector<std::string> fields;
+    std::string current;
+    for (const char character : token) {
+      if (character == '|' && fields.size() < 3) {
+        fields.push_back(current);
+        current.clear();
+      } else {
+        current.push_back(character);
+      }
+    }
+    fields.push_back(current);
+
+    if (fields.size() != 4) {
+      layout.errors.push_back(context + ": " + metadata::kFxKey + " processor \"" + token +
+                              "\" must be id|type|bypass|params");
+      continue;
+    }
+
+    LayoutFx parsed;
+    parsed.id = fields[0];
+    parsed.type = fields[1];
+    if (!metadata::isValidId(parsed.id)) {
+      layout.errors.push_back(context + ": FX id \"" + parsed.id + "\" is not a valid id");
+      continue;
+    }
+    if (!isKnownFxType(parsed.type)) {
+      layout.errors.push_back(context + ": FX \"" + parsed.id + "\" has unknown type \"" +
+                              parsed.type + "\"");
+      continue;
+    }
+    parsed.bypass = fields[2] == "1" || fields[2] == "true" || fields[2] == "yes";
+
+    for (const std::string& pair : splitPreserve(fields[3], ',')) {
+      if (pair.empty()) continue;
+      const std::size_t equals = pair.find('=');
+      if (equals == std::string::npos) {
+        layout.errors.push_back(context + ": FX \"" + parsed.id + "\" param \"" + pair +
+                                "\" must be name=value");
+        continue;
+      }
+      const std::string name = pair.substr(0, equals);
+      const std::string text = pair.substr(equals + 1);
+      char* end = nullptr;
+      const double value = std::strtod(text.c_str(), &end);
+      if (end == text.c_str() || *end != '\0' || !std::isfinite(value)) {
+        layout.errors.push_back(context + ": FX \"" + parsed.id + "\" param \"" + name +
+                                "\" value \"" + text + "\" is not a number");
+        continue;
+      }
+      parsed.params[name] = value;
+    }
+
+    fx.push_back(parsed);
+  }
+
+  return fx;
+}
+
+void addFx(ProjectLayout& layout, const std::string& context,
+           const std::vector<LayoutFx>& fx, std::set<std::string>& fxIds,
+           std::vector<LayoutFx>& destination) {
+  for (const auto& processor : fx) {
+    if (!fxIds.insert(processor.id).second) {
+      layout.errors.push_back(context + ": FX id \"" + processor.id +
+                              "\" is used by more than one processor in the event");
+      continue;
+    }
+    destination.push_back(processor);
+  }
+}
+
 }  // namespace
 
 ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
@@ -288,11 +393,25 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
       }
       bank.parameters["reverbSend"] = value;
     }
+
+    // Bank FX have no v1 scope (EXP-31): a REAPER plugin or a declared
+    // SPROUT_FX chain on the bank folder blocks export instead of being baked.
+    if (track.trackFxCount > 0) {
+      layout.errors.push_back("bank folder \"" + track.name +
+                              "\" has FX; bank FX have no v1 scope — bypass or remove them "
+                              "before export");
+    }
+    if (!track.fxSpec.empty()) {
+      layout.errors.push_back("bank folder \"" + track.name + "\" declares " +
+                              metadata::kFxKey + "; bank FX have no v1 scope");
+    }
     consumed[index] = true;
 
     std::set<std::string> eventIds;
     std::set<std::string> eventSlugs;
     std::set<std::string> layerSlugs;
+    std::set<std::string> groupIds;
+    std::set<std::string> fxIds;
     LayoutEvent* event = nullptr;
     LayoutGroup* group = nullptr;
     bool warnedNestedGroup = false;
@@ -307,6 +426,8 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         group = nullptr;
         warnedNestedGroup = false;
         layerSlugs.clear();
+        groupIds.clear();
+        fxIds.clear();
 
         metadata::Fields eventFields;
         if (!entry.eventId.empty()) eventFields[metadata::kEventIdKey] = entry.eventId;
@@ -429,6 +550,10 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
           }
         }
 
+        addFx(layout, "event \"" + entry.name + "\"",
+              parseFxSpec(entry.fxSpec, "event \"" + entry.name + "\"", layout), fxIds,
+              parsed.fx);
+
         bank.events.push_back(parsed);
         event = &bank.events.back();
         continue;
@@ -456,6 +581,22 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
       if (depths[child] == 2 && isFolder(entry)) {
         LayoutGroup parsed;
         parsed.name = entry.name;
+        parsed.id = entry.groupId;
+        if (parsed.id.empty()) {
+          layout.warnings.push_back("group \"" + entry.name +
+                                    "\" has no stable id; run Sprout: Prepare stable IDs");
+          parsed.id = "(no id)";
+        } else if (!metadata::isValidId(parsed.id)) {
+          layout.errors.push_back("group \"" + entry.name + "\": " + metadata::kGroupIdKey +
+                                  " \"" + parsed.id + "\" is not a valid id");
+        } else if (!groupIds.insert(parsed.id).second) {
+          layout.errors.push_back("group id \"" + parsed.id +
+                                  "\" is used by more than one group in event \"" +
+                                  entry.name + "\"");
+        }
+        addFx(layout, "group \"" + entry.name + "\"",
+              parseFxSpec(entry.fxSpec, "group \"" + entry.name + "\"", layout), fxIds,
+              parsed.fx);
         event->groups.push_back(parsed);
         group = &event->groups.back();
         warnedNestedGroup = false;
@@ -558,7 +699,7 @@ std::string describeLayout(const ProjectLayout& layout) {
       for (const auto& value : event.layers) layer(value, "      ");
 
       for (const auto& group : event.groups) {
-        out << "      group \"" << group.name << "\"\n";
+        out << "      group \"" << group.name << "\" [" << group.id << "]\n";
         for (const auto& value : group.layers) layer(value, "        ");
       }
     }

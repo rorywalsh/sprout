@@ -199,6 +199,29 @@ Segment parseSegment(const Json* value) {
   return segment;
 }
 
+FxProcessor parseFx(const Json* value) {
+  FxProcessor fx;
+  fx.id = stringValue(member(value, "id"));
+  fx.type = stringValue(member(value, "type"));
+  fx.bypass = boolValue(member(value, "bypass"), false);
+  return fx;
+}
+
+Group parseGroup(const Json* value) {
+  Group group;
+  group.id = stringValue(member(value, "id"));
+  group.name = stringValue(member(value, "name"));
+  group.gainDb = numberValue(member(value, "gainDb"), 0.0);
+  group.pan = numberValue(member(value, "pan"), 0.0);
+
+  const Json* fx = member(value, "fx");
+  for (int index = 0; index < arraySize(fx); index += 1) {
+    group.fx.push_back(parseFx(arrayItem(fx, index)));
+  }
+
+  return group;
+}
+
 StealPolicy parseStealPolicy(const std::string& text) {
   if (text == "newest") return StealPolicy::Newest;
   if (text == "quietest") return StealPolicy::Quietest;
@@ -226,6 +249,16 @@ Event parseEvent(const Json* value) {
   const Json* layers = member(value, "layers");
   for (int index = 0; index < arraySize(layers); index += 1) {
     event.layers.push_back(parseLayer(arrayItem(layers, index)));
+  }
+
+  const Json* groups = member(value, "groups");
+  for (int index = 0; index < arraySize(groups); index += 1) {
+    event.groups.push_back(parseGroup(arrayItem(groups, index)));
+  }
+
+  const Json* fx = member(value, "fx");
+  for (int index = 0; index < arraySize(fx); index += 1) {
+    event.fx.push_back(parseFx(arrayItem(fx, index)));
   }
 
   const Json* parameters = member(value, "parameters");

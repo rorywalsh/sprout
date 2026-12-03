@@ -5,7 +5,7 @@ events in REAPER; export produces a **bundle** — `bank.json` plus audio — th
 can play. Sprout ships a Web Audio reference runtime, a validator and a native REAPER extension
 (authoring, preview, export).
 
-A bank is a blueprint, not a player: the game never needs REAPER or Csound, only a small runtime
+A bank is a blueprint, not a player: the game never needs REAPER, only a small runtime
 adapter.
 
 ## Documents

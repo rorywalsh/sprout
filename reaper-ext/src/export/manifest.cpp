@@ -54,6 +54,33 @@ std::string number(double value) {
   return out.str();
 }
 
+/** Write a `FxProcessor` array body (no surrounding brackets) at `indent`. */
+void writeFxArray(std::ostringstream& out, const std::vector<layout::LayoutFx>& fx,
+                  const char* indent) {
+  const std::string base(indent);
+  const std::string field = base + "  ";
+  for (std::size_t index = 0; index < fx.size(); index += 1) {
+    const layout::LayoutFx& processor = fx[index];
+    out << base << "{\n";
+    out << field << "\"id\": " << jsonString(processor.id) << ",\n";
+    out << field << "\"type\": " << jsonString(processor.type);
+    if (processor.bypass) {
+      out << ",\n" << field << "\"bypass\": true";
+    }
+    out << ",\n" << field << "\"params\": {";
+    bool firstParam = true;
+    for (const auto& param : processor.params) {
+      if (!firstParam) out << ", ";
+      firstParam = false;
+      out << jsonString(param.first) << ": " << number(param.second);
+    }
+    out << "}\n";
+    out << base << "}";
+    if (index + 1 < fx.size()) out << ',';
+    out << "\n";
+  }
+}
+
 std::vector<const layout::LayoutLayer*> allLayers(const layout::LayoutEvent& event) {
   std::vector<const layout::LayoutLayer*> layers;
   for (const auto& layer : event.layers) layers.push_back(&layer);
@@ -71,6 +98,23 @@ double eventDuration(const layout::LayoutEvent& event,
     duration = std::max(duration, segment.end);
   }
   return duration;
+}
+
+/** End of the audible content, used as the scatter span for action events. */
+double eventContentEnd(const layout::LayoutEvent& event) {
+  double end = 0;
+  const auto visit = [&end](const layout::LayoutLayer& layer) {
+    for (const auto& variation : layer.variations) {
+      const double length =
+          variation.length > 0 ? variation.length : variation.sourceLength;
+      end = std::max(end, variation.position + length);
+    }
+  };
+  for (const auto& layer : event.layers) visit(layer);
+  for (const auto& group : event.groups) {
+    for (const auto& layer : group.layers) visit(layer);
+  }
+  return end;
 }
 
 }  // namespace
@@ -152,9 +196,17 @@ bool writeBankManifest(const layout::LayoutBank& bank,
       }
     }
 
+    // Scatter layers need a finite span: the event duration for a timeline, the
+    // content end for an action (matching preview, EXP-23).
+    const double span =
+        event.type == "timeline" ? duration : eventContentEnd(event);
+
+    std::ostringstream groupJson;
     std::ostringstream layerJson;
-    for (std::size_t layerIndex = 0; layerIndex < layers.size(); layerIndex += 1) {
-      const auto& layer = *layers[layerIndex];
+    bool firstLayer = true;
+
+    const auto appendLayer = [&](const layout::LayoutLayer& layer,
+                                 const std::string& groupId) -> bool {
       if (layer.id.empty() || layer.id == "(no id)") {
         error = "layer \"" + layer.name + "\" has no stable id";
         return false;
@@ -163,11 +215,25 @@ bool writeBankManifest(const layout::LayoutBank& bank,
         error = "layer \"" + layer.name + "\" has no audio";
         return false;
       }
+      if (layer.mode == "scatter" && layer.scatterRate <= 0) {
+        error = "scatter layer \"" + layer.name +
+                "\" needs a spawn rate greater than zero";
+        return false;
+      }
+
+      if (!firstLayer) layerJson << ",\n";
+      firstLayer = false;
 
       layerJson << "      {\n";
       layerJson << "        \"id\": " << jsonString(layer.id) << ",\n";
       layerJson << "        \"name\": " << jsonString(layer.name) << ",\n";
       layerJson << "        \"startTime\": 0,\n";
+      if (!groupId.empty()) {
+        layerJson << "        \"groupId\": " << jsonString(groupId) << ",\n";
+      }
+      if (layer.mode == "scatter") {
+        layerJson << "        \"duration\": " << number(span) << ",\n";
+      }
       if (layer.gainDb != 0) {
         layerJson << "        \"gainDb\": " << number(layer.gainDb) << ",\n";
       }
@@ -187,6 +253,30 @@ bool writeBankManifest(const layout::LayoutBank& bank,
         return true;
       };
 
+      const auto writeItems = [&](const char* indent) -> bool {
+        for (std::size_t index = 0; index < layer.variations.size(); index += 1) {
+          const auto& variation = layer.variations[index];
+          std::string path;
+          if (!audioFor(variation, path)) return false;
+          layerJson << indent << "  {\n";
+          layerJson << indent << "    \"id\": " << jsonString(variation.id) << ",\n";
+          layerJson << indent << "    \"audio\": " << jsonString(path) << ",\n";
+          layerJson << indent << "    \"weight\": " << number(variation.weight);
+          if (variation.gainDb != 0) {
+            layerJson << ",\n" << indent << "    \"gainDb\": "
+                      << number(variation.gainDb);
+          }
+          if (variation.cooldownSec >= 0) {
+            layerJson << ",\n" << indent << "    \"cooldownSec\": "
+                      << number(variation.cooldownSec);
+          }
+          layerJson << "\n" << indent << "  }";
+          if (index + 1 < layer.variations.size()) layerJson << ',';
+          layerJson << "\n";
+        }
+        return true;
+      };
+
       if (layer.mode == "audio") {
         std::string path;
         if (!audioFor(layer.variations.front(), path)) return false;
@@ -201,38 +291,74 @@ bool writeBankManifest(const layout::LayoutBank& bank,
                     << ",\n";
         }
         layerJson << "          \"items\": [\n";
-        for (std::size_t index = 0; index < layer.variations.size(); index += 1) {
-          const auto& variation = layer.variations[index];
-          std::string path;
-          if (!audioFor(variation, path)) return false;
-          layerJson << "            {\n";
-          layerJson << "              \"id\": " << jsonString(variation.id) << ",\n";
-          layerJson << "              \"audio\": " << jsonString(path) << ",\n";
-          layerJson << "              \"weight\": " << number(variation.weight);
-          if (variation.gainDb != 0) {
-            layerJson << ",\n              \"gainDb\": " << number(variation.gainDb);
-          }
-          if (variation.cooldownSec >= 0) {
-            layerJson << ",\n              \"cooldownSec\": "
-                      << number(variation.cooldownSec);
-          }
-          layerJson << "\n            }";
-          if (index + 1 < layer.variations.size()) layerJson << ',';
-          layerJson << "\n";
-        }
+        if (!writeItems("            ")) return false;
         layerJson << "          ]\n        }\n";
       } else if (layer.mode == "scatter") {
-        error = "layer \"" + layer.name +
-                "\" is a scatter pool; a per-layer span is not authored yet";
-        return false;
+        if (span <= 0) {
+          error = "scatter layer \"" + layer.name +
+                  "\" has no span; give the event a duration or content";
+          return false;
+        }
+        layerJson << "        \"scatter\": {\n";
+        layerJson << "          \"spawnRate\": " << number(layer.scatterRate) << ",\n";
+        layerJson << "          \"spawnRateRandom\": "
+                  << number(layer.scatterRateRandom) << ",\n";
+        layerJson << "          \"maxSpawnCount\": " << layer.scatterMaxCount << ",\n";
+        layerJson << "          \"maxConcurrent\": " << layer.scatterMaxConcurrent
+                  << ",\n";
+        layerJson << "          \"avoidImmediateRepeat\": "
+                  << (layer.scatterAvoidRepeat ? "true" : "false") << ",\n";
+        if (layer.scatterCooldownSec > 0) {
+          layerJson << "          \"cooldownSec\": "
+                    << number(layer.scatterCooldownSec) << ",\n";
+        }
+        layerJson << "          \"panSpread\": " << number(layer.scatterPanSpread)
+                  << ",\n";
+        if (layer.scatterGainRandomDb > 0) {
+          layerJson << "          \"gainRandomDb\": "
+                    << number(layer.scatterGainRandomDb) << ",\n";
+        }
+        if (layer.scatterPitchRandomSemitones > 0) {
+          layerJson << "          \"pitchRandomSemitones\": "
+                    << number(layer.scatterPitchRandomSemitones) << ",\n";
+        }
+        layerJson << "          \"items\": [\n";
+        if (!writeItems("            ")) return false;
+        layerJson << "          ]\n        }\n";
       } else {
         error = "layer \"" + layer.name + "\" is empty";
         return false;
       }
 
       layerJson << "      }";
-      if (layerIndex + 1 < layers.size()) layerJson << ',';
-      layerJson << "\n";
+      return true;
+    };
+
+    for (const auto& layer : event.layers) {
+      if (!appendLayer(layer, {})) return false;
+    }
+
+    bool firstGroup = true;
+    for (const auto& group : event.groups) {
+      if (group.id.empty() || group.id == "(no id)") {
+        error = "group \"" + group.name + "\" has no stable id";
+        return false;
+      }
+      if (!firstGroup) groupJson << ",\n";
+      firstGroup = false;
+      groupJson << "      {\n";
+      groupJson << "        \"id\": " << jsonString(group.id) << ",\n";
+      groupJson << "        \"name\": " << jsonString(group.name);
+      if (!group.fx.empty()) {
+        groupJson << ",\n        \"fx\": [\n";
+        writeFxArray(groupJson, group.fx, "          ");
+        groupJson << "        ]";
+      }
+      groupJson << "\n      }";
+
+      for (const auto& layer : group.layers) {
+        if (!appendLayer(layer, group.id)) return false;
+      }
     }
 
     json << "    {\n";
@@ -256,6 +382,14 @@ bool writeBankManifest(const layout::LayoutBank& bank,
         json << "\n";
       }
       json << "      ],\n";
+    }
+    if (!event.fx.empty()) {
+      json << "      \"fx\": [\n";
+      writeFxArray(json, event.fx, "        ");
+      json << "      ],\n";
+    }
+    if (!event.groups.empty()) {
+      json << "      \"groups\": [\n" << groupJson.str() << "\n      ],\n";
     }
     json << "      \"layers\": [\n" << layerJson.str() << "      ]\n";
     json << "    }";

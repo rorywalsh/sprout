@@ -136,6 +136,8 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Event | `SPROUT_START_SEGMENT` | Segment id the timeline starts in |
 | Event | `SPROUT_SEGMENT_ID:<guid>` | Segment id for the region with that GUID (braces stripped) |
 | Event | `SPROUT_SEGMENT_LOOP:<guid>` | `0` or `1` for that region |
+| Group | `SPROUT_GROUP_ID` | Stable generated id for a group folder, unique within the event |
+| Event/Group | `SPROUT_FX` | Canonical bank FX chain: `id\|type\|bypass\|k=v,k=v` per processor, `;` between processors |
 | Layer | `SPROUT_LAYER_ID` | Stable generated id, unique within the event |
 | Layer | `SPROUT_LAYER_SLUG` | Stable export slug, unique within the event |
 | Layer | `SPROUT_PLAYLIST_MODE` | `random`, `shuffle`, `round_robin` or `concurrent` |
@@ -166,14 +168,14 @@ regions have no `P_EXT` state; region names and bounds are still read live from 
 parameter, so two banks can ship different defaults. The bank name is also written back to the track
 name for clarity; the stable `bankId` never changes.
 
-**Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank and event
-ids, writes the bank name from the track name, and defaults a missing event type to `action` (or
-`timeline` when a start segment is present). Run it once before rendering or exporting.
+**Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank, event and
+group ids, writes the bank name from the track name, and defaults a missing event type to `action`
+(or `timeline` when a start segment is present). Run it once before rendering or exporting.
 
 Ids and slugs are never derived from names once assigned. **Sprout: Prepare stable IDs** fills in any
-missing event/layer/variation id and slug, resolving collisions with `-2`, `-3`, … within the bank,
-event or layer. Re-running it is safe: existing values are left untouched. Renaming a track or item
-afterwards does not change its exported id or filename.
+missing event/layer/variation id and slug, plus a group id for each event's group folder, resolving
+collisions with `-2`, `-3`, … within the bank, event or layer. Re-running it is safe: existing values
+are left untouched. Renaming a track or item afterwards does not change its exported id or filename.
 
 This is the manual acceptance step for T067/T068: create a bank and both event types, optionally
 hand-edit a key to a bad value, then inspect the layout and confirm the console names the exact
@@ -223,12 +225,19 @@ its header. A non-looping item stages the source up to the item length; a loopin
 source to fill the item length. Identical sources within the bank are staged once and counted as
 deduplicated. No tail padding or normalisation is applied.
 
-Layer-track and take FX are baked with REAPER's stock **Apply track/take FX to items**
-action. Folder FX are baked by applying the item locally, then moving it temporarily onto each folder
-ancestor and applying that track's FX in turn; one undo block restores the item, its takes, gain and
-selection. This excludes master FX and track sends. It is exact for linear processors and an
-approximation for folder FX that depend on the summed child mix. Item and take gain are neutralised
-for the bake because the bank carries those as layer/variation gain.
+**Layer-track and take FX are baked** with REAPER's stock **Apply track/take FX to items** action, in
+one undo block that restores the item, its takes, gain and selection. Item and take gain are
+neutralised for the bake because the bank carries those as layer/variation gain. This excludes
+master FX and track sends.
+
+**Group and event folder FX are declarative bank FX** (EXP-31): they are written to `bank.json` as
+`groups[].fx` / `event.fx` and are **not** baked, so the bounce is dry and an effect is never applied
+twice. The canonical chain is declared in `SPROUT_FX` on the event or group folder track as
+`id|type|bypass|k=v,k=v` per processor, processors separated by `;` (for example
+`fx_lp|lowpass|0|cutoffHz=800,q=0.707`). The REAPER plugin on the folder is only a preview
+representation; export reads the declared chain, never the plugin's state (EXP-32). A folder track
+carrying a REAPER plugin but no `SPROUT_FX` therefore exports no bank FX. FX on a **bank** folder have
+no v1 scope and block export.
 
 ## Exporting banks (T072)
 
@@ -248,14 +257,23 @@ All selected banks are staged and validated first; publishing then swaps them as
 and rollback, preserving unrelated files in each bundle directory. A failure in any bank leaves the
 previous set untouched.
 
-The native gate currently checks manifest parseability, non-empty events and 48 kHz WAV headers. The
-shared conformance validator and manifest support for groups, FX, parameters and scatter spans are
-still pending T073/T084; unsupported layouts block with a message rather than writing a partial
-bundle.
+The native gate checks manifest parseability, non-empty events and 48 kHz WAV headers. The manifest
+now covers bank parameters, groups (`groups[]` plus `layer.groupId`) and scatter layers; a scatter
+layer's `duration` is the event span (its segment range for a timeline, the content end for an
+action), matching preview. Event and group FX are written as `event.fx` / `groups[].fx`; the FX
+inspector and preview-provider registry follow in T084b–T084d, and wiring the shared conformance
+validator into the gate is still pending T073. Unsupported layouts block with a message rather than
+writing a partial bundle.
 
 A successful export also writes `<destination>/sprout-export-report.txt`: tool version, timestamp,
 destination, format, set totals, per-bank events/layers/variations/segments, voice budget, size,
 duplicate savings, FX baked count and project warnings.
+
+Exports are reproducible (EXP-8, AC-6): the same project state and settings produce a byte-identical
+bundle. Everything downstream of REAPER's PCM decode is pure — the WAV writer, `bank.json`,
+`staging.txt` and the publish step carry no timestamps or provenance — so `tests/export_tests.cpp`
+verifies that two bundles generated from the same source tree match byte-for-byte, audio included.
+REAPER's own decode is pinned to a documented minimum version; see plan.md §8.5.
 
 ## Preview conduct (T075)
 
@@ -400,7 +418,7 @@ on a three-segment timeline graph with a loop and a gap.
 | `src/reaper_layout.cpp` | REAPER track, region and item snapshot adapter |
 | `tests/model_tests.cpp` | Model checks against the conformance fixtures |
 | `tests/metadata_tests.cpp` | Metadata key rules, validation messages and round-trip |
-| `tests/export_tests.cpp` | WAV header round-trip, damage rejection, hashing and naming |
+| `tests/export_tests.cpp` | WAV header round-trip, damage rejection, hashing, naming and export reproducibility |
 | `tests/layout_tests.cpp` | Layout checks for banks, events, segments, groups and lanes |
 | `cmake/FetchDependencies.cmake` | Pinned SDK/WDL fetches |
 | `.github/workflows/native.yml` | macOS universal + Windows MSVC matrix |

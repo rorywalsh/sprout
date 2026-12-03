@@ -130,6 +130,8 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.eventId = extensionString(track, metadata::kEventIdKey);
     snapshot.eventType = extensionString(track, metadata::kEventTypeKey);
     snapshot.eventSlug = extensionString(track, metadata::kEventSlugKey);
+    snapshot.groupId = extensionString(track, metadata::kGroupIdKey);
+    snapshot.fxSpec = extensionString(track, metadata::kFxKey);
     snapshot.layerSlug = extensionString(track, metadata::kLayerSlugKey);
     snapshot.layerId = extensionString(track, metadata::kLayerIdKey);
     if (snapshot.layerId.empty()) snapshot.layerId = trackGuid(track);

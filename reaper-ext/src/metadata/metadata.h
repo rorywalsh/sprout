@@ -16,6 +16,10 @@ inline constexpr const char* kEventTypeKey = "SPROUT_EVENT_TYPE";
 inline constexpr const char* kEventSlugKey = "SPROUT_EVENT_SLUG";
 inline constexpr const char* kLayerIdKey = "SPROUT_LAYER_ID";
 inline constexpr const char* kLayerSlugKey = "SPROUT_LAYER_SLUG";
+inline constexpr const char* kGroupIdKey = "SPROUT_GROUP_ID";
+// Canonical bank FX chain on an event/group folder: `id|type|bypass|k=v,k=v`
+// per processor, processors separated by `;` (EXP-31, EXP-32).
+inline constexpr const char* kFxKey = "SPROUT_FX";
 inline constexpr const char* kVariationIdKey = "SPROUT_VARIATION_ID";
 inline constexpr const char* kVariationSlugKey = "SPROUT_VARIATION_SLUG";
 inline constexpr const char* kVariationWeightKey = "SPROUT_VARIATION_WEIGHT";

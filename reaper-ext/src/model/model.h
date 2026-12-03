@@ -105,6 +105,20 @@ struct Parameter {
 
 enum class StealPolicy { Oldest, Newest, Quietest, Reject };
 
+struct FxProcessor {
+  std::string id;
+  std::string type;
+  bool bypass = false;
+};
+
+struct Group {
+  std::string id;
+  std::string name;
+  double gainDb = 0;
+  double pan = 0;
+  std::vector<FxProcessor> fx;
+};
+
 struct Event {
   std::string id;
   std::string name;
@@ -115,6 +129,8 @@ struct Event {
   StealPolicy stealPolicy = StealPolicy::Oldest;
   std::vector<Segment> segments;
   std::vector<Layer> layers;
+  std::vector<Group> groups;
+  std::vector<FxProcessor> fx;
   std::vector<Parameter> parameters;
 };
 

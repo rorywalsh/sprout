@@ -1,7 +1,10 @@
 #include <cstdio>
+#include <string>
 #include <vector>
 
+#include "metadata/metadata.h"
 #include "preview/plan.h"
+#include "preview/provider.h"
 
 namespace {
 
@@ -81,6 +84,97 @@ void testTransportCommandAction() {
         TransportCommandAction::StopPreview);
 }
 
+sprout::metadata::FxSpec makeFx(const std::string& id, const std::string& type) {
+  sprout::metadata::FxSpec fx;
+  fx.id = id;
+  fx.type = type;
+  return fx;
+}
+
+void testProviderRegistry() {
+  using namespace sprout::preview;
+
+  const std::vector<FxProvider>& providers = defaultProviders();
+  CHECK(providers.size() == 9);
+
+  std::string error;
+  CHECK(verifyProviders(providers, error));
+  CHECK(error.empty());
+  CHECK(!registryHash().empty());
+  CHECK(registryHash() == registryHash());
+  CHECK(registryVersion() == "1");
+
+  // Every core type maps to a registered stock provider.
+  const char* types[] = {"gain",      "lowpass",  "highpass", "bandpass", "peaking",
+                         "lowshelf",  "highshelf", "compressor", "delay"};
+  for (const char* type : types) {
+    const FxMatch match = matchFx(makeFx("fx", type), providers);
+    CHECK(match.found);
+    CHECK(match.fidelity == Fidelity::Approximate);
+    CHECK(match.provider.kind == ProviderKind::Stock);
+  }
+
+  // Unknown types are unsupported, never guessed.
+  const FxMatch unknown = matchFx(makeFx("fx", "bitcrusher"), providers);
+  CHECK(!unknown.found);
+  CHECK(unknown.fidelity == Fidelity::Unsupported);
+}
+
+void testProviderReport() {
+  using namespace sprout::preview;
+
+  const std::vector<sprout::metadata::FxSpec> chain = {
+      makeFx("fx_lp", "lowpass"), makeFx("fx_comp", "compressor"),
+      makeFx("fx_x", "bitcrusher")};
+  const FxReport report = describeFx("group \"Far\"", chain);
+  CHECK(report.exact == 0);
+  CHECK(report.approximate == 2);
+  CHECK(report.unsupported == 1);
+  CHECK(report.hasUnsupported());
+  CHECK(report.total() == 3);
+  CHECK(report.text.find("group \"Far\": fx_lp (lowpass) -> stock.reaeq.lowpass") !=
+        std::string::npos);
+  CHECK(report.text.find("unsupported") != std::string::npos);
+}
+
+void testProviderHashPinning() {
+  using namespace sprout::preview;
+
+  std::vector<FxProvider> providers = defaultProviders();
+  std::string error;
+  CHECK(verifyProviders(providers, error));
+
+  // Changing a field without re-pinning the hash is rejected.
+  providers[0].tolerance = "tampered";
+  CHECK(!verifyProviders(providers, error));
+  CHECK(!error.empty());
+}
+
+void testProviderPreference() {
+  using namespace sprout::preview;
+
+  std::vector<FxProvider> providers = defaultProviders();
+  FxProvider cabbage;
+  cabbage.id = "cabbage.sprout-lowpass";
+  cabbage.kind = ProviderKind::Cabbage;
+  cabbage.canonicalType = "lowpass";
+  cabbage.fidelity = Fidelity::Exact;
+  cabbage.loadName = "cabbage:lowpass";
+  cabbage.contentHash = computeProviderHash(cabbage);
+  providers.push_back(cabbage);
+
+  std::string error;
+  CHECK(verifyProviders(providers, error));
+
+  // A registered exact Cabbage provider wins over the stock approximation.
+  const FxMatch match = matchFx(makeFx("fx_lp", "lowpass"), providers);
+  CHECK(match.found);
+  CHECK(match.provider.id == "cabbage.sprout-lowpass");
+  CHECK(match.fidelity == Fidelity::Exact);
+  CHECK(kindName(match.provider.kind) == "cabbage");
+  CHECK(fidelityName(match.fidelity) == "exact");
+}
+
 }  // namespace
 
 int main() {
@@ -88,6 +182,10 @@ int main() {
   testNoTarget();
   testTransportStopSync();
   testTransportCommandAction();
+  testProviderRegistry();
+  testProviderReport();
+  testProviderHashPinning();
+  testProviderPreference();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d preview check(s) failed\n", g_failures);

@@ -73,7 +73,7 @@ target_include_directories(sprout_metadata PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/s
 add_library(sprout_export STATIC src/export/wav.cpp src/export/plan.cpp src/export/manifest.cpp src/export/report.cpp src/export/staging.cpp)
 target_include_directories(sprout_export PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
-add_library(sprout_preview STATIC src/preview/plan.cpp)
+add_library(sprout_preview STATIC src/preview/plan.cpp src/preview/provider.cpp)
 target_include_directories(sprout_preview PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 add_library(sprout_layout STATIC src/layout/layout.cpp)

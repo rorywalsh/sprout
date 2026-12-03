@@ -16,6 +16,7 @@
 #include "layout/layout.h"
 #include "model/model.h"
 #include "preview/plan.h"
+#include "preview/provider.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
 #include "reaper_regions.h"
@@ -221,6 +222,26 @@ double eventContentEnd(const layout::LayoutEvent& event) {
     for (const auto& layer : group.layers) visit(layer);
   }
   return end;
+}
+
+/** Map the event's and its groups' canonical FX to preview providers. */
+FxReport eventFxReport(const layout::LayoutEvent& event) {
+  FxReport total;
+  const auto add = [&total](const std::string& owner,
+                            const std::vector<metadata::FxSpec>& chain) {
+    if (chain.empty()) return;
+    const FxReport part = describeFx(owner, chain);
+    total.text += part.text;
+    total.exact += part.exact;
+    total.approximate += part.approximate;
+    total.unsupported += part.unsupported;
+  };
+
+  add("event \"" + event.name + "\"", event.fx);
+  for (const auto& group : event.groups) {
+    add("group \"" + group.name + "\"", group.fx);
+  }
+  return total;
 }
 
 std::string formatSeconds(double value) {
@@ -682,6 +703,9 @@ PreviewResult start() {
 
   g_session.active = true;
 
+  FxReport fxReport;
+  if (event != nullptr) fxReport = eventFxReport(*event);
+
   std::string message =
       "Sprout: previewing \"" +
       (event != nullptr ? event->name : trackName(eventTrack)) + "\"; isolated " +
@@ -697,6 +721,15 @@ PreviewResult start() {
   if (!g_session.scatters.empty()) {
     message += "; realising " + std::to_string(g_session.scatters.size()) +
                " scatter layer(s)";
+  }
+  if (fxReport.total() > 0) {
+    message += "; FX " + std::to_string(fxReport.total()) + " (" +
+               std::to_string(fxReport.exact) + " exact, " +
+               std::to_string(fxReport.approximate) + " approximate, " +
+               std::to_string(fxReport.unsupported) + " unsupported)";
+    if (!fxReport.text.empty() && ShowConsoleMsg != nullptr) {
+      ShowConsoleMsg(("Sprout: preview FX providers:\n" + fxReport.text).c_str());
+    }
   }
   if (g_session.startedPlayback) message += "; playing";
   message += ".";

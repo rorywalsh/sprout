@@ -173,9 +173,15 @@ name for clarity; the stable `bankId` never changes.
 **Sprout: Bank FX...** edits the canonical FX chain on an event or group folder. The command prompt
 accepts `add <type>`, `edit <n>`, `remove <n>`, `up <n>`, `down <n>`, `clear` and `done`; adding a
 processor prompts for its type and legal parameters. The chain is stored as `SPROUT_FX` and exported
-as `event.fx` or `groups[].fx`; it is skipped during the bounce. Folder FX are the preview
-representation — the automatic provider mapping from canonical processors to REAPER/JSFX/Cabbage
-lands with T084c.
+as `event.fx` or `groups[].fx`; it is skipped during the bounce.
+
+Preview maps each canonical processor to a registered preview provider and reports the result
+(fidelity and tolerance) in the Sprout console. The built-in registry is versioned and content-hash
+pinned: it covers the nine core types with stock REAPER approximations (ReaEQ for filters and gain,
+ReaComp for compression, ReaDelay for delay), and a registered JSFX or Cabbage provider can override a
+type at higher fidelity. Unknown types and extension FX are reported `unsupported` and never guessed;
+arbitrary VST/CLAP plugins are never used (EXP-18, EXP-32, EXP-33). The folder's own REAPER plugin
+remains the audible preview representation.
 
 **Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank, event and
 group ids, writes the bank name from the track name, and defaults a missing event type to `action`
@@ -270,9 +276,9 @@ The native gate checks manifest parseability, non-empty events and 48 kHz WAV he
 now covers bank parameters, groups (`groups[]` plus `layer.groupId`) and scatter layers; a scatter
 layer's `duration` is the event span (its segment range for a timeline, the content end for an
 action), matching preview. Event and group FX are written as `event.fx` / `groups[].fx`; the FX
-inspector and preview-provider registry follow in T084b–T084d, and wiring the shared conformance
-validator into the gate is still pending T073. Unsupported layouts block with a message rather than
-writing a partial bundle.
+inspector is T084b and the preview-provider registry is T084c, with custom extension FX in T084d.
+Wiring the shared conformance validator into the gate is still pending T073. Unsupported layouts block
+with a message rather than writing a partial bundle.
 
 A successful export also writes `<destination>/sprout-export-report.txt`: tool version, timestamp,
 destination, format, set totals, per-bank events/layers/variations/segments, voice budget, size,

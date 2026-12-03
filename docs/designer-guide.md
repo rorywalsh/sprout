@@ -90,6 +90,12 @@ deleting its settings. Use **Sprout: Bank FX...** on the event or group folder t
 reorder these processors without touching JSON. Custom engine FX must be registered with the
 project/provider list; arbitrary VST or CLAP plugins are not used as bank FX.
 
+Preview maps each processor to a registered stock, JSFX or Cabbage provider and reports how closely it
+matches — `exact`, `approximate` or `unsupported` — in the Sprout console. Check that report when a
+preview sounds different from what the bank describes: an approximation names its tolerance, and an
+unsupported processor is played by whatever plugin is on the folder (or not at all), so it is not a
+faithful preview.
+
 **Parameter sliders** let the game drive a property while the sound plays. A parameter targets one
 scope — bank, event, layer, group or effect — and one property. Examples: layer gain, event pan, FX
 cutoff, scatter spawn rate. The exact properties, units and ranges are listed in the generated

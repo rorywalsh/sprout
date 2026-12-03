@@ -1,5 +1,6 @@
 #include "reaper_regions.h"
 
+#include <string>
 #include <utility>
 
 #include "reaper_api.h"
@@ -74,9 +75,18 @@ std::vector<RegionInfo> legacyRegions() {
     }
     if (!isRegion) continue;
 
-    char guid[512] = {};
-    const std::string key = "MARKER_GUID:" + std::to_string(displayedIndex);
-    if (!GetSetProjectInfo_String(nullptr, key.c_str(), guid, false)) continue;
+    // `MARKER_GUID:<n>` is keyed by the internal (0-based) index, while
+    // EnumProjectMarkers3 reports the displayed number. Try the internal index
+    // first, then fall back to the displayed number.
+    const auto fetchGuid = [](int key) -> std::string {
+      char buffer[512] = {};
+      const std::string name = "MARKER_GUID:" + std::to_string(key);
+      if (!GetSetProjectInfo_String(nullptr, name.c_str(), buffer, false)) return {};
+      return std::string(buffer);
+    };
+    std::string guid = fetchGuid(index);
+    if (guid.empty()) guid = fetchGuid(displayedIndex);
+    if (guid.empty()) continue;
 
     RegionInfo region;
     region.guid = guid;

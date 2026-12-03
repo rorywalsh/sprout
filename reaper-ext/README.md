@@ -181,8 +181,13 @@ Preview maps each canonical processor to a registered preview provider and repor
 pinned: it covers the nine core types with stock REAPER approximations (ReaEQ for filters and gain,
 ReaComp for compression, ReaDelay for delay), and a registered JSFX or Cabbage provider can override a
 type at higher fidelity. Unknown types are reported `unsupported` and never guessed; arbitrary
-VST/CLAP plugins are never used (EXP-18, EXP-32, EXP-33). The folder's own REAPER plugin remains the
-audible preview representation.
+VST/CLAP plugins are never used (EXP-18, EXP-32, EXP-33).
+
+Preview then checks each event/group folder's **actual** REAPER FX names against the registry and
+reports every processor as `present` (with the matched plugin), `missing` (naming the plugin to add) or
+`unsupported`, and flags any folder FX that match no registered provider. It only reads FX names: it
+never auto-loads a plugin and never modifies the project (EXP-19). The folder's registered plugin is
+the audible preview representation.
 
 Custom extension FX are declared in `SPROUT_EXT_FX` on the event or group folder and exported under
 `extensions.<vendor>.fx` as a provider id plus declared public parameters — never a plugin path,

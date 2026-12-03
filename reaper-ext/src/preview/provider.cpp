@@ -1,5 +1,7 @@
 #include "preview/provider.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <iomanip>
 #include <sstream>
@@ -30,6 +32,34 @@ int fidelityRank(Fidelity fidelity) {
   }
 }
 
+std::string lowerText(const std::string& value) {
+  std::string lower = value;
+  std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char character) {
+    return static_cast<char>(std::tolower(character));
+  });
+  return lower;
+}
+
+/** The folder FX name that contains `needle` (case-insensitive), or empty. */
+std::string findName(const std::vector<std::string>& names, const std::string& needle) {
+  if (needle.empty()) return {};
+  const std::string lowerNeedle = lowerText(needle);
+  for (const std::string& name : names) {
+    if (lowerText(name).find(lowerNeedle) != std::string::npos) return name;
+  }
+  return {};
+}
+
+bool matchesAnyProvider(const std::string& name,
+                        const std::vector<FxProvider>& providers) {
+  const std::string lower = lowerText(name);
+  for (const FxProvider& provider : providers) {
+    if (provider.matchName.empty()) continue;
+    if (lower.find(lowerText(provider.matchName)) != std::string::npos) return true;
+  }
+  return false;
+}
+
 FxProvider stockProvider(const char* id, const char* type, const char* tolerance,
                          const char* loadName) {
   FxProvider provider;
@@ -39,19 +69,20 @@ FxProvider stockProvider(const char* id, const char* type, const char* tolerance
   provider.fidelity = Fidelity::Approximate;
   provider.tolerance = tolerance;
   provider.loadName = loadName;
+  provider.matchName = loadName;
   provider.contentHash = computeProviderHash(provider);
   return provider;
 }
 
 }  // namespace
 
-std::string registryVersion() { return "1"; }
+std::string registryVersion() { return "2"; }
 
 std::string computeProviderHash(const FxProvider& provider) {
   std::ostringstream canonical;
   canonical << provider.id << '|' << static_cast<int>(provider.kind) << '|'
             << provider.canonicalType << '|' << static_cast<int>(provider.fidelity) << '|'
-            << provider.tolerance << '|' << provider.loadName;
+            << provider.tolerance << '|' << provider.loadName << '|' << provider.matchName;
   return fnvHex(canonical.str());
 }
 
@@ -199,6 +230,55 @@ FxReport describeExtFx(const std::string& owner,
       }
     }
     text << "\n";
+  }
+
+  report.text = text.str();
+  return report;
+}
+
+PreviewFxReport classifyPreviewFx(const std::string& owner,
+                                  const std::vector<metadata::FxSpec>& chain,
+                                  const std::vector<metadata::ExtFxSpec>& extChain,
+                                  const std::vector<std::string>& folderFxNames,
+                                  const std::vector<FxProvider>& providers) {
+  PreviewFxReport report;
+  std::ostringstream text;
+
+  const auto classify = [&](const std::string& label, const FxMatch& match) {
+    text << owner << ": " << label << " -> ";
+    if (!match.found) {
+      text << "unsupported (" << match.detail << ")";
+      report.unsupported += 1;
+      text << "\n";
+      return;
+    }
+    const std::string actual = findName(folderFxNames, match.provider.matchName);
+    text << match.provider.id << " [" << kindName(match.provider.kind) << ", "
+         << fidelityName(match.fidelity) << "]";
+    if (!match.provider.tolerance.empty()) text << " " << match.provider.tolerance;
+    if (!actual.empty()) {
+      text << " present (" << actual << ")";
+      report.present += 1;
+    } else {
+      text << " missing (add " << match.provider.matchName << ")";
+      report.missing += 1;
+    }
+    text << "\n";
+  };
+
+  for (const metadata::FxSpec& processor : chain) {
+    classify(processor.id + " (" + processor.type + ")", matchFx(processor, providers));
+  }
+  for (const metadata::ExtFxSpec& processor : extChain) {
+    classify(processor.id + " (" + processor.vendor + "/" + processor.provider + ")",
+             matchProviderById(processor.provider, providers));
+  }
+
+  for (const std::string& name : folderFxNames) {
+    if (matchesAnyProvider(name, providers)) continue;
+    text << owner << ": unregistered preview FX \"" << name
+         << "\" (not used as a bank FX)\n";
+    report.unregistered += 1;
   }
 
   report.text = text.str();

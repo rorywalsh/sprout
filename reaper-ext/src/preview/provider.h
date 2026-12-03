@@ -24,6 +24,7 @@ struct FxProvider {
   Fidelity fidelity = Fidelity::Unsupported;
   std::string tolerance;      // human-readable tolerance; empty when exact
   std::string loadName;       // stock plugin name, JSFX path or Cabbage provider id
+  std::string matchName;      // substring to find in a REAPER FX name (e.g. "ReaEQ")
   std::string contentHash;    // FNV-1a of the fields above (hash-pinned)
 };
 
@@ -82,6 +83,30 @@ FxMatch matchProviderById(const std::string& providerId,
 FxReport describeExtFx(const std::string& owner,
                        const std::vector<metadata::ExtFxSpec>& chain,
                        const std::vector<FxProvider>& providers = defaultProviders());
+
+/** Physical preview-representation status for a chain (EXP-18, EXP-19). */
+struct PreviewFxReport {
+  std::string text;      // one line per processor plus unregistered FX
+  int present = 0;       // provider's matchName found on the folder
+  int missing = 0;       // provider known, but no matching FX on the folder
+  int unsupported = 0;   // no registered provider for the processor
+  int unregistered = 0;  // folder FX that match no registered provider
+
+  int total() const { return present + missing + unsupported; }
+};
+
+/**
+ * Classify the event/group folder's actual FX names against the canonical core
+ * and extension chains. This never loads a plugin: it reads REAPER FX names,
+ * matches the registry's `matchName`, and reports present / missing /
+ * unsupported, plus any unregistered folder FX (arbitrary VST/CLAP are
+ * reported, never used).
+ */
+PreviewFxReport classifyPreviewFx(const std::string& owner,
+                                  const std::vector<metadata::FxSpec>& chain,
+                                  const std::vector<metadata::ExtFxSpec>& extChain,
+                                  const std::vector<std::string>& folderFxNames,
+                                  const std::vector<FxProvider>& providers = defaultProviders());
 
 std::string fidelityName(Fidelity fidelity);
 std::string kindName(ProviderKind kind);

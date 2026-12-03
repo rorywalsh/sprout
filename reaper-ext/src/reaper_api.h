@@ -29,6 +29,7 @@
 #define REAPERAPI_WANT_DeleteTrackMediaItem
 #define REAPERAPI_WANT_GetMediaItemTakeInfo_Value
 #define REAPERAPI_WANT_TrackFX_GetCount
+#define REAPERAPI_WANT_TrackFX_GetFXName
 #define REAPERAPI_WANT_TakeFX_GetCount
 #define REAPERAPI_WANT_PCM_Source_CreateFromFile
 #define REAPERAPI_WANT_EnumProjects

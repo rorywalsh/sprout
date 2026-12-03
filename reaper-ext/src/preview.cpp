@@ -224,31 +224,43 @@ double eventContentEnd(const layout::LayoutEvent& event) {
   return end;
 }
 
-/** Map the event's and its groups' canonical and extension FX to providers. */
-FxReport eventFxReport(const layout::LayoutEvent& event) {
-  FxReport total;
-  const auto merge = [&total](const FxReport& part) {
+/** The REAPER FX names currently on a folder track (empty when unavailable). */
+std::vector<std::string> folderFxNames(int trackIndex) {
+  std::vector<std::string> names;
+  if (trackIndex < 0 || TrackFX_GetCount == nullptr || TrackFX_GetFXName == nullptr) {
+    return names;
+  }
+  MediaTrack* track = GetTrack(nullptr, trackIndex);
+  if (track == nullptr) return names;
+
+  const int count = TrackFX_GetCount(track);
+  for (int index = 0; index < count; index += 1) {
+    char buffer[512] = {};
+    if (TrackFX_GetFXName(track, index, buffer, static_cast<int>(sizeof(buffer)))) {
+      names.push_back(std::string(buffer));
+    }
+  }
+  return names;
+}
+
+/** Classify the event's and its groups' preview representation against the registry. */
+PreviewFxReport eventFxReport(const layout::LayoutEvent& event) {
+  PreviewFxReport total;
+  const auto merge = [&total](const PreviewFxReport& part) {
     total.text += part.text;
-    total.exact += part.exact;
-    total.approximate += part.approximate;
+    total.present += part.present;
+    total.missing += part.missing;
     total.unsupported += part.unsupported;
-  };
-  const auto add = [&merge](const std::string& owner,
-                            const std::vector<metadata::FxSpec>& chain) {
-    if (!chain.empty()) merge(describeFx(owner, chain));
-  };
-  const auto addExt = [&merge](const std::string& owner,
-                               const std::vector<metadata::ExtFxSpec>& chain) {
-    if (!chain.empty()) merge(describeExtFx(owner, chain));
+    total.unregistered += part.unregistered;
   };
 
   const std::string eventOwner = "event \"" + event.name + "\"";
-  add(eventOwner, event.fx);
-  addExt(eventOwner, event.extFx);
+  merge(classifyPreviewFx(eventOwner, event.fx, event.extFx,
+                          folderFxNames(event.trackIndex)));
   for (const auto& group : event.groups) {
     const std::string groupOwner = "group \"" + group.name + "\"";
-    add(groupOwner, group.fx);
-    addExt(groupOwner, group.extFx);
+    merge(classifyPreviewFx(groupOwner, group.fx, group.extFx,
+                            folderFxNames(group.trackIndex)));
   }
   return total;
 }
@@ -712,7 +724,7 @@ PreviewResult start() {
 
   g_session.active = true;
 
-  FxReport fxReport;
+  PreviewFxReport fxReport;
   if (event != nullptr) fxReport = eventFxReport(*event);
 
   std::string message =
@@ -731,11 +743,15 @@ PreviewResult start() {
     message += "; realising " + std::to_string(g_session.scatters.size()) +
                " scatter layer(s)";
   }
-  if (fxReport.total() > 0) {
+  if (fxReport.total() > 0 || fxReport.unregistered > 0) {
     message += "; FX " + std::to_string(fxReport.total()) + " (" +
-               std::to_string(fxReport.exact) + " exact, " +
-               std::to_string(fxReport.approximate) + " approximate, " +
-               std::to_string(fxReport.unsupported) + " unsupported)";
+               std::to_string(fxReport.present) + " present, " +
+               std::to_string(fxReport.missing) + " missing, " +
+               std::to_string(fxReport.unsupported) + " unsupported";
+    if (fxReport.unregistered > 0) {
+      message += ", " + std::to_string(fxReport.unregistered) + " unregistered";
+    }
+    message += ")";
     if (!fxReport.text.empty() && ShowConsoleMsg != nullptr) {
       ShowConsoleMsg(("Sprout: preview FX providers:\n" + fxReport.text).c_str());
     }

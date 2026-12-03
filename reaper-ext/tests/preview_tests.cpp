@@ -102,7 +102,7 @@ void testProviderRegistry() {
   CHECK(error.empty());
   CHECK(!registryHash().empty());
   CHECK(registryHash() == registryHash());
-  CHECK(registryVersion() == "1");
+  CHECK(registryVersion() == "2");
 
   // Every core type maps to a registered stock provider.
   const char* types[] = {"gain",      "lowpass",  "highpass", "bandpass", "peaking",
@@ -160,6 +160,7 @@ void testProviderPreference() {
   cabbage.canonicalType = "lowpass";
   cabbage.fidelity = Fidelity::Exact;
   cabbage.loadName = "cabbage:lowpass";
+  cabbage.matchName = "Cabbage";
   cabbage.contentHash = computeProviderHash(cabbage);
   providers.push_back(cabbage);
 
@@ -198,6 +199,7 @@ void testExtensionFxProviders() {
   cabbage.canonicalType = "lowpass";
   cabbage.fidelity = Fidelity::Exact;
   cabbage.loadName = "cabbage:lowpass";
+  cabbage.matchName = "Cabbage";
   cabbage.contentHash = computeProviderHash(cabbage);
   providers.push_back(cabbage);
 
@@ -209,6 +211,53 @@ void testExtensionFxProviders() {
   CHECK(registered.exact == 1);
   CHECK(registered.unsupported == 0);
   CHECK(registered.text.find("cabbage.sprout-lowpass") != std::string::npos);
+}
+
+void testPreviewClassification() {
+  using namespace sprout::preview;
+
+  std::vector<FxProvider> providers = defaultProviders();
+  FxProvider cabbage;
+  cabbage.id = "cabbage.sprout-lowpass";
+  cabbage.kind = ProviderKind::Cabbage;
+  cabbage.canonicalType = "lowpass";
+  cabbage.fidelity = Fidelity::Exact;
+  cabbage.loadName = "cabbage:lowpass";
+  cabbage.matchName = "Cabbage";
+  cabbage.contentHash = computeProviderHash(cabbage);
+  providers.push_back(cabbage);
+
+  // Compressor -> ReaComp present; bitcrusher unsupported; an arbitrary VST unregistered.
+  const std::vector<sprout::metadata::FxSpec> chain = {makeFx("fx_comp", "compressor"),
+                                                       makeFx("fx_x", "bitcrusher")};
+  const std::vector<std::string> names = {"VST: ReaComp (Cockos)",
+                                          "VST: SomeReverb (Acme)"};
+  const PreviewFxReport report =
+      classifyPreviewFx("group \"Far\"", chain, {}, names, providers);
+  CHECK(report.present == 1);
+  CHECK(report.missing == 0);
+  CHECK(report.unsupported == 1);
+  CHECK(report.unregistered == 1);
+  CHECK(report.text.find("present (VST: ReaComp (Cockos))") != std::string::npos);
+  CHECK(report.text.find("unregistered preview FX") != std::string::npos);
+
+  // Extension FX resolve by provider id and match the folder's Cabbage plugin.
+  sprout::metadata::ExtFxSpec cabbageFx;
+  cabbageFx.id = "fx_cabbage";
+  cabbageFx.vendor = "cabbage";
+  cabbageFx.provider = "cabbage.sprout-lowpass";
+  const PreviewFxReport ext =
+      classifyPreviewFx("group \"Far\"", {}, {cabbageFx},
+                        {"VST: Cabbage (CabbageAudio)"}, providers);
+  CHECK(ext.present == 1);
+  CHECK(ext.text.find("present (VST: Cabbage (CabbageAudio))") != std::string::npos);
+
+  // A known provider with no matching folder FX is reported missing.
+  const PreviewFxReport absent = classifyPreviewFx(
+      "group \"Far\"", {makeFx("fx_comp", "compressor")}, {}, {}, providers);
+  CHECK(absent.present == 0);
+  CHECK(absent.missing == 1);
+  CHECK(absent.text.find("missing (add ReaComp)") != std::string::npos);
 }
 
 }  // namespace
@@ -223,6 +272,7 @@ int main() {
   testProviderHashPinning();
   testProviderPreference();
   testExtensionFxProviders();
+  testPreviewClassification();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d preview check(s) failed\n", g_failures);

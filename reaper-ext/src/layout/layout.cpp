@@ -522,6 +522,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         LayoutGroup parsed;
         parsed.name = entry.name;
         parsed.id = entry.groupId;
+        parsed.trackIndex = static_cast<int>(child);
         if (parsed.id.empty()) {
           layout.warnings.push_back("group \"" + entry.name +
                                     "\" has no stable id; run Sprout: Prepare stable IDs");

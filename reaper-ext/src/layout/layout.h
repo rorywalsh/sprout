@@ -142,6 +142,8 @@ struct LayoutGroup {
   std::vector<LayoutFx> fx;
   std::vector<LayoutExtFx> extFx;
   std::vector<LayoutLayer> layers;
+  /** Project track index of the group folder; -1 when unavailable. */
+  int trackIndex = -1;
 };
 
 struct LayoutSegment {

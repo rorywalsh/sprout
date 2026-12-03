@@ -239,6 +239,24 @@ void addFx(ProjectLayout& layout, const std::string& context,
   }
 }
 
+/** Decode `SPROUT_EXT_FX` and add it, enforcing event-wide processor id uniqueness. */
+void addExtFx(ProjectLayout& layout, const std::string& context, const std::string& spec,
+              std::set<std::string>& fxIds, std::vector<LayoutExtFx>& destination) {
+  std::vector<LayoutExtFx> parsed;
+  std::vector<metadata::Issue> issues;
+  metadata::parseExtFxChain(spec, parsed, issues);
+  addIssues(layout, context, issues);
+
+  for (const auto& processor : parsed) {
+    if (!fxIds.insert(processor.id).second) {
+      layout.errors.push_back(context + ": FX id \"" + processor.id +
+                              "\" is used by more than one processor in the event");
+      continue;
+    }
+    destination.push_back(processor);
+  }
+}
+
 }  // namespace
 
 ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
@@ -473,6 +491,8 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         addFx(layout, "event \"" + entry.name + "\"",
               parseFxSpec(entry.fxSpec, "event \"" + entry.name + "\"", layout), fxIds,
               parsed.fx);
+        addExtFx(layout, "event \"" + entry.name + "\"", entry.extFxSpec, fxIds,
+                 parsed.extFx);
 
         bank.events.push_back(parsed);
         event = &bank.events.back();
@@ -517,6 +537,8 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         addFx(layout, "group \"" + entry.name + "\"",
               parseFxSpec(entry.fxSpec, "group \"" + entry.name + "\"", layout), fxIds,
               parsed.fx);
+        addExtFx(layout, "group \"" + entry.name + "\"", entry.extFxSpec, fxIds,
+                 parsed.extFx);
         event->groups.push_back(parsed);
         group = &event->groups.back();
         warnedNestedGroup = false;

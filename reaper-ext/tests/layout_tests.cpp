@@ -206,6 +206,35 @@ void testBankFx() {
   CHECK(contains(duplicateLayout.errors, "is used by more than one processor"));
 }
 
+void testExtensionFx() {
+  std::vector<TrackSnapshot> tracks = {
+      {"Core", 1, "bank_core", "Core", "", "", 0, 0, 0},
+      {"Event", 1, "", "", "evt", "action", 0, 0, 0},
+      {"Group", 1, "", "", "", "", 0, 0, 0},
+      {"lyr", -3, "", "", "", "", 1, 0, 0},
+  };
+  tracks[1].extFxSpec = "fx_evt|cabbage|cabbage.sprout-lowpass|0|cutoff=800";
+  tracks[2].groupId = "grp_far";
+  tracks[2].extFxSpec = "fx_grp|csound|csound.grain|0|density=12";
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(layout.errors.empty());
+  const auto& event = layout.banks[0].events[0];
+  CHECK(event.extFx.size() == 1);
+  CHECK(event.extFx[0].id == "fx_evt");
+  CHECK(event.extFx[0].vendor == "cabbage");
+  CHECK(event.extFx[0].provider == "cabbage.sprout-lowpass");
+  CHECK(event.extFx[0].params.at("cutoff") == 800);
+  CHECK(event.groups.size() == 1);
+  CHECK(event.groups[0].extFx.size() == 1);
+  CHECK(event.groups[0].extFx[0].vendor == "csound");
+
+  std::vector<TrackSnapshot> bad = tracks;
+  bad[2].extFxSpec = "fx|BadVendor|provider|0|x=1";
+  const ProjectLayout badLayout = sprout::layout::detectLayout(bad);
+  CHECK(contains(badLayout.errors, "invalid vendor"));
+}
+
 void testOrphanEvent() {
   const std::vector<TrackSnapshot> tracks = {
       {"Orphan", 1, "", "", "evt_orphan", "action", 0, 0, 0},
@@ -691,6 +720,7 @@ int main() {
   testInvalidBankReverbSend();
   testGroupIds();
   testBankFx();
+  testExtensionFx();
   testOrphanEvent();
   testUnlabelledFolders();
   testTrackOutsideEvent();

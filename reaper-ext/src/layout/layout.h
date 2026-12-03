@@ -66,6 +66,8 @@ struct TrackSnapshot {
   std::string groupId;
   /** Canonical bank FX chain (`SPROUT_FX`) authored on an event/group folder. */
   std::string fxSpec;
+  /** Custom extension FX chain (`SPROUT_EXT_FX`) authored on an event/group folder. */
+  std::string extFxSpec;
   /** Stable event slug, or empty when the project has not been prepared yet. */
   std::string eventSlug;
   /** Stable layer id/slug, or empty when the project has not been prepared yet. */
@@ -131,10 +133,14 @@ struct LayoutLayer {
 /** One canonical core processor in an event or group bank FX chain (FX-1…FX-3). */
 using LayoutFx = metadata::FxSpec;
 
+/** One custom extension FX on an event or group (EXP-33). */
+using LayoutExtFx = metadata::ExtFxSpec;
+
 struct LayoutGroup {
   std::string id;
   std::string name;
   std::vector<LayoutFx> fx;
+  std::vector<LayoutExtFx> extFx;
   std::vector<LayoutLayer> layers;
 };
 
@@ -157,6 +163,7 @@ struct LayoutEvent {
   std::vector<LayoutLayer> layers;
   std::vector<LayoutGroup> groups;
   std::vector<LayoutFx> fx;
+  std::vector<LayoutExtFx> extFx;
   /** Project track index of the event folder; -1 when unavailable. */
   int trackIndex = -1;
 };

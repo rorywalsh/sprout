@@ -156,6 +156,55 @@ FxReport describeFx(const std::string& owner, const std::vector<metadata::FxSpec
   return report;
 }
 
+FxMatch matchProviderById(const std::string& providerId,
+                          const std::vector<FxProvider>& providers) {
+  FxMatch match;
+  match.detail = "unregistered provider \"" + providerId + "\"";
+
+  for (const FxProvider& provider : providers) {
+    if (provider.id != providerId) continue;
+    match.found = true;
+    match.provider = provider;
+    match.fidelity = provider.fidelity;
+    match.detail = provider.id;
+    break;
+  }
+
+  return match;
+}
+
+FxReport describeExtFx(const std::string& owner,
+                       const std::vector<metadata::ExtFxSpec>& chain,
+                       const std::vector<FxProvider>& providers) {
+  FxReport report;
+  std::ostringstream text;
+
+  for (const metadata::ExtFxSpec& processor : chain) {
+    const FxMatch match = matchProviderById(processor.provider, providers);
+    text << owner << ": " << processor.id << " (" << processor.vendor << "/"
+         << processor.provider << ") -> ";
+    if (!match.found) {
+      text << "unsupported (" << match.detail << ")";
+      report.unsupported += 1;
+    } else {
+      text << match.provider.id << " [" << kindName(match.provider.kind) << ", "
+           << fidelityName(match.fidelity) << "]";
+      if (!match.provider.tolerance.empty()) text << " " << match.provider.tolerance;
+      if (match.fidelity == Fidelity::Exact) {
+        report.exact += 1;
+      } else if (match.fidelity == Fidelity::Approximate) {
+        report.approximate += 1;
+      } else {
+        report.unsupported += 1;
+      }
+    }
+    text << "\n";
+  }
+
+  report.text = text.str();
+  return report;
+}
+
 std::string fidelityName(Fidelity fidelity) {
   switch (fidelity) {
     case Fidelity::Exact:

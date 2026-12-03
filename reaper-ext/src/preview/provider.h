@@ -71,6 +71,18 @@ FxMatch matchFx(const metadata::FxSpec& processor,
 FxReport describeFx(const std::string& owner, const std::vector<metadata::FxSpec>& chain,
                     const std::vector<FxProvider>& providers = defaultProviders());
 
+/**
+ * Resolve a custom provider id (for example `cabbage.sprout-lowpass`) to a
+ * registered provider. An unregistered id is unsupported and never loaded.
+ */
+FxMatch matchProviderById(const std::string& providerId,
+                          const std::vector<FxProvider>& providers = defaultProviders());
+
+/** Report custom extension FX against the registry (EXP-33). */
+FxReport describeExtFx(const std::string& owner,
+                       const std::vector<metadata::ExtFxSpec>& chain,
+                       const std::vector<FxProvider>& providers = defaultProviders());
+
 std::string fidelityName(Fidelity fidelity);
 std::string kindName(ProviderKind kind);
 

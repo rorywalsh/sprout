@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iomanip>
+#include <map>
 #include <sstream>
 #include <vector>
 
@@ -79,6 +80,54 @@ void writeFxArray(std::ostringstream& out, const std::vector<layout::LayoutFx>& 
     if (index + 1 < fx.size()) out << ',';
     out << "\n";
   }
+}
+
+/**
+ * Write the `extensions` object for custom extension FX, grouped by vendor:
+ * `{ "<vendor>": { "fx": [ { "id", "provider", "bypass"?, "params" } ] } }`.
+ * Only the provider id and declared public values are written (EXP-33).
+ */
+void writeExtensions(std::ostringstream& out, const std::vector<metadata::ExtFxSpec>& fx,
+                     const char* indent) {
+  const std::string base(indent);
+  std::map<std::string, std::vector<const metadata::ExtFxSpec*>> byVendor;
+  for (const metadata::ExtFxSpec& processor : fx) {
+    byVendor[processor.vendor].push_back(&processor);
+  }
+
+  out << "{\n";
+  std::size_t vendorIndex = 0;
+  for (const auto& entry : byVendor) {
+    out << base << "  " << jsonString(entry.first) << ": {\n";
+    out << base << "    \"fx\": [\n";
+    const auto& list = entry.second;
+    for (std::size_t index = 0; index < list.size(); index += 1) {
+      const metadata::ExtFxSpec& processor = *list[index];
+      out << base << "      {\n";
+      out << base << "        \"id\": " << jsonString(processor.id) << ",\n";
+      out << base << "        \"provider\": " << jsonString(processor.provider);
+      if (processor.bypass) {
+        out << ",\n" << base << "        \"bypass\": true";
+      }
+      out << ",\n" << base << "        \"params\": {";
+      bool firstParam = true;
+      for (const auto& param : processor.params) {
+        if (!firstParam) out << ", ";
+        firstParam = false;
+        out << jsonString(param.first) << ": " << number(param.second);
+      }
+      out << "}\n";
+      out << base << "      }";
+      if (index + 1 < list.size()) out << ',';
+      out << "\n";
+    }
+    out << base << "    ]\n";
+    out << base << "  }";
+    if (vendorIndex + 1 < byVendor.size()) out << ',';
+    out << "\n";
+    vendorIndex += 1;
+  }
+  out << base << "}";
 }
 
 std::vector<const layout::LayoutLayer*> allLayers(const layout::LayoutEvent& event) {
@@ -354,6 +403,10 @@ bool writeBankManifest(const layout::LayoutBank& bank,
         writeFxArray(groupJson, group.fx, "          ");
         groupJson << "        ]";
       }
+      if (!group.extFx.empty()) {
+        groupJson << ",\n        \"extensions\": ";
+        writeExtensions(groupJson, group.extFx, "        ");
+      }
       groupJson << "\n      }";
 
       for (const auto& layer : group.layers) {
@@ -390,6 +443,11 @@ bool writeBankManifest(const layout::LayoutBank& bank,
     }
     if (!event.groups.empty()) {
       json << "      \"groups\": [\n" << groupJson.str() << "\n      ],\n";
+    }
+    if (!event.extFx.empty()) {
+      json << "      \"extensions\": ";
+      writeExtensions(json, event.extFx, "      ");
+      json << ",\n";
     }
     json << "      \"layers\": [\n" << layerJson.str() << "      ]\n";
     json << "    }";

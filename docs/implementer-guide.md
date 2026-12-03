@@ -162,6 +162,11 @@ plugin paths or opaque state (`EXP-32`). Custom engine FX live under `extensions
 stable provider id and public parameters (`EXP-33`); a provider may be previewed by a registered
 stock/JSFX/Cabbage implementation, but the runtime contract is still the extension payload.
 
+Each `extensions.<vendor>.fx` entry is `{ "id", "provider", "bypass"?, "params" }`: `provider` is a
+stable id (for example `cabbage.sprout-lowpass`) and `params` holds only declared public values. Never
+serialise a plugin path, VST/CLAP identifier or raw state chunk, and never load a provider that is not
+in the registry.
+
 ## Codecs and audio formats
 
 Required: PCM WAV and Ogg Vorbis at 48 kHz (`BANK-4`, `BANK-10`). Optional: Opus, FLAC, MP3 — declare

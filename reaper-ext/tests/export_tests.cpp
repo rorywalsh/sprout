@@ -926,6 +926,79 @@ void testBankFxManifest() {
   std::filesystem::remove_all(directory);
 }
 
+void testExtensionFxManifest() {
+  // T084d: custom extension FX serialise a provider id and public params only,
+  // grouped under extensions.<vendor>.fx, never raw plugin state.
+  const std::filesystem::path directory = testDirectory() / "extfx";
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  layout::LayoutBank bank;
+  bank.id = "bank_ext";
+  bank.slug = "ext";
+  bank.name = "Ext";
+
+  layout::LayoutEvent action;
+  action.id = "evt_ext";
+  action.slug = "ext";
+  action.name = "Ext";
+  action.type = "action";
+
+  layout::LayoutLayer direct;
+  direct.id = "lyr_direct";
+  direct.slug = "direct";
+  direct.name = "Direct";
+  direct.mode = "audio";
+  direct.variations.push_back({"var_direct", "direct", "direct", "direct.wav", 0, 0, 1.0});
+  action.layers.push_back(direct);
+
+  layout::LayoutExtFx eventFx;
+  eventFx.id = "fx_evt";
+  eventFx.vendor = "csound";
+  eventFx.provider = "csound.grain";
+  eventFx.params["density"] = 12;
+  eventFx.bypass = true;
+  action.extFx.push_back(eventFx);
+
+  layout::LayoutGroup group;
+  group.id = "grp_far";
+  group.name = "Far";
+  layout::LayoutExtFx groupFx;
+  groupFx.id = "fx_custom";
+  groupFx.vendor = "cabbage";
+  groupFx.provider = "cabbage.sprout-lowpass";
+  groupFx.params["cutoff"] = 800;
+  groupFx.params["resonance"] = 0.5;
+  group.extFx.push_back(groupFx);
+  action.groups.push_back(group);
+
+  bank.events.push_back(action);
+
+  std::map<std::string, std::string> audio;
+  audio["ext__direct__direct"] = "audio/ext__direct__direct.wav";
+
+  std::string error;
+  CHECK(sprout::exporting::writeBankManifest(bank, directory, audio, error));
+  CHECK(error.empty());
+
+  {
+    std::ifstream stream(directory / "bank.json");
+    const std::string content((std::istreambuf_iterator<char>(stream)),
+                              std::istreambuf_iterator<char>());
+    CHECK(content.find("\"extensions\"") != std::string::npos);
+    CHECK(content.find("\"cabbage\"") != std::string::npos);
+    CHECK(content.find("\"csound\"") != std::string::npos);
+    CHECK(content.find("\"provider\": \"cabbage.sprout-lowpass\"") != std::string::npos);
+    CHECK(content.find("\"cutoff\": 800") != std::string::npos);
+    CHECK(content.find("\"bypass\": true") != std::string::npos);
+    // Only the provider id and declared values are written.
+    CHECK(content.find("VST") == std::string::npos);
+    CHECK(content.find(".dll") == std::string::npos);
+  }
+
+  std::filesystem::remove_all(directory);
+}
+
 }  // namespace
 
 int main() {
@@ -942,6 +1015,7 @@ int main() {
   testGroupAndScatterManifest();
   testMultiBankExport();
   testBankFxManifest();
+  testExtensionFxManifest();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d export check(s) failed\n", g_failures);

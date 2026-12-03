@@ -217,6 +217,124 @@ std::string serialiseFxChain(const std::vector<FxSpec>& fx) {
   return text;
 }
 
+bool isValidVendorSlug(const std::string& value) {
+  if (value.empty()) return false;
+  if (!isLower(value.front())) return false;
+  for (const char character : value) {
+    if (!isLower(character) && !isDigit(character) && character != '_') return false;
+  }
+  return true;
+}
+
+bool parseExtFxChain(const std::string& spec, std::vector<ExtFxSpec>& fx,
+                     std::vector<Issue>& issues) {
+  fx.clear();
+  if (spec.empty()) return true;
+
+  bool ok = true;
+  for (const std::string& token : splitPreserve(spec, ';')) {
+    if (token.empty()) continue;
+
+    std::vector<std::string> fields;
+    std::string current;
+    for (const char character : token) {
+      if (character == '|' && fields.size() < 4) {
+        fields.push_back(current);
+        current.clear();
+      } else {
+        current.push_back(character);
+      }
+    }
+    fields.push_back(current);
+
+    if (fields.size() != 5) {
+      report(issues, Severity::Error, kExtFxKey,
+             std::string(kExtFxKey) + " processor \"" + token +
+                 "\" must be id|vendor|provider|bypass|params");
+      ok = false;
+      continue;
+    }
+
+    ExtFxSpec parsed;
+    parsed.id = fields[0];
+    parsed.vendor = fields[1];
+    parsed.provider = fields[2];
+    if (!isValidId(parsed.id)) {
+      report(issues, Severity::Error, kExtFxKey,
+             "extension FX id \"" + parsed.id + "\" is not a valid id");
+      ok = false;
+      continue;
+    }
+    if (!isValidVendorSlug(parsed.vendor)) {
+      report(issues, Severity::Error, kExtFxKey,
+             "extension FX \"" + parsed.id + "\" has invalid vendor \"" +
+                 parsed.vendor + "\"");
+      ok = false;
+      continue;
+    }
+    if (!isValidId(parsed.provider)) {
+      report(issues, Severity::Error, kExtFxKey,
+             "extension FX \"" + parsed.id + "\" has invalid provider \"" +
+                 parsed.provider + "\"");
+      ok = false;
+      continue;
+    }
+    parsed.bypass = fields[3] == "1" || fields[3] == "true" || fields[3] == "yes";
+
+    for (const std::string& pair : splitPreserve(fields[4], ',')) {
+      if (pair.empty()) continue;
+      const std::size_t equals = pair.find('=');
+      if (equals == std::string::npos || equals == 0) {
+        report(issues, Severity::Error, kExtFxKey,
+               "extension FX \"" + parsed.id + "\" param \"" + pair +
+                   "\" must be name=value");
+        ok = false;
+        continue;
+      }
+      const std::string name = pair.substr(0, equals);
+      const std::string text = pair.substr(equals + 1);
+      char* end = nullptr;
+      const double value = std::strtod(text.c_str(), &end);
+      if (end == text.c_str() || *end != '\0' || !std::isfinite(value)) {
+        report(issues, Severity::Error, kExtFxKey,
+               "extension FX \"" + parsed.id + "\" param \"" + name + "\" value \"" +
+                   text + "\" is not a number");
+        ok = false;
+        continue;
+      }
+      parsed.params[name] = value;
+    }
+
+    fx.push_back(parsed);
+  }
+
+  return ok;
+}
+
+std::string serialiseExtFxChain(const std::vector<ExtFxSpec>& fx) {
+  std::string text;
+  for (const ExtFxSpec& processor : fx) {
+    if (!text.empty()) text.push_back(';');
+    text += processor.id;
+    text.push_back('|');
+    text += processor.vendor;
+    text.push_back('|');
+    text += processor.provider;
+    text.push_back('|');
+    text += processor.bypass ? "1" : "0";
+    text.push_back('|');
+    bool firstParam = true;
+    for (const auto& param : processor.params) {
+      if (!firstParam) text.push_back(',');
+      firstParam = false;
+      text += param.first;
+      text.push_back('=');
+      text += numberText(param.second);
+    }
+  }
+  return text;
+}
+
 void parseBank(const Fields& fields, BankMetadata& bank, std::vector<Issue>& issues) {
   bank = BankMetadata{};
 

@@ -140,6 +140,7 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Group | `SPROUT_GROUP_ID` | Stable group id used by `layer.groupId` |
 | Group | `SPROUT_GROUP_ID` | Stable generated id for a group folder, unique within the event |
 | Event/Group | `SPROUT_FX` | Canonical bank FX chain: `id\|type\|bypass\|k=v,k=v` per processor, `;` between processors |
+| Event/Group | `SPROUT_EXT_FX` | Custom extension FX: `id\|vendor\|provider\|bypass\|k=v,k=v` per processor, `;` between processors |
 | Layer | `SPROUT_LAYER_ID` | Stable generated id, unique within the event |
 | Layer | `SPROUT_LAYER_SLUG` | Stable export slug, unique within the event |
 | Layer | `SPROUT_PLAYLIST_MODE` | `random`, `shuffle`, `round_robin` or `concurrent` |
@@ -179,9 +180,14 @@ Preview maps each canonical processor to a registered preview provider and repor
 (fidelity and tolerance) in the Sprout console. The built-in registry is versioned and content-hash
 pinned: it covers the nine core types with stock REAPER approximations (ReaEQ for filters and gain,
 ReaComp for compression, ReaDelay for delay), and a registered JSFX or Cabbage provider can override a
-type at higher fidelity. Unknown types and extension FX are reported `unsupported` and never guessed;
-arbitrary VST/CLAP plugins are never used (EXP-18, EXP-32, EXP-33). The folder's own REAPER plugin
-remains the audible preview representation.
+type at higher fidelity. Unknown types are reported `unsupported` and never guessed; arbitrary
+VST/CLAP plugins are never used (EXP-18, EXP-32, EXP-33). The folder's own REAPER plugin remains the
+audible preview representation.
+
+Custom extension FX are declared in `SPROUT_EXT_FX` on the event or group folder and exported under
+`extensions.<vendor>.fx` as a provider id plus declared public parameters — never a plugin path,
+VST/CLAP id or raw plugin state (EXP-33). Preview resolves the provider id through the same registry
+and reports its fidelity; an unregistered provider is reported `unsupported` and is never loaded.
 
 **Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank, event and
 group ids, writes the bank name from the track name, and defaults a missing event type to `action`
@@ -275,10 +281,10 @@ previous set untouched.
 The native gate checks manifest parseability, non-empty events and 48 kHz WAV headers. The manifest
 now covers bank parameters, groups (`groups[]` plus `layer.groupId`) and scatter layers; a scatter
 layer's `duration` is the event span (its segment range for a timeline, the content end for an
-action), matching preview. Event and group FX are written as `event.fx` / `groups[].fx`; the FX
-inspector is T084b and the preview-provider registry is T084c, with custom extension FX in T084d.
-Wiring the shared conformance validator into the gate is still pending T073. Unsupported layouts block
-with a message rather than writing a partial bundle.
+action), matching preview. Event and group FX are written as `event.fx` / `groups[].fx`, and custom
+extension FX under `extensions.<vendor>.fx` (the FX inspector is T084b, the preview-provider registry
+T084c and custom extension FX T084d). Wiring the shared conformance validator into the gate is still
+pending T073. Unsupported layouts block with a message rather than writing a partial bundle.
 
 A successful export also writes `<destination>/sprout-export-report.txt`: tool version, timestamp,
 destination, format, set totals, per-bank events/layers/variations/segments, voice budget, size,

@@ -238,6 +238,50 @@ void testFxChainRoundTrip() {
   CHECK(contains(issues, "is not a number"));
 }
 
+void testExtFxChainRoundTrip() {
+  using namespace sprout::metadata;
+
+  CHECK(isValidVendorSlug("cabbage"));
+  CHECK(isValidVendorSlug("csound"));
+  CHECK(isValidVendorSlug("my_vendor2"));
+  CHECK(!isValidVendorSlug("Cabbage"));
+  CHECK(!isValidVendorSlug("my-vendor"));
+  CHECK(!isValidVendorSlug(""));
+
+  std::vector<ExtFxSpec> fx;
+  std::vector<Issue> issues;
+  CHECK(parseExtFxChain(
+      "fx_custom|cabbage|cabbage.sprout-lowpass|0|cutoff=800,resonance=0.5;"
+      "fx_other|csound|csound.grain|1|density=12",
+      fx, issues));
+  CHECK(issues.empty());
+  CHECK(fx.size() == 2);
+  CHECK(fx[0].id == "fx_custom");
+  CHECK(fx[0].vendor == "cabbage");
+  CHECK(fx[0].provider == "cabbage.sprout-lowpass");
+  CHECK(!fx[0].bypass);
+  CHECK(fx[0].params.at("cutoff") == 800);
+  CHECK(fx[1].vendor == "csound");
+  CHECK(fx[1].bypass);
+  CHECK(fx[1].params.at("density") == 12);
+
+  const std::string serialised = serialiseExtFxChain(fx);
+  CHECK(serialised ==
+        "fx_custom|cabbage|cabbage.sprout-lowpass|0|cutoff=800,resonance=0.5;"
+        "fx_other|csound|csound.grain|1|density=12");
+
+  fx.clear();
+  issues.clear();
+  CHECK(!parseExtFxChain(
+      "fx_bad|BadVendor|provider|0|x=1;"
+      "fx_bad2|cabbage|bad provider|0|x=1;"
+      "fx_bad3|cabbage|provider|0|x=nope",
+      fx, issues));
+  CHECK(contains(issues, "invalid vendor"));
+  CHECK(contains(issues, "invalid provider"));
+  CHECK(contains(issues, "is not a number"));
+}
+
 }  // namespace
 
 int main() {
@@ -249,6 +293,7 @@ int main() {
   testSegmentValidation();
   testBankValidation();
   testFxChainRoundTrip();
+  testExtFxChainRoundTrip();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d metadata check(s) failed\n", g_failures);

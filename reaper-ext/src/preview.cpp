@@ -224,22 +224,31 @@ double eventContentEnd(const layout::LayoutEvent& event) {
   return end;
 }
 
-/** Map the event's and its groups' canonical FX to preview providers. */
+/** Map the event's and its groups' canonical and extension FX to providers. */
 FxReport eventFxReport(const layout::LayoutEvent& event) {
   FxReport total;
-  const auto add = [&total](const std::string& owner,
-                            const std::vector<metadata::FxSpec>& chain) {
-    if (chain.empty()) return;
-    const FxReport part = describeFx(owner, chain);
+  const auto merge = [&total](const FxReport& part) {
     total.text += part.text;
     total.exact += part.exact;
     total.approximate += part.approximate;
     total.unsupported += part.unsupported;
   };
+  const auto add = [&merge](const std::string& owner,
+                            const std::vector<metadata::FxSpec>& chain) {
+    if (!chain.empty()) merge(describeFx(owner, chain));
+  };
+  const auto addExt = [&merge](const std::string& owner,
+                               const std::vector<metadata::ExtFxSpec>& chain) {
+    if (!chain.empty()) merge(describeExtFx(owner, chain));
+  };
 
-  add("event \"" + event.name + "\"", event.fx);
+  const std::string eventOwner = "event \"" + event.name + "\"";
+  add(eventOwner, event.fx);
+  addExt(eventOwner, event.extFx);
   for (const auto& group : event.groups) {
-    add("group \"" + group.name + "\"", group.fx);
+    const std::string groupOwner = "group \"" + group.name + "\"";
+    add(groupOwner, group.fx);
+    addExt(groupOwner, group.extFx);
   }
   return total;
 }

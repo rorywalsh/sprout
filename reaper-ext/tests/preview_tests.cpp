@@ -175,6 +175,42 @@ void testProviderPreference() {
   CHECK(fidelityName(match.fidelity) == "exact");
 }
 
+void testExtensionFxProviders() {
+  using namespace sprout::preview;
+
+  sprout::metadata::ExtFxSpec ext;
+  ext.id = "fx_custom";
+  ext.vendor = "cabbage";
+  ext.provider = "cabbage.sprout-lowpass";
+  ext.params["cutoff"] = 800;
+
+  // An unregistered provider is unsupported and never loaded.
+  const FxReport unregistered = describeExtFx("group \"Far\"", {ext});
+  CHECK(unregistered.unsupported == 1);
+  CHECK(unregistered.exact == 0);
+  CHECK(unregistered.text.find("unsupported") != std::string::npos);
+
+  // A registered provider resolves by id and reports its fidelity.
+  std::vector<FxProvider> providers = defaultProviders();
+  FxProvider cabbage;
+  cabbage.id = "cabbage.sprout-lowpass";
+  cabbage.kind = ProviderKind::Cabbage;
+  cabbage.canonicalType = "lowpass";
+  cabbage.fidelity = Fidelity::Exact;
+  cabbage.loadName = "cabbage:lowpass";
+  cabbage.contentHash = computeProviderHash(cabbage);
+  providers.push_back(cabbage);
+
+  const FxMatch match = matchProviderById("cabbage.sprout-lowpass", providers);
+  CHECK(match.found);
+  CHECK(match.fidelity == Fidelity::Exact);
+
+  const FxReport registered = describeExtFx("group \"Far\"", {ext}, providers);
+  CHECK(registered.exact == 1);
+  CHECK(registered.unsupported == 0);
+  CHECK(registered.text.find("cabbage.sprout-lowpass") != std::string::npos);
+}
+
 }  // namespace
 
 int main() {
@@ -186,6 +222,7 @@ int main() {
   testProviderReport();
   testProviderHashPinning();
   testProviderPreference();
+  testExtensionFxProviders();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d preview check(s) failed\n", g_failures);

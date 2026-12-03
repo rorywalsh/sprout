@@ -20,6 +20,10 @@ inline constexpr const char* kGroupIdKey = "SPROUT_GROUP_ID";
 // Canonical bank FX chain on an event/group folder: `id|type|bypass|k=v,k=v`
 // per processor, processors separated by `;` (EXP-31, EXP-32).
 inline constexpr const char* kFxKey = "SPROUT_FX";
+// Custom extension FX on an event/group folder:
+// `id|vendor|provider|bypass|k=v,k=v` per processor, separated by `;`
+// (EXP-33). Only a stable provider id and declared public values are stored.
+inline constexpr const char* kExtFxKey = "SPROUT_EXT_FX";
 inline constexpr const char* kVariationIdKey = "SPROUT_VARIATION_ID";
 inline constexpr const char* kVariationSlugKey = "SPROUT_VARIATION_SLUG";
 inline constexpr const char* kVariationWeightKey = "SPROUT_VARIATION_WEIGHT";
@@ -76,6 +80,28 @@ bool parseFxChain(const std::string& spec, std::vector<FxSpec>& fx,
 
 /** Encode a canonical chain in the same `SPROUT_FX` format. */
 std::string serialiseFxChain(const std::vector<FxSpec>& fx);
+
+/** One custom extension FX descriptor (EXP-33): provider id plus public params. */
+struct ExtFxSpec {
+  std::string id;
+  std::string vendor;
+  std::string provider;
+  bool bypass = false;
+  std::map<std::string, double> params;
+};
+
+/** Schema vendor slug: lowercase letter, then lowercase/digit/underscore. */
+bool isValidVendorSlug(const std::string& value);
+
+/**
+ * Decode `SPROUT_EXT_FX`: `id|vendor|provider|bypass|k=v,k=v` per processor,
+ * separated by `;`. Invalid processors are reported and skipped (EXP-33).
+ */
+bool parseExtFxChain(const std::string& spec, std::vector<ExtFxSpec>& fx,
+                     std::vector<Issue>& issues);
+
+/** Encode a custom chain in the same `SPROUT_EXT_FX` format. */
+std::string serialiseExtFxChain(const std::vector<ExtFxSpec>& fx);
 
 struct BankMetadata {
   std::string id;

@@ -130,6 +130,10 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.eventId = extensionString(track, metadata::kEventIdKey);
     snapshot.eventType = extensionString(track, metadata::kEventTypeKey);
     snapshot.eventSlug = extensionString(track, metadata::kEventSlugKey);
+    snapshot.defaultCrossfadeSec = parseDouble(
+        extensionString(track, metadata::kDefaultCrossfadeKey), 0.05);
+    snapshot.edgeFadeSec =
+        parseDouble(extensionString(track, metadata::kEdgeFadeKey), 0.005);
     snapshot.groupId = extensionString(track, metadata::kGroupIdKey);
     snapshot.fxSpec = extensionString(track, metadata::kFxKey);
     snapshot.extFxSpec = extensionString(track, metadata::kExtFxKey);

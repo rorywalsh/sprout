@@ -19,7 +19,6 @@
 
 #include "layout/layout.h"
 #include "metadata/metadata.h"
-#include "preview.h"
 #include "reaper_api.h"
 
 namespace sprout::properties_ui {
@@ -174,15 +173,6 @@ std::vector<ItemRef> playlistItems(MediaTrack* track) {
   return items;
 }
 
-std::string previewNote(const char* prefix) {
-  std::string message = prefix;
-  if (preview::isActive()) {
-    const preview::PreviewResult result = preview::restart();
-    message += result.ok ? " Preview restarted." : " " + result.message;
-  }
-  return message;
-}
-
 #ifndef _WIN32
 
 Result editPlaylistText(MediaTrack* track) {
@@ -267,7 +257,7 @@ Result editPlaylistText(MediaTrack* track) {
   std::string message = "Sprout: playlist properties updated (" +
                         std::to_string(items.size()) + " variation(s))";
   if (truncated) message += "; only the first 12 lanes were edited";
-  return {true, previewNote((message + ".").c_str())};
+  return {true, message + "."};
 }
 
 Result editScatterText(MediaTrack* track) {
@@ -339,7 +329,7 @@ Result editScatterText(MediaTrack* track) {
     setTrackString(track, keys[index], values[index]);
   }
 
-  return {true, previewNote("Sprout: scatter properties updated.")};
+  return {true, "Sprout: scatter properties updated."};
 }
 
 #else  // _WIN32
@@ -1134,10 +1124,8 @@ Result editPlaylistDialog(MediaTrack* track) {
       }
     }
 
-    message = previewNote(
-        ("Sprout: playlist properties updated (" +
-         std::to_string(dialog.variations.size()) + " variation(s)).")
-            .c_str());
+    message = "Sprout: playlist properties updated (" +
+              std::to_string(dialog.variations.size()) + " variation(s)).";
     return true;
   };
 
@@ -1210,7 +1198,7 @@ Result editScatterDialog(MediaTrack* track) {
     }
     setTrackString(track, metadata::kScatterAvoidRepeatKey,
                    dialog.checkboxValue ? "1" : "0");
-    message = previewNote("Sprout: scatter properties updated.");
+    message = "Sprout: scatter properties updated.";
     return true;
   };
 
@@ -1494,7 +1482,7 @@ Result editBankFx(MediaTrack* track) {
     return {true, "Sprout: bank FX unchanged."};
   }
   setTrackString(track, metadata::kFxKey, serialised);
-  return {true, previewNote("Sprout: bank FX updated.")};
+  return {true, "Sprout: bank FX updated."};
 }
 
 Result editBank(MediaTrack* track) {

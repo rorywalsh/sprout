@@ -1,0 +1,32 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "fixture_segment_jump",
+  "name": "Segment jump / pitches",
+  "events": [
+    {
+      "id": "evt_pitches",
+      "name": "Pitches",
+      "type": "timeline",
+      "duration": 20,
+      "startSegmentId": "seg_a",
+      "defaultCrossfadeSec": 2,
+      "edgeFadeSec": 0.01,
+      "segments": [
+        { "id": "seg_a", "name": "A 220 Hz", "start": 0, "end": 5, "loop": true },
+        { "id": "seg_b", "name": "B 330 Hz", "start": 5, "end": 10, "loop": true },
+        { "id": "seg_c", "name": "C 440 Hz", "start": 10, "end": 15, "loop": true },
+        { "id": "seg_d", "name": "D 660 Hz", "start": 15, "end": 20, "loop": true }
+      ],
+      "layers": [
+        {
+          "id": "lyr_pitches",
+          "name": "Pitches",
+          "startTime": 0,
+          "duration": 20,
+          "audio": "audio/pitches.wav"
+        }
+      ]
+    }
+  ]
+}

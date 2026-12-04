@@ -80,9 +80,9 @@ the event master chain.
 
 **Where you put an effect decides who applies it.** Layer-track, item and take FX are baked into the
 exported audio. Group-folder FX become bank group FX, and event-folder FX become bank master FX; those
-are written to the bank and skipped during the bounce, so the game engine applies them. Preview keeps
-both audible. Put an effect on the layer/take when it is part of the recorded sound; put it on the
-group/event folder when the engine should apply it.
+are written to the bank and skipped during the bounce, so the game engine applies them. Put an effect
+on the layer/take when it is part of the recorded sound; put it on the group/event folder when the
+engine should apply it.
 
 Supported v1 effects: gain, lowpass, highpass, bandpass, peaking, lowshelf, highshelf, compressor and
 delay. Effects are processed in the order you arrange them. A processor can be bypassed without
@@ -90,13 +90,11 @@ deleting its settings. Use **Sprout: Bank FX...** on the event or group folder t
 reorder these processors without touching JSON. Custom engine FX must be registered with the
 project/provider list; arbitrary VST or CLAP plugins are not used as bank FX.
 
-Preview maps each processor to a registered stock, JSFX or Cabbage provider, then checks the folder's
-actual plugin against it and reports — in the Sprout console — whether it is `present`, `missing` (it
-names the plugin to add) or `unsupported`, with the provider's fidelity (`exact` or `approximate`) and
-tolerance. It also flags any folder plugin that is not a registered provider. Nothing is loaded
-automatically and your project is not changed, so put the matching plugin on the event or group folder
-for the preview to sound like the bank. Check the report when a preview sounds different from what the
-bank describes; an unsupported processor is not a faithful preview.
+The canonical processor list is exported with the bank. The provider registry remains the basis for
+the future **Sprout Preview plugin**, which will map each processor to a registered stock, JSFX or
+Cabbage provider and report fidelity. The REAPER extension itself does not load or audition plugins.
+Custom engine FX must still be registered with the project/provider list; arbitrary VST or CLAP
+plugins are not used as bank FX.
 
 **Parameter sliders** let the game drive a property while the sound plays. A parameter targets one
 scope — bank, event, layer, group or effect — and one property. Examples: layer gain, event pan, FX
@@ -112,24 +110,15 @@ Parameters can also carry an **envelope** that maps their value or time onto the
 Outside its points an envelope holds its first or last value. Envelopes never rewind when a segment
 loops, so evolving beds keep evolving.
 
-## Previewing in REAPER
+## Auditioning
 
-The native extension auditions an event inside your project instead of starting a second player.
+The REAPER extension is for authoring and export, not playback. It does not start a second player,
+create preview tracks or change your transport. Use **Sprout: Inspect layout** and **Prepare stable
+IDs** while authoring, then **Export banks...** to publish a bundle.
 
-- **Isolate** mutes everything outside the selected event folder and restores your mute state when you
-  stop. Buses and returns keep their state.
-- **Space starts preview** when a track inside an event is selected and the transport is stopped.
-  The same key ends preview while it is active. The preview action's toolbar button lights while
-  preview is active.
-- **Loop** repeats the active segment.
-- **Switch variations** during a playlist event follows the same weighted/cooldown choice the game
-  runtime will make.
-- **Scatter preview** creates one item per scheduled spawn, with the same seed the runtime will use,
-  so what you hear is what the runtime will schedule.
-- **Jumps** and non-reproducible parameter targets are previewed by rendering the relevant segments;
-  the preview reports anything it had to approximate.
-
-Preview never edits your project permanently: no leftover items, tracks or undo steps after stopping.
+Real-time auditioning will be handled by the separate **Sprout Preview plugin**, which loads an
+exported bundle and runs the same playback rules as the reference runtime. Until that plugin is
+available, use the Web Audio player (`pnpm demo`) with an exported bundle.
 
 ## Exporting
 

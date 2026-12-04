@@ -439,6 +439,8 @@ void testSegmentProject() {
   };
   tracks[1].eventSlug = "adaptive-music";
   tracks[1].startSegmentId = "seg_intro";
+  tracks[1].defaultCrossfadeSec = 0.2;
+  tracks[1].edgeFadeSec = 0.015;
   tracks[1].segments["R1"] = {"seg_intro", "0"};
   tracks[1].segments["R2"] = {"seg_bed", "1"};
   tracks[1].segments["R3"] = {"seg_outro", "0"};
@@ -473,6 +475,8 @@ void testSegmentProject() {
   CHECK(event.segments[2].id == "seg_outro");
   CHECK(event.segments[2].start == 18);
   CHECK(event.slug == "adaptive-music");
+  CHECK(event.defaultCrossfadeSec == 0.2);
+  CHECK(event.edgeFadeSec == 0.015);
   CHECK(event.layers.size() == 2);
   CHECK(event.layers[0].mode == "audio");
   CHECK(event.layers[0].slug == "pad");

@@ -1,8 +1,7 @@
 # Sprout REAPER extension
 
 Native C++ front-end (plan.md §8.1). It registers a Sprout browser, layout inspector and creation
-actions, and opens a dockable window. Metadata round-trip, layers, preview and export follow in
-T068–T086.
+actions, and opens a dockable window. Metadata round-trip, layers and export follow in T068–T086.
 
 ## Build
 
@@ -133,6 +132,8 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Event | `SPROUT_EVENT_ID` | Stable generated id, unique within its bank |
 | Event | `SPROUT_EVENT_TYPE` | `action` or `timeline` |
 | Event | `SPROUT_EVENT_SLUG` | Stable export slug, unique within the bank |
+| Event | `SPROUT_EVENT_DEFAULT_CROSSFADE` | Jump crossfade in seconds (default 0.05; `0` = hard switch) |
+| Event | `SPROUT_EVENT_EDGE_FADE` | Click-safe edge fade in seconds, 0..0.1 (default 0.005) |
 | Event | `SPROUT_START_SEGMENT` | Segment id the timeline starts in |
 | Event | `SPROUT_SEGMENT_ID:<guid>` | Segment id for the region with that GUID (braces stripped) |
 | Event | `SPROUT_SEGMENT_LOOP:<guid>` | `0` or `1` for that region |
@@ -176,23 +177,10 @@ accepts `add <type>`, `edit <n>`, `remove <n>`, `up <n>`, `down <n>`, `clear` an
 processor prompts for its type and legal parameters. The chain is stored as `SPROUT_FX` and exported
 as `event.fx` or `groups[].fx`; it is skipped during the bounce.
 
-Preview maps each canonical processor to a registered preview provider and reports the result
-(fidelity and tolerance) in the Sprout console. The built-in registry is versioned and content-hash
-pinned: it covers the nine core types with stock REAPER approximations (ReaEQ for filters and gain,
-ReaComp for compression, ReaDelay for delay), and a registered JSFX or Cabbage provider can override a
-type at higher fidelity. Unknown types are reported `unsupported` and never guessed; arbitrary
-VST/CLAP plugins are never used (EXP-18, EXP-32, EXP-33).
-
-Preview then checks each event/group folder's **actual** REAPER FX names against the registry and
-reports every processor as `present` (with the matched plugin), `missing` (naming the plugin to add) or
-`unsupported`, and flags any folder FX that match no registered provider. It only reads FX names: it
-never auto-loads a plugin and never modifies the project (EXP-19). The folder's registered plugin is
-the audible preview representation.
-
-Custom extension FX are declared in `SPROUT_EXT_FX` on the event or group folder and exported under
-`extensions.<vendor>.fx` as a provider id plus declared public parameters — never a plugin path,
-VST/CLAP id or raw plugin state (EXP-33). Preview resolves the provider id through the same registry
-and reports its fidelity; an unregistered provider is reported `unsupported` and is never loaded.
+The canonical chain is exported verbatim. The provider registry and its fidelity metadata are
+retained as the basis for the future Sprout Preview plugin; the REAPER extension itself does not load
+or audition plugins (EXP-18, EXP-32, EXP-33). Unknown types are reported `unsupported` and never
+guessed; arbitrary VST/CLAP plugins are never used.
 
 **Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank, event and
 group ids, writes the bank name from the track name, and defaults a missing event type to `action`
@@ -260,7 +248,7 @@ master FX and track sends.
 `groups[].fx` / `event.fx` and are **not** baked, so the bounce is dry and an effect is never applied
 twice. The canonical chain is declared in `SPROUT_FX` on the event or group folder track as
 `id|type|bypass|k=v,k=v` per processor, processors separated by `;` (for example
-`fx_lp|lowpass|0|cutoffHz=800,q=0.707`). The REAPER plugin on the folder is only a preview
+`fx_lp|lowpass|0|cutoffHz=800,q=0.707`). The REAPER plugin on the folder is only an authoring
 representation; export reads the declared chain, never the plugin's state (EXP-32). A folder track
 carrying a REAPER plugin but no `SPROUT_FX` therefore exports no bank FX. FX on a **bank** folder have
 no v1 scope and block export.
@@ -287,9 +275,8 @@ The gate checks every staged bank (manifest parseability, non-empty events, 48 k
 the set as a whole (case-insensitive slug and cross-bank `bankId` uniqueness) before the atomic swap.
 The manifest now covers bank parameters, groups (`groups[]` plus `layer.groupId`) and scatter layers; a scatter
 layer's `duration` is the event span (its segment range for a timeline, the content end for an
-action), matching preview. Event and group FX are written as `event.fx` / `groups[].fx`, and custom
-extension FX under `extensions.<vendor>.fx` (the FX inspector is T084b, the preview-provider registry
-T084c and custom extension FX T084d). Wiring the shared conformance validator into the gate is still
+action), matching the bank model. Event and group FX are written as `event.fx` / `groups[].fx`, and custom
+extension FX under `extensions.<vendor>.fx` (the FX inspector is T084b, the provider registry T084c and custom extension FX T084d). Wiring the shared conformance validator into the gate is still
 pending T073. Unsupported layouts block with a message rather than writing a partial bundle.
 
 A successful export also writes `<destination>/sprout-export-report.txt`: tool version, timestamp,
@@ -305,79 +292,17 @@ bundle. Everything downstream of REAPER's PCM decode is pure — the WAV writer,
 verifies that two bundles generated from the same source tree match byte-for-byte, audio included.
 REAPER's own decode is pinned to a documented minimum version; see plan.md §8.5.
 
-## Preview conduct (T075)
+## Auditioning
 
-Preview uses REAPER's transport; it does not create a second player:
+The REAPER extension is **authoring and export only**. It does not preview events: there are no
+transport hooks, temporary preview tracks, deck playback or live crossfades. Use **Sprout: Inspect
+layout**, **Sprout: Prepare stable IDs**, **Sprout: Render bank to staging** and **Sprout: Export
+banks...** to verify a project.
 
-1. Select a track inside the event to preview.
-2. Run **Sprout: Preview event**.
-   - Tracks belonging to every other event are muted; the target event folder is unmuted.
-   - Non-event tracks (buses, returns, reference tracks) are never touched.
-   - For a timeline event, the loop range and cursor move to its start segment.
-   - For an action event, the loop covers the event's content span so the preview is audible.
-   - If transport is stopped, preview starts playback automatically.
-3. Use **Sprout: Preview jump to region** to loop/seek to the selected region, or to the region under
-   the edit cursor. With no region it returns to the event's start segment.
-4. Run **Sprout: Stop preview** to restore every mute, the previous loop range, repeat state and
-   cursor; playback is stopped if preview started it.
-
-Pressing Space with a track inside an event selected starts the preview when the transport is
-stopped, so the usual transport key auditions the event without a separate command. The same Space
-(REAPER's **Transport: Play/Stop** or **Transport: Play**) ends the preview and restores every mute,
-loop and cursor while it is active. This hook is keyboard-only, so the transport Play button keeps its
-normal behaviour. The preview action is registered as a toggle, so a REAPER toolbar button stays lit
-while a preview is active and turns off when preview ends. Starting playback again does not restart
-preview.
-
-Preview identifies events structurally, exactly like the inspector: a depth-1 folder inside a bank is
-an event even when it has no `SPROUT_EVENT_ID` yet. Stable IDs are required for export, not for
-preview.
-
-The console reports the event name, how many other tracks were isolated, the loop range and whether
-playback started. If you see no change, check that the selected track is inside an event and that the
-console line is not an error.
-
-Playlist layers are switched from the shared C++ selection model on every loop pass: weights,
-cooldown and `avoidImmediateRepeat` come from the layer/variation `P_EXT` keys above. The active
-fixed lane changes to the selected variation and the console logs the pick, for example:
-
-```
-Sprout: playlist "Footsteps", layer cooldown 1.00 s: soft x2.00 / 1.00 s, medium x1.00 / 1.50 s, hard x1.00 / 1.00 s
-Sprout: preview pass 2 at 0.80 s, layer "Footsteps" -> hard
-Sprout: preview pass 3 at 1.60 s, layer "Footsteps" -> medium
-```
-
-Cooldown is measured from each variation's last start. A cooldown shorter than the loop span cannot
-prevent the next pass, and when every candidate is still cooling the shared model ignores the
-cooldown (PLA-9); the pass log then ends with
-`(cooldown override: all candidates cooling)`. The startup line shows the effective cooldown for
-every variation, so it is easy to see whether an override is being applied.
-
-In `shuffle`, each variation is dealt once per cycle, so a cooldown may not change the audible order
-until the cycle wraps. Use `random` mode with a cooldown longer than the loop span to hear the
-cooldown directly.
-
-Lane play states are saved on preview start and restored on stop. `concurrent` playlists keep all
-variations playing.
-
-Scatter layers are **realised**: the authored pool items are muted, the shared scatter planner runs
-for the current pass and one temporary item is placed per spawn with its pan, gain and pitch. The
-console logs every spawn. **Sprout: Preview scatter settings...** changes the preview seed and spawn
-rate and re-realises immediately; rate 0 produces no items and the layer is silent. Stopping preview
-deletes every realised item and restores the pool mutes.
-
-### Preview render (T078)
-
-Preview escalates only as far as the event needs: **conduct** (REAPER transport, isolation, loop, lane
-switching) for actions and simple timelines, **realise** (scatter items), then **render** for
-crossfaded jumps and for parameters that cannot be mapped to a live REAPER control. The portable
-renderer plans the segment window, derives a cache key from `(segment, parameter-set, seed)`, and
-applies an equal-power crossfade so a jump is click-free (asserted by the discontinuity test). Preview
-also logs the residual approximations it always makes: no 3D placement, bank FX approximated through
-the provider registry, and playlist cooldown/shuffle state from a fresh seed.
-
-Wiring the REAPER render/playback path for crossfaded jumps and non-mappable parameters is the
-remaining step (T078).
+Real-time auditioning will be provided by the separate **Sprout Preview plugin**, which consumes the
+exported bundle and runs the same playback rules as the reference runtime. The portable
+`src/preview/` provider and render cores and their tests remain in the repository as the seed
+for that plugin, but the REAPER extension no longer drives REAPER's transport for preview.
 
 ### Track context menu
 
@@ -388,14 +313,12 @@ Right-click a layer track in the track control panel to edit its runtime setting
   selector; **Use layer cooldown** leaves that variation inheriting the layer value.
 - **Sprout: Scatter properties...** — spawn rate, rate jitter, max count/concurrent, pan spread,
   gain/pitch randomisation, cooldown and avoid-repeat.
-- **Sprout: Preview event** / **Sprout: Stop preview** — when the track is inside an event.
 
 The same dialogs are available under **Extensions > Sprout**. On Windows they are slider windows:
 drag a trackbar or type an exact value in its number field, then **Apply**. **Revert** restores the
 values from when the window opened; **Close** discards changes. Values are validated before anything
-is written and changes go straight to `P_EXT`. If a preview is running it restarts so the new
-playlist or scatter settings apply immediately. Without an active preview the edits simply update
-the project for the next run.
+is written and changes go straight to `P_EXT`, ready for the next export or for the future
+Sprout Preview plugin.
 
 macOS currently uses the text prompt for the same fields (slider parity is tracked as T077c).
 
@@ -443,7 +366,8 @@ invalid or duplicated, and when a layer has no audio or a lane has more than one
 `test-project/sprout-timeline.rpp` is a four-stem timeline event built this way; open it and run
 **Sprout: Inspect layout** to see four layers. `test-project/sprout-layout.rpp` shows the playlist
 case, with three variations in fixed lanes on one layer. `test-project/sprout-segments.rpp` focuses
-on a three-segment timeline graph with a loop and a gap.
+on a three-segment timeline graph with a loop and a gap; `test-project/sprout-segment-jump.rpp` maps
+four 5 s pitch sections to jump-target segments.
 
 ## Layout
 

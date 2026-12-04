@@ -100,6 +100,9 @@ struct TrackSnapshot {
   bool scatterAvoidRepeat = true;
   /** Raw `SPROUT_PARAM_reverbSend` value from P_EXT. */
   std::string bankReverbSend;
+  /** Event jump timing in seconds (EVT-11, EVT-12). */
+  double defaultCrossfadeSec = 0.05;
+  double edgeFadeSec = 0.005;
 };
 
 struct LayoutLayer {
@@ -161,6 +164,9 @@ struct LayoutEvent {
   std::string name;
   std::string type;
   std::string startSegmentId;
+  /** Jump crossfade and click-safe edge fade in seconds (EVT-11, EVT-12). */
+  double defaultCrossfadeSec = 0.05;
+  double edgeFadeSec = 0.005;
   std::vector<LayoutSegment> segments;
   std::vector<LayoutLayer> layers;
   std::vector<LayoutGroup> groups;

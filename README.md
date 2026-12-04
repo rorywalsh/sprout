@@ -3,7 +3,7 @@
 Sprout is an engine-agnostic interactive audio bank format and toolchain. A sound designer authors
 events in REAPER; export produces a **bundle** — `bank.json` plus audio — that any conforming runtime
 can play. Sprout ships a Web Audio reference runtime, a validator and a native REAPER extension
-(authoring, preview, export).
+(authoring, inspection, export).
 
 A bank is a blueprint, not a player: the game never needs REAPER, only a small runtime
 adapter.
@@ -20,8 +20,9 @@ adapter.
 
 Working: the v1.0.0 schema (tag `schema-v1.0.0`), the validator, the Web Audio reference runtime,
 the player demo, the conformance runner with its adapter protocol, and the native REAPER extension
-with authoring, preview and multi-bank export. Not yet: preview render escalation (T078), the native
-conformance adapter (T079), the external designer trial (T081) and the CsoundUnity adapter (P7).
+with authoring, inspection and multi-bank export. Not yet: real-time auditioning (moving to a
+separate Sprout Preview plugin), the native conformance adapter (T079), the external designer trial
+(T081) and the CsoundUnity adapter (P7).
 `tasks.md` is the source of truth for what exists **and what is next** (follow the first unchecked
 task); `plan.md` §10 gives the milestone exit criteria.
 
@@ -119,7 +120,7 @@ document is stale.
 | `packages/player/`       | Web Audio reference runtime and observation log                |
 | `conformance/`           | Fixture bundles, expected observations and the runner          |
 | `tools/make-fixtures/`   | Deterministic test-audio synthesis                             |
-| `reaper-ext/`            | Native C++ REAPER extension (authoring, preview, export)       |
+| `reaper-ext/`            | Native C++ REAPER extension (authoring, inspection, export)    |
 | `docs/`                  | Designer guide, implementer guide, property reference and codes |
 
 ## Licence

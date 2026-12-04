@@ -419,6 +419,16 @@ preview audio mechanism is Q21/Q22, both proposed with defaults.
 
 ### 8.3 Preview architecture — conduct, realise, render
 
+> **Status update (after T078):** the REAPER-transport preview described in this section was removed.
+> Extensions do not get an audio callback or a second playhead, and mutating items, tracks and
+> automation during playback was not reliable enough for sample-accurate crossfades. The REAPER
+> extension is now authoring/inspection/export only. Real-time auditioning moves to a separate Sprout
+> Preview plugin (tasks T094–T097), which loads an exported bundle and runs the shared playback model
+> with its own audio callback. The portable preview core described below remains the seed for that
+> plugin.
+
+
+
 Preview is REAPER's transport plus the minimum extension work an event needs (D14). It is not a
 second player, and none of it touches the bank.
 

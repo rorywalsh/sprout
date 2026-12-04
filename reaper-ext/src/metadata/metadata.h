@@ -14,6 +14,10 @@ inline constexpr const char* kBankNameKey = "SPROUT_BANK_NAME";
 inline constexpr const char* kEventIdKey = "SPROUT_EVENT_ID";
 inline constexpr const char* kEventTypeKey = "SPROUT_EVENT_TYPE";
 inline constexpr const char* kEventSlugKey = "SPROUT_EVENT_SLUG";
+// Event-level jump timing (EVT-11, EVT-12). Values are seconds; absent keys use
+// the schema defaults (0.05 s crossfade, 0.005 s edge fade).
+inline constexpr const char* kDefaultCrossfadeKey = "SPROUT_EVENT_DEFAULT_CROSSFADE";
+inline constexpr const char* kEdgeFadeKey = "SPROUT_EVENT_EDGE_FADE";
 inline constexpr const char* kLayerIdKey = "SPROUT_LAYER_ID";
 inline constexpr const char* kLayerSlugKey = "SPROUT_LAYER_SLUG";
 inline constexpr const char* kGroupIdKey = "SPROUT_GROUP_ID";

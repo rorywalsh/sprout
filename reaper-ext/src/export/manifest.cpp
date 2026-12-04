@@ -418,6 +418,13 @@ bool writeBankManifest(const layout::LayoutBank& bank,
     json << "      \"id\": " << jsonString(event.id) << ",\n";
     json << "      \"name\": " << jsonString(event.name) << ",\n";
     json << "      \"type\": " << jsonString(event.type) << ",\n";
+    if (event.defaultCrossfadeSec > 0) {
+      json << "      \"defaultCrossfadeSec\": " << number(event.defaultCrossfadeSec)
+           << ",\n";
+    }
+    if (event.edgeFadeSec > 0) {
+      json << "      \"edgeFadeSec\": " << number(event.edgeFadeSec) << ",\n";
+    }
     if (event.type == "timeline") {
       json << "      \"duration\": " << number(duration) << ",\n";
       json << "      \"startSegmentId\": " << jsonString(event.startSegmentId) << ",\n";

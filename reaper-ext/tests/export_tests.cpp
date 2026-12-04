@@ -262,6 +262,8 @@ void testManifest() {
   timeline.name = "Music";
   timeline.type = "timeline";
   timeline.startSegmentId = "seg_intro";
+  timeline.defaultCrossfadeSec = 0.2;
+  timeline.edgeFadeSec = 0.01;
   timeline.segments.push_back({"seg_intro", "Intro", "region", 0, 8, true});
 
   layout::LayoutLayer bed;
@@ -287,6 +289,12 @@ void testManifest() {
   std::string error;
   CHECK(sprout::exporting::writeBankManifest(bank, directory, audio, error));
   CHECK(error.empty());
+
+  std::ifstream manifestStream(directory / "bank.json");
+  const std::string manifestText((std::istreambuf_iterator<char>(manifestStream)),
+                                 std::istreambuf_iterator<char>());
+  CHECK(manifestText.find("\"defaultCrossfadeSec\": 0.2") != std::string::npos);
+  CHECK(manifestText.find("\"edgeFadeSec\": 0.01") != std::string::npos);
 
   sprout::model::Bank parsed;
   std::string parseError;

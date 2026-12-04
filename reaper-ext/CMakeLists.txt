@@ -55,7 +55,6 @@ set(SPROUT_SOURCES
   src/authoring.cpp
   src/export_reaper.cpp
   src/inspector.cpp
-  src/preview.cpp
   src/properties_ui.cpp
 )
 
@@ -74,7 +73,7 @@ add_library(sprout_export STATIC src/export/wav.cpp src/export/plan.cpp src/expo
 target_include_directories(sprout_export PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(sprout_export PUBLIC sprout_model)
 
-add_library(sprout_preview STATIC src/preview/plan.cpp src/preview/provider.cpp src/preview/render.cpp)
+add_library(sprout_preview STATIC src/preview/provider.cpp src/preview/render.cpp)
 target_include_directories(sprout_preview PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 add_library(sprout_layout STATIC src/layout/layout.cpp)
@@ -118,7 +117,10 @@ if(APPLE)
   set_source_files_properties("${WDL_SOURCE_DIR}/WDL/swell/swell-modstub.mm"
     PROPERTIES COMPILE_OPTIONS "-w"
   )
-  target_compile_definitions(reaper_sprout PRIVATE SWELL_PROVIDED_BY_APP=1)
+  target_compile_definitions(reaper_sprout PRIVATE
+    SWELL_PROVIDED_BY_APP=1
+    NOMINMAX
+  )
   target_include_directories(reaper_sprout SYSTEM PRIVATE
     "${REAPER_SDK_DIR}"
     "${WDL_SOURCE_DIR}/WDL/swell"
@@ -128,7 +130,6 @@ if(APPLE)
     sprout_model
     sprout_layout
     sprout_export
-    sprout_preview
     "-framework Cocoa"
     "-framework Foundation"
   )
@@ -145,7 +146,7 @@ elseif(WIN32)
     _CRT_SECURE_NO_WARNINGS
   )
   target_include_directories(reaper_sprout SYSTEM PRIVATE "${REAPER_SDK_DIR}")
-  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_export sprout_preview user32 gdi32 comctl32 shell32 ole32)
+  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_export user32 gdi32 comctl32 shell32 ole32)
   set_target_properties(reaper_sprout PROPERTIES
     PREFIX ""
     SUFFIX ".dll"

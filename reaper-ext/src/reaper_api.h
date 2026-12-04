@@ -27,6 +27,17 @@
 #define REAPERAPI_WANT_AddTakeToMediaItem
 #define REAPERAPI_WANT_SetMediaItemTake_Source
 #define REAPERAPI_WANT_DeleteTrackMediaItem
+#define REAPERAPI_WANT_DeleteTrack
+#define REAPERAPI_WANT_SetTrackSelected
+#define REAPERAPI_WANT_GetTrackEnvelopeByChunkName
+#define REAPERAPI_WANT_GetTrackEnvelopeByName
+#define REAPERAPI_WANT_InsertEnvelopePoint
+#define REAPERAPI_WANT_DeleteEnvelopePointRange
+#define REAPERAPI_WANT_Envelope_SortPoints
+#define REAPERAPI_WANT_GetGlobalAutomationOverride
+#define REAPERAPI_WANT_SetGlobalAutomationOverride
+#define REAPERAPI_WANT_GetSetEnvelopeInfo_String
+#define REAPERAPI_WANT_CountEnvelopePoints
 #define REAPERAPI_WANT_GetMediaItemTakeInfo_Value
 #define REAPERAPI_WANT_TrackFX_GetCount
 #define REAPERAPI_WANT_TrackFX_GetFXName
@@ -51,6 +62,7 @@
 #define REAPERAPI_WANT_RefreshToolbar
 #define REAPERAPI_WANT_CountProjectMarkers
 #define REAPERAPI_WANT_EnumProjectMarkers3
+#define REAPERAPI_WANT_GetSetProjectInfo
 #define REAPERAPI_WANT_GetSetProjectInfo_String
 #define REAPERAPI_WANT_Undo_BeginBlock
 #define REAPERAPI_WANT_Undo_EndBlock

@@ -389,7 +389,19 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         parsed.name = entry.name;
         parsed.type = eventMetadata.type.empty() ? "action" : eventMetadata.type;
         parsed.startSegmentId = entry.startSegmentId;
+        parsed.defaultCrossfadeSec = entry.defaultCrossfadeSec;
+        parsed.edgeFadeSec = entry.edgeFadeSec;
         parsed.trackIndex = static_cast<int>(child);
+        if (parsed.defaultCrossfadeSec < 0) {
+          layout.warnings.push_back("event \"" + entry.name +
+                                    "\": default crossfade must be zero or positive");
+          parsed.defaultCrossfadeSec = 0;
+        }
+        if (parsed.edgeFadeSec < 0 || parsed.edgeFadeSec > 0.1) {
+          layout.warnings.push_back(
+              "event \"" + entry.name + "\": edge fade must be between 0 and 0.1 s");
+          parsed.edgeFadeSec = std::clamp(parsed.edgeFadeSec, 0.0, 0.1);
+        }
         parsed.slug = effectiveSlug(entry.eventSlug, entry.name,
                                     "event \"" + entry.name + "\"",
                                     metadata::kEventSlugKey, layout);

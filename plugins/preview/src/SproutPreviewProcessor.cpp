@@ -295,7 +295,7 @@ nlohmann::json SproutPreviewProcessor::savePluginState() {
 }
 
 void SproutPreviewProcessor::loadPluginState(nlohmann::json state) {
-  if (state.contains("bundle") && state["bundle"].is_string()) {
-    loadBundle(state["bundle"].get<std::string>());
-  }
+  if (!state.contains("bundle") || !state["bundle"].is_string()) return;
+  const std::string bundle = state["bundle"].get<std::string>();
+  if (!bundle.empty()) loadBundle(bundle);
 }

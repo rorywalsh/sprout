@@ -23,6 +23,7 @@
       background: var(--bg);
       color: var(--text);
       font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-user-select: none;
       user-select: none;
     }
     h1 { margin: 0 0 2px; font-size: 22px; letter-spacing: 0.01em; }
@@ -59,6 +60,9 @@
     .segment.active { background: var(--accent-strong); color: #10221f; }
     .meta { display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; color: var(--muted); }
     .meta strong { color: var(--text); font-weight: 600; }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; }
+    .panel-header h2 { margin-bottom: 8px; }
+    .small { padding: 4px 9px; font-size: 12px; }
     .log {
       height: 118px;
       overflow: auto;
@@ -69,7 +73,9 @@
       color: var(--muted);
       font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
       white-space: pre-wrap;
+      -webkit-user-select: text;
       user-select: text;
+      cursor: text;
     }
   </style>
 </head>
@@ -96,7 +102,10 @@
   </div>
 
   <div class="panel">
-    <h2>Log</h2>
+    <div class="panel-header">
+      <h2>Log</h2>
+      <button id="copyLog" class="secondary small">Copy</button>
+    </div>
     <div id="log" class="log"></div>
   </div>
 
@@ -108,6 +117,7 @@
     const crossfade = document.getElementById('crossfade');
     const segments = document.getElementById('segments');
     const log = document.getElementById('log');
+    const copyLogButton = document.getElementById('copyLog');
     let loaded = false;
 
     function appendLog(text) {
@@ -168,6 +178,27 @@
 
     startButton.addEventListener('click', () => send({ command: 'start' }));
     stopButton.addEventListener('click', () => send({ command: 'stop' }));
+
+    copyLogButton.addEventListener('click', async () => {
+      const text = log.innerText;
+      if (!text) return;
+
+      try {
+        await navigator.clipboard.writeText(text);
+        return;
+      } catch (error) {
+        // Fall through to the selection-based path; some embedded webviews do
+        // not expose the async clipboard API.
+      }
+
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(log);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand('copy');
+      selection.removeAllRanges();
+    });
 
     function requestStatus(attempt = 0) {
       if (window.sendMessageFromUI) {

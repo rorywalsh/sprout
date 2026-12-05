@@ -77,6 +77,32 @@ void timelineBankNormalisesSegmentTimes() {
   CHECK(contains(json, "\"loop\":true"));
 }
 
+void timelineBankAppliesPlayrate() {
+  LayoutBank bank;
+  bank.id = "bank_rate";
+
+  LayoutEvent event;
+  event.id = "evt_rate";
+  event.type = "timeline";
+  event.startSegmentId = "seg";
+  event.segments.push_back({"seg", "Segment", "region", 10, 12, true});
+
+  LayoutLayer layer;
+  layer.id = "lyr_rate";
+  layer.mode = "audio";
+  LayoutVariation item = variation("var_rate", "rate.wav", 10, 1, 5);
+  item.playrate = 2;
+  layer.variations.push_back(item);
+  event.layers.push_back(layer);
+
+  const std::string json =
+      buildBankJson(bank, event, [](const std::string& path) { return path; });
+
+  // File time = startOffset + (project - position) * playrate.
+  CHECK(contains(json, "\"start\":1,\"end\":5"));
+  CHECK(contains(json, "\"duration\": 5"));
+}
+
 void actionBankKeepsPlaylistItems() {
   LayoutBank bank;
   bank.id = "bank_action";
@@ -133,6 +159,7 @@ void sessionJsonEscapesWindowsPaths() {
 
 int main() {
   timelineBankNormalisesSegmentTimes();
+  timelineBankAppliesPlayrate();
   actionBankKeepsPlaylistItems();
   sessionJsonEscapesWindowsPaths();
 

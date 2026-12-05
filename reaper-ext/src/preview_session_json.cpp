@@ -51,44 +51,62 @@ std::string jsonNumber(double value) {
 }
 
 /**
- * The preview runtime reads the original audio file, so segment times must be
- * relative to the first sample of that file. Items can start anywhere on the
- * REAPER timeline and can be trimmed with a source offset.
+ * The preview runtime reads the original audio file, so project time has to be
+ * mapped onto that file. Items can start anywhere on the REAPER timeline, be
+ * trimmed with a source offset and play at a non-unity rate.
  */
-double previewOrigin(const layout::LayoutEvent& event) {
-  const auto originFor = [](const layout::LayoutLayer& layer) {
+struct TimeMap {
+  double position = 0;
+  double startOffset = 0;
+  double playrate = 1;
+};
+
+TimeMap mapFor(const layout::LayoutVariation& variation) {
+  TimeMap map;
+  map.position = variation.position;
+  map.startOffset = variation.startOffset;
+  map.playrate = variation.playrate > 0 ? variation.playrate : 1;
+  return map;
+}
+
+TimeMap previewTimeMap(const layout::LayoutEvent& event) {
+  const auto mapForLayer = [](const layout::LayoutLayer& layer,
+                              TimeMap& map) {
     for (const auto& variation : layer.variations) {
       if (variation.audio.empty()) continue;
-      return variation.position - variation.startOffset;
+      map = mapFor(variation);
+      return true;
     }
-    return std::numeric_limits<double>::quiet_NaN();
+    return false;
   };
 
+  TimeMap map;
   for (const auto& layer : event.layers) {
-    const double origin = originFor(layer);
-    if (!std::isnan(origin)) return origin;
+    if (mapForLayer(layer, map)) return map;
   }
   for (const auto& group : event.groups) {
     for (const auto& layer : group.layers) {
-      const double origin = originFor(layer);
-      if (!std::isnan(origin)) return origin;
+      if (mapForLayer(layer, map)) return map;
     }
   }
 
-  double origin = std::numeric_limits<double>::max();
-  for (const auto& segment : event.segments) {
-    origin = std::min(origin, segment.start);
+  if (!event.segments.empty()) {
+    map.position = event.segments.front().start;
   }
-  return origin == std::numeric_limits<double>::max() ? 0.0 : origin;
+  return map;
 }
 
-double eventDuration(const layout::LayoutEvent& event) {
+double fileTime(const TimeMap& map, double projectTime) {
+  return map.startOffset + (projectTime - map.position) * map.playrate;
+}
+
+double eventDuration(const layout::LayoutEvent& event, const TimeMap& map) {
   if (event.type == "timeline" && !event.segments.empty()) {
     double end = 0;
     for (const auto& segment : event.segments) {
-      end = std::max(end, segment.end);
+      end = std::max(end, fileTime(map, segment.end));
     }
-    return std::max(0.0, end - previewOrigin(event));
+    return std::max(0.0, end);
   }
 
   double duration = 0;
@@ -149,7 +167,7 @@ void writeLayer(std::ostringstream& out, const layout::LayoutLayer& layer,
 std::string buildBankJson(const layout::LayoutBank& bank,
                           const layout::LayoutEvent& event,
                           const AudioPathResolver& resolveAudio) {
-  const double origin = previewOrigin(event);
+  const TimeMap map = previewTimeMap(event);
   std::ostringstream out;
   out << "{\n";
   out << "  \"schemaVersion\": \"1.0.0\",\n";
@@ -159,7 +177,8 @@ std::string buildBankJson(const layout::LayoutBank& bank,
   out << "    \"id\": " << jsonString(event.id) << ",\n";
   out << "    \"name\": " << jsonString(event.name) << ",\n";
   out << "    \"type\": " << jsonString(event.type) << ",\n";
-  out << "    \"duration\": " << jsonNumber(eventDuration(event)) << ",\n";
+  out << "    \"duration\": " << jsonNumber(eventDuration(event, map))
+      << ",\n";
   out << "    \"startSegmentId\": "
       << jsonString(event.startSegmentId.empty() && !event.segments.empty()
                         ? event.segments.front().id
@@ -174,8 +193,9 @@ std::string buildBankJson(const layout::LayoutBank& bank,
     const auto& segment = event.segments[index];
     out << "{\"id\":" << jsonString(segment.id)
         << ",\"name\":" << jsonString(segment.name)
-        << ",\"start\":" << jsonNumber(std::max(0.0, segment.start - origin))
-        << ",\"end\":" << jsonNumber(std::max(0.0, segment.end - origin))
+        << ",\"start\":"
+        << jsonNumber(std::max(0.0, fileTime(map, segment.start)))
+        << ",\"end\":" << jsonNumber(std::max(0.0, fileTime(map, segment.end)))
         << ",\"loop\":" << (segment.loop ? "true" : "false") << '}';
   }
   out << "],\n";

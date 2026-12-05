@@ -1,7 +1,10 @@
 #include "SproutPreviewProcessor.h"
 
+#include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <utility>
 
@@ -10,6 +13,44 @@ namespace {
 void trace(const std::string& text) {
   std::ofstream stream("/tmp/sprout-preview.log", std::ios::app);
   stream << text << '\n';
+}
+
+std::string readSessionFile(const std::string& path) {
+  if (path.empty()) return {};
+  std::ifstream stream(path, std::ios::binary);
+  if (!stream) return {};
+  return std::string(std::istreambuf_iterator<char>(stream),
+                     std::istreambuf_iterator<char>());
+}
+
+std::string previewSessionPath() {
+  const char* fromEnvironment = std::getenv("SPROUT_PREVIEW_SESSION");
+  if (fromEnvironment != nullptr && fromEnvironment[0] != '\0') {
+    return fromEnvironment;
+  }
+#if defined(_WIN32)
+  const char* appData = std::getenv("APPDATA");
+  if (appData == nullptr || appData[0] == '\0') return {};
+  return (std::filesystem::path(appData) / "Sprout" / "preview-session.json")
+      .string();
+#elif defined(__APPLE__)
+  const char* home = std::getenv("HOME");
+  if (home == nullptr || home[0] == '\0') return {};
+  return (std::filesystem::path(home) / "Library" / "Application Support" /
+          "Sprout" / "preview-session.json")
+      .string();
+#else
+  const char* config = std::getenv("XDG_CONFIG_HOME");
+  if (config != nullptr && config[0] != '\0') {
+    return (std::filesystem::path(config) / "sprout" / "preview-session.json")
+        .string();
+  }
+  const char* home = std::getenv("HOME");
+  if (home == nullptr || home[0] == '\0') return {};
+  return (std::filesystem::path(home) / ".config" / "sprout" /
+          "preview-session.json")
+      .string();
+#endif
 }
 
 }  // namespace
@@ -24,6 +65,17 @@ SproutPreviewProcessor::SproutPreviewProcessor() : Processor() {
   addAudioPortsConfig("Stereo", "2", "2");
   setEditorSize(620, 520);
   setEditorBackgroundColour("#1f2428");
+
+  // Sessions written before this instance was created are loaded without
+  // starting playback; only later writes (an explicit REAPER preview) play.
+  lastSessionContent_ = readSessionFile(previewSessionPath());
+
+  sessionThread_ = std::jthread(
+      [this](std::stop_token token) { watchSession(token); });
+}
+
+SproutPreviewProcessor::~SproutPreviewProcessor() {
+  if (sessionThread_.joinable()) sessionThread_.request_stop();
 }
 
 void SproutPreviewProcessor::process(float** /*inputs*/, float** outputs,
@@ -47,9 +99,94 @@ void SproutPreviewProcessor::loadBundle(const std::string& path) {
     sendStatus(error);
     return;
   }
-  bundlePath_ = path;
+  {
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    bundlePath_ = path;
+  }
   trace("loadBundle ok: " + path);
   sendStatus("Loaded " + path);
+}
+
+std::string SproutPreviewProcessor::sessionPath() const {
+  return previewSessionPath();
+}
+
+bool SproutPreviewProcessor::loadSessionIfPresent(std::string* log,
+                                                  bool startPlayback) {
+  const std::string path = sessionPath();
+  if (path.empty()) return false;
+
+  std::error_code errorCode;
+  if (!std::filesystem::exists(path, errorCode)) return false;
+
+  std::ifstream stream(path);
+  if (!stream) {
+    if (log != nullptr) *log = "Could not open " + path;
+    return true;
+  }
+
+  nlohmann::json session;
+  try {
+    stream >> session;
+  } catch (const std::exception& exception) {
+    if (log != nullptr) *log = "Bad preview session: " + std::string(exception.what());
+    return true;
+  }
+
+  if (!session.is_object()) {
+    if (log != nullptr) *log = "Preview session is not a JSON object";
+    return true;
+  }
+
+  const auto stringValue = [&session](const char* key) {
+    const auto found = session.find(key);
+    if (found == session.end() || !found->is_string()) return std::string();
+    return found->get<std::string>();
+  };
+
+  std::string bankPath = stringValue("bankPath");
+  if (bankPath.empty()) bankPath = stringValue("bundle");
+  if (bankPath.empty()) {
+    if (log != nullptr) *log = "Preview session has no bankPath";
+    return true;
+  }
+
+  std::string error;
+  if (!engine_.loadBundle(bankPath, error)) {
+    if (log != nullptr) *log = "Preview session load failed: " + error;
+    return true;
+  }
+
+  {
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    bundlePath_ = bankPath;
+  }
+
+  const auto foundPlaying = session.find("startPlaying");
+  const bool startPlaying = foundPlaying != session.end() &&
+                            foundPlaying->is_boolean() &&
+                            foundPlaying->get<bool>();
+  if (startPlayback && startPlaying) engine_.start(stringValue("segmentId"));
+  trace("session loaded: " + bankPath);
+  if (log != nullptr) *log = "Loaded session: " + bankPath;
+  return true;
+}
+
+void SproutPreviewProcessor::watchSession(std::stop_token token) {
+  while (!token.stop_requested()) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    if (token.stop_requested()) break;
+
+    const std::string path = sessionPath();
+    if (path.empty()) continue;
+
+    std::string content = readSessionFile(path);
+    if (content == lastSessionContent_) continue;
+    lastSessionContent_ = std::move(content);
+
+    std::string log;
+    if (loadSessionIfPresent(&log, true)) sendStatus(log);
+  }
 }
 
 bool SproutPreviewProcessor::loadDefaultBundle() {
@@ -74,11 +211,17 @@ void SproutPreviewProcessor::sendStatus(const std::string& log) {
   const auto status = engine_.statusJson();
   trace("sendStatus: loaded=" + std::to_string(status.value("loaded", false)) +
         " event=" + status.value("event", "") + " log=" + log);
+  std::string currentBundle;
+  {
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    currentBundle = bundlePath_;
+  }
+
   nlohmann::json message;
   message["command"] = "status";
   message["data"] = status;
   message["data"]["bundle"] =
-      bundlePath_.empty() ? message["data"].value("bundle", "") : bundlePath_;
+      currentBundle.empty() ? message["data"].value("bundle", "") : currentBundle;
   message["log"] = log;
   sendWebViewMessage(std::move(message));
 }
@@ -123,13 +266,22 @@ void SproutPreviewProcessor::onMessageFromWebView(
     return;
   }
   if (command == "loadDefault") {
-    if (!loadDefaultBundle()) {
-      sendStatus("No default bundle is configured.");
+    std::string log;
+    if (!loadSessionIfPresent(&log, false) && !loadDefaultBundle()) {
+      sendStatus("No preview session or default bundle is configured.");
     }
     return;
   }
   if (command == "status") {
-    if (bundlePath_.empty()) loadDefaultBundle();
+    bool empty = false;
+    {
+      std::lock_guard<std::mutex> lock(stateMutex_);
+      empty = bundlePath_.empty();
+    }
+    if (empty) {
+      std::string log;
+      if (!loadSessionIfPresent(&log, false)) loadDefaultBundle();
+    }
     sendStatus();
     return;
   }
@@ -138,12 +290,25 @@ void SproutPreviewProcessor::onMessageFromWebView(
 }
 
 void SproutPreviewProcessor::onWebViewIsReady() {
-  trace("onWebViewIsReady, bundlePath=" + bundlePath_);
-  if (bundlePath_.empty() && loadDefaultBundle()) return;
+  std::string currentBundle;
+  {
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    currentBundle = bundlePath_;
+  }
+  trace("onWebViewIsReady, bundlePath=" + currentBundle);
+  if (currentBundle.empty()) {
+    std::string log;
+    if (loadSessionIfPresent(&log, false)) {
+      sendStatus(log);
+      return;
+    }
+    if (loadDefaultBundle()) return;
+  }
   sendStatus();
 }
 
 nlohmann::json SproutPreviewProcessor::savePluginState() {
+  std::lock_guard<std::mutex> lock(stateMutex_);
   return {{"bundle", bundlePath_}};
 }
 

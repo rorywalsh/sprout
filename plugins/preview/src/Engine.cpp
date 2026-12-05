@@ -171,6 +171,14 @@ bool PreviewEngine::loadBundle(const std::string& path, std::string& error) {
 }
 
 void PreviewEngine::start() {
+  pendingStartSegment_.store(-1);
+  startRequested_.store(true);
+}
+
+void PreviewEngine::start(const std::string& segmentId) {
+  const auto bank = bankSnapshot();
+  const int segmentIndex = bank ? bank->segmentIndex(segmentId) : -1;
+  pendingStartSegment_.store(segmentIndex);
   startRequested_.store(true);
 }
 
@@ -269,7 +277,11 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
   }
   if (startRequested_.exchange(false)) {
     const auto bank = bankSnapshot();
-    if (bank) startRequestedVoice(bank->segmentIndex(bank->startSegmentId));
+    if (bank) {
+      int segmentIndex = pendingStartSegment_.exchange(-1);
+      if (segmentIndex < 0) segmentIndex = bank->segmentIndex(bank->startSegmentId);
+      startRequestedVoice(segmentIndex);
+    }
   }
   if (jumpRequested_.exchange(false)) {
     startJump(pendingSegment_.load());

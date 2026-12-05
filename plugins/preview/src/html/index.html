@@ -175,7 +175,9 @@
     function applyStatus(message) {
       const data = message.data || {};
       loaded = Boolean(data.loaded);
-      if (data.bundle && !pathInput.value) pathInput.value = data.bundle;
+      if (data.bundle && document.activeElement !== pathInput) {
+        pathInput.value = data.bundle;
+      }
       eventName.textContent = data.event || '—';
       activeSegment.textContent = data.activeSegment || '—';
       crossfade.textContent = data.loaded

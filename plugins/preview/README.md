@@ -12,13 +12,45 @@ the UI; all audio is rendered natively by the plugin.
 
 - CLAP, VST3 and AUv2 via Lattice/clap-wrapper.
 - Loads a bundle directory or `bank.json` path.
+- Watches the Sprout preview session file and reloads automatically.
 - Supports one timeline event with one audio layer.
 - WAV audio only (16/24/32-bit PCM or 32-bit float, mono/stereo).
-- Segment loop and crossfade playback.
+- Segment loop and crossfade playback; the session can select the start segment.
 - Webview event list, segment jump buttons and a log.
 
 Not yet: OGG/MP3 decoding, multiple layers/groups, playlists, scatter, parameters,
 envelopes, host transport sync, ARA, and a native file picker.
+
+## REAPER handoff
+
+REAPER is the authoring environment; the plugin is the audition runtime. In REAPER,
+select an event or one of its tracks and run **Sprout: Preview in Sprout Player**
+(track context menu or the Extensions menu). The extension:
+
+1. Detects the bank/event under the selection.
+2. Writes a single-event preview `bank.json` to
+   `~/Library/Application Support/Sprout/preview-bank/bank.json` on macOS
+   (`%APPDATA%\Sprout\preview-bank` on Windows, `~/.config/sprout/preview-bank`
+   elsewhere). Audio paths point at the project media.
+3. Writes `preview-session.json` next to it using a temp file plus rename.
+4. Inserts `SproutPreview` on a **Sprout Preview** track, or reuses an existing
+   instance, and opens its window.
+
+The plugin polls the session file every 500 ms and reloads when its contents
+change (a per-request id means previewing the same event again still restarts it).
+No path entry, networking or project state injection is involved. The session
+records the bank path, event id, start segment and whether playback should start
+immediately. A session that already existed when the plugin instance was created
+is loaded without auto-playing, so reopening a project does not surprise you with
+audio.
+
+For isolated testing, set `SPROUT_PREVIEW_SESSION` to override the session file
+path in both the extension and the plugin.
+
+The preview bank references the original media, so it normalises segment times to
+the first audio file the runtime reads (including the item's source offset). Item
+gain/pan, playrate and additional layers are not applied yet; those remain part of
+the full runtime work.
 
 ## Build
 
@@ -46,17 +78,18 @@ folders.
 
 ## Try it
 
-1. Build and install the CLAP plugin.
-2. Insert **SproutPreview** on a track in REAPER or another CLAP host.
-3. Open the plugin UI.
-4. Enter the bundle path, for example:
+1. Build and install the CLAP/VST3/AU plugins and the REAPER extension.
+2. In REAPER, run **Sprout: Preview in Sprout Player**. The extension opens the
+   plugin and loads the current event automatically.
+3. In another CLAP/VST3/AU host, insert **SproutPreview** and enter a bundle path,
+   for example:
 
    ```text
    /Users/you/sourcecode/sprout/conformance/fixtures/segment-jump
    ```
 
-5. Press **Load**, then **Play**.
-6. Press a segment button to jump with a two-second crossfade.
+4. Press **Load**, then **Play**.
+5. Press a segment button to jump with a two-second crossfade.
 
 Alternatively set `SPROUT_PREVIEW_BUNDLE` in the host environment before launch
 and the plugin loads it when the UI opens.

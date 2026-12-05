@@ -55,6 +55,8 @@ set(SPROUT_SOURCES
   src/authoring.cpp
   src/export_reaper.cpp
   src/inspector.cpp
+  src/preview_session.cpp
+  src/preview_session_json.cpp
   src/properties_ui.cpp
 )
 
@@ -108,6 +110,13 @@ add_test(NAME preview COMMAND sprout_preview_tests)
 add_executable(sprout_layout_tests tests/layout_tests.cpp)
 target_link_libraries(sprout_layout_tests PRIVATE sprout_layout)
 add_test(NAME layout COMMAND sprout_layout_tests)
+
+add_executable(sprout_preview_session_tests
+  tests/preview_session_tests.cpp
+  src/preview_session_json.cpp
+)
+target_link_libraries(sprout_preview_session_tests PRIVATE sprout_layout)
+add_test(NAME preview_session COMMAND sprout_preview_session_tests)
 
 if(APPLE)
   add_library(reaper_sprout MODULE

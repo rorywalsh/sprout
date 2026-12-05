@@ -50,6 +50,8 @@ class PreviewEngine {
   void prepare(double sampleRate);
   bool loadBundle(const std::string& path, std::string& error);
   void start();
+  /** Start playback at a segment, falling back to the bank start segment. */
+  void start(const std::string& segmentId);
   void stop();
   void jump(const std::string& segmentId);
 
@@ -82,6 +84,7 @@ class PreviewEngine {
   std::atomic<bool> stopRequested_{false};
   std::atomic<bool> jumpRequested_{false};
   std::atomic<int> pendingSegment_{-1};
+  std::atomic<int> pendingStartSegment_{-1};
   std::atomic<int> activeSegmentIndex_{-1};
   std::atomic<bool> playing_{false};
 };

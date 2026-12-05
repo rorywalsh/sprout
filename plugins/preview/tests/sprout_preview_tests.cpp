@@ -70,6 +70,12 @@ int main() {
   engine.render(outputs, 256);
   CHECK(peak(left, 256) < 0.0001f);
 
+  // Session handoff can request a specific start segment.
+  engine.start("seg_c");
+  engine.render(outputs, 256);
+  CHECK(peak(left, 256) > 0.001f);
+  CHECK(engine.statusJson().value("activeSegment", "") == "seg_c");
+
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

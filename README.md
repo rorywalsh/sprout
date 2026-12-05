@@ -20,9 +20,12 @@ adapter.
 
 Working: the v1.0.0 schema (tag `schema-v1.0.0`), the validator, the Web Audio reference runtime,
 the player demo, the conformance runner with its adapter protocol, and the native REAPER extension
-with authoring, inspection and multi-bank export. A first Sprout Preview plugin spike now lives in
-`plugins/preview/` (CLAP/VST3/AU via Lattice); the native conformance adapter (T079), the external
-designer trial (T081) and the CsoundUnity adapter (P7) are still outstanding.
+with authoring, inspection and multi-bank export. The Sprout Preview plugin in `plugins/preview/`
+(CLAP/VST3/AU via Lattice) is now the audition runtime: **Sprout: Preview in Sprout Player** writes
+an atomic session, opens the plugin and auditions the selected event without manual path entry. It
+currently supports WAV and Ogg Vorbis timeline events with multi-layer mixing; playlists, scatter,
+FX/parameters and native conformance are the next milestones (T098–T100, T079). The external
+designer trial (T081) and the CsoundUnity adapter (P7) remain outstanding.
 `tasks.md` is the source of truth for what exists **and what is next** (follow the first unchecked
 task); `plan.md` §10 gives the milestone exit criteria.
 
@@ -68,7 +71,9 @@ Open `http://localhost:5173/`, choose a fixture, press **Load**, then **Trigger*
 To try the REAPER front-end, build and install the extension as described in
 [`reaper-ext/README.md`](./reaper-ext/README.md). Create a bank, add events and layers in the
 REAPER timeline, then run **Sprout: Export banks...** to write one self-contained bundle per bank
-under the destination root.
+under the destination root. To audition inside REAPER, select a track inside an event and run
+**Sprout: Preview in Sprout Player**; the extension opens the plugin and loads the current event
+automatically.
 
 Useful checks:
 

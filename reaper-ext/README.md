@@ -178,9 +178,9 @@ processor prompts for its type and legal parameters. The chain is stored as `SPR
 as `event.fx` or `groups[].fx`; it is skipped during the bounce.
 
 The canonical chain is exported verbatim. The provider registry and its fidelity metadata are
-retained as the basis for the future Sprout Preview plugin; the REAPER extension itself does not load
-or audition plugins (EXP-18, EXP-32, EXP-33). Unknown types are reported `unsupported` and never
-guessed; arbitrary VST/CLAP plugins are never used.
+retained for the Sprout Preview plugin's eventual FX parity (T100); the REAPER extension itself does
+not load or audition plugins (EXP-18, EXP-32, EXP-33). Unknown types are reported `unsupported` and
+never guessed; arbitrary VST/CLAP plugins are never used.
 
 **Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank, event and
 group ids, writes the bank name from the track name, and defaults a missing event type to `action`
@@ -294,15 +294,19 @@ REAPER's own decode is pinned to a documented minimum version; see plan.md §8.5
 
 ## Auditioning
 
-The REAPER extension is **authoring and export only**. It does not preview events: there are no
-transport hooks, temporary preview tracks, deck playback or live crossfades. Use **Sprout: Inspect
-layout**, **Sprout: Prepare stable IDs**, **Sprout: Render bank to staging** and **Sprout: Export
-banks...** to verify a project.
+The REAPER extension remains **authoring and export only**: it has no transport hooks, deck playback
+or preview state. Use **Sprout: Inspect layout**, **Sprout: Prepare stable IDs**, **Sprout: Render
+bank to staging** and **Sprout: Export banks...** to verify a project.
 
-Real-time auditioning will be provided by the separate **Sprout Preview plugin**, which consumes the
-exported bundle and runs the same playback rules as the reference runtime. The portable
-`src/preview/` provider and render cores and their tests remain in the repository as the seed
-for that plugin, but the REAPER extension no longer drives REAPER's transport for preview.
+For real-time auditioning, select a track inside an event and run **Sprout: Preview in Sprout
+Player**. The extension writes a single-event preview bank and an atomic
+`preview-session.json`, then inserts or reuses **SproutPreview** on a dedicated **Sprout Preview**
+track and opens its window. The plugin watches the session file and reloads automatically, so the
+current event auditions with no path entry.
+
+The plugin currently reads the project media directly and supports WAV and Ogg Vorbis with
+multi-layer mixing. It does not yet apply group/event FX or preserve the full group structure from
+the authored project; that parity work is tracked as T096a/T100.
 
 ### Track context menu
 
@@ -317,8 +321,8 @@ Right-click a layer track in the track control panel to edit its runtime setting
 The same dialogs are available under **Extensions > Sprout**. On Windows they are slider windows:
 drag a trackbar or type an exact value in its number field, then **Apply**. **Revert** restores the
 values from when the window opened; **Close** discards changes. Values are validated before anything
-is written and changes go straight to `P_EXT`, ready for the next export or for the future
-Sprout Preview plugin.
+is written and changes go straight to `P_EXT`, ready for the next export or for the Sprout Preview
+plugin once its playlist/scatter runtime lands (T098/T099).
 
 macOS currently uses the text prompt for the same fields (slider parity is tracked as T077c).
 

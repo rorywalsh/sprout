@@ -19,7 +19,7 @@ referenced from `tasks.md`.
 | Bundles are directories; export prompts for a destination. Zip packaging is deferred. | Decision D12 |
 | The REAPER front-end is a **native C++ extension**, because audition must be audible inside REAPER. | Decision D7 |
 | Preview is a tool feature: it adds nothing to the bank and is not part of the format. | Decision D11 |
-| Preview is **REAPER conducted** — conduct, realise, render — not a second player inside REAPER. | Decision D14 |
+| Preview was **REAPER conducted** (D14); superseded by the Sprout Preview plugin, which owns playback in its own audio callback. | Decision D14 |
 | Scatter is a core layer mode in v1.0.0 (Q24 pending confirmation). | Decision D13 |
 | The project is MIT-licensed. | Q13 |
 | Nothing has shipped, so there is no backwards-compatibility obligation. | — |
@@ -423,9 +423,10 @@ preview audio mechanism is Q21/Q22, both proposed with defaults.
 > Extensions do not get an audio callback or a second playhead, and mutating items, tracks and
 > automation during playback was not reliable enough for sample-accurate crossfades. The REAPER
 > extension is now authoring/inspection/export only. Real-time auditioning moves to a separate Sprout
-> Preview plugin (tasks T094–T097), which loads an exported bundle and runs the shared playback model
-> with its own audio callback. The portable preview core described below remains the seed for that
-> plugin.
+> Preview plugin (tasks T094–T100), which owns its own audio callback and currently reads project
+> media through an atomic preview session written by the extension. Playlist, scatter and FX parity
+> with the reference runtime are the remaining milestones. The portable preview core described below
+> remains the seed for that plugin.
 
 
 

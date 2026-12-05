@@ -112,13 +112,16 @@ loops, so evolving beds keep evolving.
 
 ## Auditioning
 
-The REAPER extension is for authoring and export, not playback. It does not start a second player,
-create preview tracks or change your transport. Use **Sprout: Inspect layout** and **Prepare stable
-IDs** while authoring, then **Export banks...** to publish a bundle.
+The REAPER extension is for authoring and export; playback belongs to the separate **Sprout
+Preview plugin**. It does not drive REAPER's transport or use a deck. Use **Sprout: Inspect layout**
+and **Prepare stable IDs** while authoring, then **Export banks...** to publish a bundle.
 
-Real-time auditioning will be handled by the separate **Sprout Preview plugin**, which loads an
-exported bundle and runs the same playback rules as the reference runtime. Until that plugin is
-available, use the Web Audio player (`pnpm demo`) with an exported bundle.
+To audition the current event, select a track inside it and run **Sprout: Preview in Sprout
+Player**. The extension writes a preview session, opens the plugin on a dedicated **Sprout Preview**
+track and starts playback automatically. The plugin currently supports WAV and Ogg Vorbis timeline
+events with multi-layer mixing; playlists, scatter, FX and parameters are still being completed. The
+Web Audio player (`pnpm demo`) remains the reference runtime and can be used to check an exported
+bundle against it.
 
 ## Exporting
 

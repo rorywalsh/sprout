@@ -196,13 +196,6 @@ bool SproutPreviewProcessor::loadDefaultBundle() {
     loadBundle(fromEnvironment);
     return true;
   }
-#ifdef SPROUT_PREVIEW_DEFAULT_BUNDLE
-  if (SPROUT_PREVIEW_DEFAULT_BUNDLE[0] != '\0') {
-    trace("default compiled: " + std::string(SPROUT_PREVIEW_DEFAULT_BUNDLE));
-    loadBundle(SPROUT_PREVIEW_DEFAULT_BUNDLE);
-    return true;
-  }
-#endif
   trace("no default bundle");
   return false;
 }

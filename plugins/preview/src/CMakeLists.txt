@@ -58,14 +58,6 @@ target_compile_definitions(${PLUGIN_NAME}-impl PRIVATE
   PRODUCT_NAME="${PLUGIN_NAME}"
 )
 
-set(SPROUT_PREVIEW_DEFAULT_BUNDLE "" CACHE PATH
-  "Optional bundle path compiled into the plugin for local testing")
-if(SPROUT_PREVIEW_DEFAULT_BUNDLE)
-  target_compile_definitions(${PLUGIN_NAME}-impl PRIVATE
-    SPROUT_PREVIEW_DEFAULT_BUNDLE="${SPROUT_PREVIEW_DEFAULT_BUNDLE}"
-  )
-endif()
-
 if(WIN32)
   target_compile_definitions(${PLUGIN_NAME}-impl PRIVATE _CRT_SECURE_NO_WARNINGS)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded" CACHE STRING "Multithreaded")

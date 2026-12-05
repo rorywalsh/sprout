@@ -13,13 +13,16 @@ the UI; all audio is rendered natively by the plugin.
 - CLAP, VST3 and AUv2 via Lattice/clap-wrapper.
 - Loads a bundle directory or `bank.json` path.
 - Watches the Sprout preview session file and reloads automatically.
-- Supports one timeline event with one audio layer.
-- WAV audio only (16/24/32-bit PCM or 32-bit float, mono/stereo).
+- Supports one event with multiple audio layers (stems are mixed together).
+- WAV (16/24/32-bit PCM or 32-bit float) and Ogg Vorbis, mono/stereo.
+- Applies layer and group gain, layer pan and source offset/playrate.
 - Segment loop and crossfade playback; the session can select the start segment.
 - Webview event list, segment jump buttons and a log.
 
-Not yet: OGG/MP3 decoding, multiple layers/groups, playlists, scatter, parameters,
-envelopes, host transport sync, ARA, and a native file picker.
+Not yet: MP3 decoding, layer/group FX, playlists, scatter, parameters, envelopes,
+host transport sync, ARA, and a native file picker.
+
+Ogg Vorbis decoding uses the public-domain `stb_vorbis` library.
 
 ## REAPER handoff
 
@@ -104,8 +107,10 @@ empty track, put a silent item on the track or enable input monitoring.
 
 | Path | Purpose |
 | :--- | :--- |
-| `src/Engine.*` | Bank loading, WAV decode, segment transport and crossfade mixer |
+| `src/Engine.*` | Bank loading, segment transport and multi-layer crossfade mixer |
+| `src/AudioFile.*` | WAV/Vorbis decoder dispatch |
 | `src/Wav.*` | Minimal PCM/float WAV reader |
+| `src/third_party/stb_vorbis.c` | Public-domain Ogg Vorbis decoder |
 | `src/SproutPreviewProcessor.*` | Lattice processor, webview messages and state |
 | `src/html/` | Webview UI |
 | `tests/` | Headless runtime checks against the `segment-jump` fixture |

@@ -36,8 +36,9 @@ int main() {
   CHECK(bank != nullptr);
   if (bank != nullptr) {
     CHECK(bank->segments.size() == 4);
-    CHECK(bank->sampleRate == 48000);
-    CHECK(bank->channels == 1);
+    CHECK(bank->layers.size() == 1);
+    CHECK(bank->layers[0].sampleRate == 48000);
+    CHECK(bank->layers[0].channels == 1);
     CHECK(std::fabs(bank->duration() - 20.0) < 0.01);
     CHECK(std::fabs(bank->defaultCrossfadeSec - 2.0) < 0.001);
     CHECK(bank->startSegmentId == "seg_a");
@@ -75,6 +76,38 @@ int main() {
   engine.render(outputs, 256);
   CHECK(peak(left, 256) > 0.001f);
   CHECK(engine.statusJson().value("activeSegment", "") == "seg_c");
+
+  // Ogg Vorbis stems at mixed sample rates are decoded and mixed together.
+  std::shared_ptr<sprout::preview::BankAudio> stems;
+  error.clear();
+  CHECK(sprout::preview::loadBankAudio(SPROUT_MUSIC_FIXTURE_DIR, stems, error));
+  CHECK(error.empty());
+  CHECK(stems != nullptr);
+  if (stems != nullptr) {
+    CHECK(stems->layers.size() == 4);
+    CHECK(stems->segments.size() == 1);
+    CHECK(stems->layers[0].sampleRate == 48000);
+    CHECK(stems->layers[1].sampleRate == 44100);
+    CHECK(stems->duration() >= 16.0);
+
+    sprout::preview::PreviewEngine stemEngine;
+    stemEngine.prepare(48000);
+    CHECK(stemEngine.loadBundle(SPROUT_MUSIC_FIXTURE_DIR, error));
+    CHECK(error.empty());
+    float stemLeft[256] = {};
+    float stemRight[256] = {};
+    float* stemOutputs[2] = {stemLeft, stemRight};
+    stemEngine.start();
+    float bestLeft = 0;
+    float bestRight = 0;
+    for (int block = 0; block < 20; block += 1) {
+      stemEngine.render(stemOutputs, 256);
+      bestLeft = std::max(bestLeft, peak(stemLeft, 256));
+      bestRight = std::max(bestRight, peak(stemRight, 256));
+    }
+    CHECK(bestLeft > 0.001f);
+    CHECK(bestRight > 0.001f);
+  }
 
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);

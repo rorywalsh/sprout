@@ -5,10 +5,11 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <string>
 #include <utility>
 
-#include "Wav.h"
+#include "AudioFile.h"
 
 namespace sprout::preview {
 namespace {
@@ -33,7 +34,7 @@ std::string findAudioPath(const nlohmann::json& layer) {
 }  // namespace
 
 bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
-                   std::string& error) {
+                   std::string& error, const std::string& eventId) {
   error.clear();
   out.reset();
 
@@ -67,10 +68,24 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
   }
 
   const nlohmann::json* event = nullptr;
-  for (const auto& candidate : root["events"]) {
-    if (candidate.value("type", "") == "timeline") {
-      event = &candidate;
-      break;
+  if (!eventId.empty()) {
+    for (const auto& candidate : root["events"]) {
+      if (candidate.value("id", "") == eventId) {
+        event = &candidate;
+        break;
+      }
+    }
+    if (event == nullptr) {
+      error = "the bank has no event \"" + eventId + "\"";
+      return false;
+    }
+  }
+  if (event == nullptr) {
+    for (const auto& candidate : root["events"]) {
+      if (candidate.value("type", "") == "timeline") {
+        event = &candidate;
+        break;
+      }
     }
   }
   if (event == nullptr) event = &root["events"].front();
@@ -101,24 +116,60 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
     }
   }
 
-  std::string audioRelative;
-  for (const auto& layer : (*event)["layers"]) {
-    audioRelative = findAudioPath(layer);
-    if (!audioRelative.empty()) break;
+  std::map<std::string, double> groupGainDb;
+  if (event->contains("groups") && (*event)["groups"].is_array()) {
+    for (const auto& group : (*event)["groups"]) {
+      const std::string id = group.value("id", "");
+      if (!id.empty()) groupGainDb[id] = group.value("gainDb", 0.0);
+    }
   }
-  if (audioRelative.empty()) {
+
+  for (const auto& layerJson : (*event)["layers"]) {
+    if (!layerJson.is_object()) continue;
+    const std::string audioRelative = findAudioPath(layerJson);
+    if (audioRelative.empty()) continue;
+
+    std::filesystem::path audioPath(audioRelative);
+    if (audioPath.is_relative()) audioPath = bankPath.parent_path() / audioPath;
+
+    DecodedAudio audio;
+    if (!loadAudioFile(audioPath.string(), audio, error)) {
+      error = audioPath.string() + ": " + error;
+      return false;
+    }
+
+    AudioLayer layer;
+    layer.id = layerJson.value("id", "");
+    layer.name = layerJson.value("name", layer.id);
+    layer.startTime = layerJson.value("startTime", 0.0);
+    layer.samples = std::move(audio.samples);
+    layer.channels = audio.channels;
+    layer.sampleRate = audio.sampleRate;
+
+    double gainDb = layerJson.value("gainDb", 0.0);
+    const std::string groupId = layerJson.value("groupId", "");
+    const auto groupGain = groupGainDb.find(groupId);
+    if (groupGain != groupGainDb.end()) gainDb += groupGain->second;
+
+    const double gain = std::pow(10.0, gainDb / 20.0);
+    const double pan =
+        std::clamp(layerJson.value("pan", 0.0), -1.0, 1.0);
+    if (layer.channels == 1) {
+      const double angle = (pan + 1.0) * kPi * 0.25;
+      layer.gainLeft = gain * std::cos(angle);
+      layer.gainRight = gain * std::sin(angle);
+    } else {
+      layer.gainLeft = gain * (pan > 0.0 ? 1.0 - pan : 1.0);
+      layer.gainRight = gain * (pan < 0.0 ? 1.0 + pan : 1.0);
+    }
+
+    bank->layers.push_back(std::move(layer));
+  }
+
+  if (bank->layers.empty()) {
     error = "the event has no audio layer";
     return false;
   }
-
-  std::filesystem::path audioPath(audioRelative);
-  if (audioPath.is_relative()) audioPath = bankPath.parent_path() / audioPath;
-
-  WavData wav;
-  if (!readWav(audioPath.string(), wav, error)) return false;
-  bank->samples = std::move(wav.samples);
-  bank->channels = wav.channels;
-  bank->sampleRate = wav.sampleRate;
 
   if (bank->segments.empty()) {
     Segment segment;
@@ -155,8 +206,14 @@ void PreviewEngine::prepare(double sampleRate) {
 }
 
 bool PreviewEngine::loadBundle(const std::string& path, std::string& error) {
+  return loadBundle(path, "", error);
+}
+
+bool PreviewEngine::loadBundle(const std::string& path,
+                               const std::string& eventId,
+                               std::string& error) {
   std::shared_ptr<BankAudio> bank;
-  if (!loadBankAudio(path, bank, error)) return false;
+  if (!loadBankAudio(path, bank, error, eventId)) return false;
 
   std::atomic_store_explicit(&bank_,
                              std::shared_ptr<const BankAudio>(bank),
@@ -293,12 +350,7 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
     return;
   }
 
-  const int totalFrames =
-      bank->channels > 0
-          ? static_cast<int>(bank->samples.size() /
-                             static_cast<std::size_t>(bank->channels))
-          : 0;
-  if (totalFrames <= 0) {
+  if (bank->layers.empty()) {
     playing_.store(false);
     return;
   }
@@ -333,36 +385,50 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
                               : std::cos(progress * kPi * 0.5);
       }
 
-      const double sourcePosition = voice.position * bank->sampleRate;
-      const auto frame0 = static_cast<std::size_t>(std::max(0.0, sourcePosition));
-      if (frame0 >= static_cast<std::size_t>(totalFrames)) {
-        voice.active = false;
-        break;
-      }
-      const auto frame1 =
-          std::min(frame0 + 1, static_cast<std::size_t>(totalFrames - 1));
-      const float fraction = static_cast<float>(sourcePosition - frame0);
+      double left = 0.0;
+      double right = 0.0;
+      for (const AudioLayer& layer : bank->layers) {
+        const double local = voice.position - layer.startTime;
+        if (local < 0.0 || local >= layer.duration()) continue;
 
-      float left = 0.0f;
-      float right = 0.0f;
-      if (bank->channels == 1) {
-        const float sample =
-            bank->samples[frame0] * (1.0f - fraction) +
-            bank->samples[frame1] * fraction;
-        left = sample;
-        right = sample;
-      } else {
-        const std::size_t index0 = frame0 * 2;
-        const std::size_t index1 = frame1 * 2;
-        left = bank->samples[index0] * (1.0f - fraction) +
-               bank->samples[index1] * fraction;
-        right = bank->samples[index0 + 1] * (1.0f - fraction) +
-                bank->samples[index1 + 1] * fraction;
+        const int totalFrames =
+            layer.channels > 0
+                ? static_cast<int>(layer.samples.size() /
+                                   static_cast<std::size_t>(layer.channels))
+                : 0;
+        if (totalFrames <= 0) continue;
+
+        const double sourcePosition = local * layer.sampleRate;
+        const auto frame0 =
+            static_cast<std::size_t>(std::max(0.0, sourcePosition));
+        if (frame0 >= static_cast<std::size_t>(totalFrames)) continue;
+        const auto frame1 =
+            std::min(frame0 + 1, static_cast<std::size_t>(totalFrames - 1));
+        const float fraction = static_cast<float>(sourcePosition - frame0);
+
+        if (layer.channels == 1) {
+          const float sample =
+              layer.samples[frame0] * (1.0f - fraction) +
+              layer.samples[frame1] * fraction;
+          left += layer.gainLeft * sample;
+          right += layer.gainRight * sample;
+        } else {
+          const std::size_t index0 = frame0 * 2;
+          const std::size_t index1 = frame1 * 2;
+          const float leftSample =
+              layer.samples[index0] * (1.0f - fraction) +
+              layer.samples[index1] * fraction;
+          const float rightSample =
+              layer.samples[index0 + 1] * (1.0f - fraction) +
+              layer.samples[index1 + 1] * fraction;
+          left += layer.gainLeft * leftSample;
+          right += layer.gainRight * rightSample;
+        }
       }
 
-      outputs[0][frame] += static_cast<float>(gain) * left;
+      outputs[0][frame] += static_cast<float>(gain * left);
       if (outputs[1] != nullptr) {
-        outputs[1][frame] += static_cast<float>(gain) * right;
+        outputs[1][frame] += static_cast<float>(gain * right);
       }
 
       voice.position += step;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <memory>
@@ -18,20 +19,38 @@ struct Segment {
   bool loop = false;
 };
 
-struct BankAudio {
+struct AudioLayer {
+  std::string id;
   std::string name;
-  std::string bundlePath;
-  std::string startSegmentId;
-  double defaultCrossfadeSec = 0.05;
-  std::vector<Segment> segments;
+  double startTime = 0;
+  double gainLeft = 1;
+  double gainRight = 1;
   std::vector<float> samples;  // interleaved
   int channels = 0;
   int sampleRate = 0;
 
   double duration() const {
     if (channels <= 0 || sampleRate <= 0) return 0;
-    return static_cast<double>(samples.size() / static_cast<std::size_t>(channels)) /
+    return static_cast<double>(samples.size() /
+                               static_cast<std::size_t>(channels)) /
            static_cast<double>(sampleRate);
+  }
+};
+
+struct BankAudio {
+  std::string name;
+  std::string bundlePath;
+  std::string startSegmentId;
+  double defaultCrossfadeSec = 0.05;
+  std::vector<Segment> segments;
+  std::vector<AudioLayer> layers;
+
+  double duration() const {
+    double longest = 0;
+    for (const auto& layer : layers) {
+      longest = std::max(longest, layer.startTime + layer.duration());
+    }
+    return longest;
   }
 
   int segmentIndex(const std::string& id) const {
@@ -43,12 +62,14 @@ struct BankAudio {
 };
 
 bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& bank,
-                   std::string& error);
+                   std::string& error, const std::string& eventId = {});
 
 class PreviewEngine {
  public:
   void prepare(double sampleRate);
   bool loadBundle(const std::string& path, std::string& error);
+  bool loadBundle(const std::string& path, const std::string& eventId,
+                  std::string& error);
   void start();
   /** Start playback at a segment, falling back to the bank start segment. */
   void start(const std::string& segmentId);

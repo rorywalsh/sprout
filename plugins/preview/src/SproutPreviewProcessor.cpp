@@ -152,7 +152,7 @@ bool SproutPreviewProcessor::loadSessionIfPresent(std::string* log,
   }
 
   std::string error;
-  if (!engine_.loadBundle(bankPath, error)) {
+  if (!engine_.loadBundle(bankPath, stringValue("eventId"), error)) {
     if (log != nullptr) *log = "Preview session load failed: " + error;
     return true;
   }

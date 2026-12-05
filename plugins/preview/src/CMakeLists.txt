@@ -3,10 +3,13 @@ set(CLAP_WRAPPER_OUTPUT_NAME ${PLUGIN_NAME})
 set(LATTICE_ROOT_DIR "${lattice_SOURCE_DIR}")
 
 add_library(sprout_preview_core STATIC
+  AudioFile.cpp
+  AudioFile.h
   Engine.cpp
   Engine.h
   Wav.cpp
   Wav.h
+  third_party/stb_vorbis.c
 )
 target_include_directories(sprout_preview_core PUBLIC
   ${LATTICE_INCLUDE_DIRS}

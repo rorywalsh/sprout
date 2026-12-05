@@ -35,17 +35,6 @@
       padding: 14px;
       margin-bottom: 12px;
     }
-    .row { display: flex; gap: 8px; align-items: center; }
-    input[type="text"] {
-      flex: 1;
-      min-width: 0;
-      background: #15191d;
-      border: 1px solid var(--line);
-      color: var(--text);
-      border-radius: 7px;
-      padding: 9px 11px;
-      font: inherit;
-    }
     button {
       border: 1px solid transparent;
       border-radius: 7px;
@@ -82,23 +71,11 @@
       white-space: pre-wrap;
       user-select: text;
     }
-    .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
   </style>
 </head>
 <body>
   <h1>Sprout Preview</h1>
-  <div class="subtitle">Audition a Sprout bundle through the plugin runtime.</div>
-
-  <div class="panel">
-    <h2>Bundle</h2>
-    <div class="row">
-      <input id="bundlePath" type="text" spellcheck="false"
-             placeholder="/path/to/bank.json or bundle directory" />
-      <button id="load">Load</button>
-      <button id="loadDefault" class="secondary">Load default</button>
-    </div>
-    <div class="hint">Set <code>SPROUT_PREVIEW_BUNDLE</code> before launching the host, or use Load default.</div>
-  </div>
+  <div class="subtitle">Audition the active REAPER preview through the plugin runtime.</div>
 
   <div class="panel">
     <h2>Event</h2>
@@ -124,9 +101,6 @@
   </div>
 
   <script>
-    const pathInput = document.getElementById('bundlePath');
-    const loadButton = document.getElementById('load');
-    const loadDefaultButton = document.getElementById('loadDefault');
     const startButton = document.getElementById('start');
     const stopButton = document.getElementById('stop');
     const eventName = document.getElementById('eventName');
@@ -175,10 +149,8 @@
     function applyStatus(message) {
       const data = message.data || {};
       loaded = Boolean(data.loaded);
-      if (data.bundle && document.activeElement !== pathInput) {
-        pathInput.value = data.bundle;
-      }
-      eventName.textContent = data.event || '—';
+      eventName.textContent =
+        data.event || (loaded ? '—' : 'Waiting for a REAPER preview');
       activeSegment.textContent = data.activeSegment || '—';
       crossfade.textContent = data.loaded
         ? `${(data.defaultCrossfadeSec || 0).toFixed(2)} s`
@@ -193,25 +165,6 @@
       const parsed = typeof message === 'string' ? JSON.parse(message) : message;
       if (parsed.command === 'status') applyStatus(parsed);
     }
-
-    loadButton.addEventListener('click', () => {
-      const path = pathInput.value.trim();
-      if (!path) {
-        appendLog('Enter a bank.json path or bundle directory.');
-        return;
-      }
-      appendLog('Loading ' + path);
-      send({ command: 'loadBundle', path });
-    });
-
-    loadDefaultButton.addEventListener('click', () => {
-      appendLog('Loading the compiled default bundle...');
-      send({ command: 'loadDefault' });
-    });
-
-    pathInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') loadButton.click();
-    });
 
     startButton.addEventListener('click', () => send({ command: 'start' }));
     stopButton.addEventListener('click', () => send({ command: 'stop' }));

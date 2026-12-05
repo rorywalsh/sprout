@@ -246,10 +246,6 @@ void SproutPreviewProcessor::onMessageFromWebView(
   const std::string command = message.value("command", "");
   trace("onMessageFromWebView: " + command);
 
-  if (command == "loadBundle") {
-    loadBundle(message.value("path", ""));
-    return;
-  }
   if (command == "start") {
     engine_.start();
     sendStatus("Playing");
@@ -263,13 +259,6 @@ void SproutPreviewProcessor::onMessageFromWebView(
   if (command == "jump") {
     engine_.jump(message.value("segment", ""));
     sendStatus("Jump");
-    return;
-  }
-  if (command == "loadDefault") {
-    std::string log;
-    if (!loadSessionIfPresent(&log, false) && !loadDefaultBundle()) {
-      sendStatus("No preview session or default bundle is configured.");
-    }
     return;
   }
   if (command == "status") {

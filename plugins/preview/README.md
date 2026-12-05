@@ -81,14 +81,16 @@ folders.
 1. Build and install the CLAP/VST3/AU plugins and the REAPER extension.
 2. In REAPER, run **Sprout: Preview in Sprout Player**. The extension opens the
    plugin and loads the current event automatically.
-3. In another CLAP/VST3/AU host, insert **SproutPreview** and enter a bundle path,
-   for example:
+3. In another CLAP/VST3/AU host, set `SPROUT_PREVIEW_BUNDLE` to a bundle
+   directory or `bank.json` before launching the host, then insert
+   **SproutPreview**. For example:
 
-   ```text
-   /Users/you/sourcecode/sprout/conformance/fixtures/segment-jump
+   ```sh
+   SPROUT_PREVIEW_BUNDLE=/Users/you/sourcecode/sprout/conformance/fixtures/segment-jump \
+     /path/to/YourHost.app/Contents/MacOS/YourHost
    ```
 
-4. Press **Load**, then **Play**.
+4. Press **Play**.
 5. Press a segment button to jump with a two-second crossfade.
 
 Alternatively set `SPROUT_PREVIEW_BUNDLE` in the host environment before launch

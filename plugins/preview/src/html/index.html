@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Sprout Preview</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #1f2428;
+      --panel: #293036;
+      --line: #3c464e;
+      --text: #e8edf1;
+      --muted: #93a1ab;
+      --accent: #5cc8b2;
+      --accent-strong: #88e0cc;
+      --warn: #f0b36b;
+      --error: #f07c7c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+    }
+    h1 { margin: 0 0 2px; font-size: 22px; letter-spacing: 0.01em; }
+    h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+    .subtitle { color: var(--muted); margin-bottom: 18px; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .row { display: flex; gap: 8px; align-items: center; }
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      background: #15191d;
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 9px 11px;
+      font: inherit;
+    }
+    button {
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 8px 13px;
+      font: inherit;
+      font-weight: 600;
+      color: #10221f;
+      background: var(--accent);
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-strong); }
+    button.secondary {
+      background: transparent;
+      border-color: var(--line);
+      color: var(--text);
+    }
+    button.secondary:hover { border-color: var(--accent); color: var(--accent-strong); }
+    button:disabled { opacity: 0.4; cursor: default; }
+    .transport { display: flex; gap: 8px; margin-top: 12px; }
+    .segments { display: flex; flex-wrap: wrap; gap: 8px; }
+    .segment { white-space: nowrap; }
+    .segment.active { background: var(--accent-strong); color: #10221f; }
+    .meta { display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; color: var(--muted); }
+    .meta strong { color: var(--text); font-weight: 600; }
+    .log {
+      height: 118px;
+      overflow: auto;
+      padding: 9px 11px;
+      background: #15191d;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      color: var(--muted);
+      font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: pre-wrap;
+      user-select: text;
+    }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Sprout Preview</h1>
+  <div class="subtitle">Audition a Sprout bundle through the plugin runtime.</div>
+
+  <div class="panel">
+    <h2>Bundle</h2>
+    <div class="row">
+      <input id="bundlePath" type="text" spellcheck="false"
+             placeholder="/path/to/bank.json or bundle directory" />
+      <button id="load">Load</button>
+      <button id="loadDefault" class="secondary">Load default</button>
+    </div>
+    <div class="hint">Set <code>SPROUT_PREVIEW_BUNDLE</code> before launching the host, or use Load default.</div>
+  </div>
+
+  <div class="panel">
+    <h2>Event</h2>
+    <div class="meta">
+      <span>Name</span><strong id="eventName">—</strong>
+      <span>Active segment</span><strong id="activeSegment">—</strong>
+      <span>Crossfade</span><strong id="crossfade">—</strong>
+    </div>
+    <div class="transport">
+      <button id="start" disabled>Play</button>
+      <button id="stop" class="secondary" disabled>Stop</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Segments</h2>
+    <div id="segments" class="segments"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Log</h2>
+    <div id="log" class="log"></div>
+  </div>
+
+  <script>
+    const pathInput = document.getElementById('bundlePath');
+    const loadButton = document.getElementById('load');
+    const loadDefaultButton = document.getElementById('loadDefault');
+    const startButton = document.getElementById('start');
+    const stopButton = document.getElementById('stop');
+    const eventName = document.getElementById('eventName');
+    const activeSegment = document.getElementById('activeSegment');
+    const crossfade = document.getElementById('crossfade');
+    const segments = document.getElementById('segments');
+    const log = document.getElementById('log');
+    let loaded = false;
+
+    function appendLog(text) {
+      if (!text) return;
+      const line = document.createElement('div');
+      line.textContent = text;
+      log.appendChild(line);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    window.addEventListener('error', (event) => {
+      appendLog('UI error: ' + (event.message || 'unknown'));
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+      appendLog('UI error: ' + (event.reason || 'unhandled rejection'));
+    });
+
+    function send(message) {
+      if (window.sendMessageFromUI) {
+        window.sendMessageFromUI(message);
+      } else {
+        appendLog('sendMessageFromUI is not available yet');
+      }
+    }
+
+    function renderSegments(data) {
+      segments.replaceChildren();
+      const list = data.segments || [];
+      for (const segment of list) {
+        const button = document.createElement('button');
+        button.className = 'segment' + (segment.id === data.activeSegment ? ' active' : '');
+        button.textContent = segment.name || segment.id;
+        button.title = `${segment.start.toFixed(2)}–${segment.end.toFixed(2)} s`;
+        button.addEventListener('click', () => send({ command: 'jump', segment: segment.id }));
+        segments.appendChild(button);
+      }
+    }
+
+    function applyStatus(message) {
+      const data = message.data || {};
+      loaded = Boolean(data.loaded);
+      if (data.bundle && !pathInput.value) pathInput.value = data.bundle;
+      eventName.textContent = data.event || '—';
+      activeSegment.textContent = data.activeSegment || '—';
+      crossfade.textContent = data.loaded
+        ? `${(data.defaultCrossfadeSec || 0).toFixed(2)} s`
+        : '—';
+      startButton.disabled = !loaded;
+      stopButton.disabled = !loaded;
+      renderSegments(data);
+      if (message.log) appendLog(message.log);
+    }
+
+    function hostMessageCallback(message) {
+      const parsed = typeof message === 'string' ? JSON.parse(message) : message;
+      if (parsed.command === 'status') applyStatus(parsed);
+    }
+
+    loadButton.addEventListener('click', () => {
+      const path = pathInput.value.trim();
+      if (!path) {
+        appendLog('Enter a bank.json path or bundle directory.');
+        return;
+      }
+      appendLog('Loading ' + path);
+      send({ command: 'loadBundle', path });
+    });
+
+    loadDefaultButton.addEventListener('click', () => {
+      appendLog('Loading the compiled default bundle...');
+      send({ command: 'loadDefault' });
+    });
+
+    pathInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') loadButton.click();
+    });
+
+    startButton.addEventListener('click', () => send({ command: 'start' }));
+    stopButton.addEventListener('click', () => send({ command: 'stop' }));
+
+    function requestStatus(attempt = 0) {
+      if (window.sendMessageFromUI) {
+        send({ command: 'status' });
+        return;
+      }
+      if (attempt < 50) {
+        setTimeout(() => requestStatus(attempt + 1), 100);
+      }
+    }
+
+    window.addEventListener('load', () => requestStatus());
+    setTimeout(() => requestStatus(), 250);
+  </script>
+</body>
+</html>

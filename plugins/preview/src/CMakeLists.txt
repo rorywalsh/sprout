@@ -1,0 +1,116 @@
+set(PLUGIN_NAME SproutPreview)
+set(CLAP_WRAPPER_OUTPUT_NAME ${PLUGIN_NAME})
+set(LATTICE_ROOT_DIR "${lattice_SOURCE_DIR}")
+
+add_library(sprout_preview_core STATIC
+  Engine.cpp
+  Engine.h
+  Wav.cpp
+  Wav.h
+)
+target_include_directories(sprout_preview_core PUBLIC
+  ${LATTICE_INCLUDE_DIRS}
+  ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_compile_features(sprout_preview_core PUBLIC cxx_std_20)
+if(TARGET nlohmann_json::nlohmann_json)
+  target_link_libraries(sprout_preview_core PUBLIC nlohmann_json::nlohmann_json)
+elseif(TARGET nlohmann_json)
+  target_link_libraries(sprout_preview_core PUBLIC nlohmann_json)
+endif()
+
+set(SOURCE_FILES
+  SproutPreviewProcessor.cpp
+  SproutPreviewProcessor.h
+  ${LATTICE_SOURCE_FILES}
+)
+
+add_library(${PLUGIN_NAME}-impl STATIC ${SOURCE_FILES})
+target_link_libraries(${PLUGIN_NAME}-impl PRIVATE sprout_preview_core)
+
+set(PLUGIN_FEATURES
+  CLAP_PLUGIN_FEATURE_AUDIO_EFFECT
+  CLAP_PLUGIN_FEATURE_UTILITY
+  CLAP_PLUGIN_FEATURE_STEREO
+)
+
+generate_plugin_header(${PLUGIN_NAME}-impl
+  OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+  UNIQUE_ID "com.sprout.preview"
+  NAME "${PLUGIN_NAME}"
+  VENDOR "Sprout"
+  URL "https://github.com/rorywalsh/sprout"
+  MANUAL_URL "https://github.com/rorywalsh/sprout"
+  SUPPORT_URL "https://github.com/rorywalsh/sprout"
+  VERSION "0.1.0"
+  DESCRIPTION "Sprout bank preview and audition plugin"
+  FEATURES
+    ${PLUGIN_FEATURES}
+)
+
+target_include_directories(${PLUGIN_NAME}-impl PRIVATE
+  ${LATTICE_INCLUDE_DIRS}
+  ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_compile_definitions(${PLUGIN_NAME}-impl PRIVATE
+  PLUGIN_INFO_HEADER="${PLUGIN_NAME}Info.h"
+  PRODUCT_NAME="${PLUGIN_NAME}"
+)
+
+set(SPROUT_PREVIEW_DEFAULT_BUNDLE "" CACHE PATH
+  "Optional bundle path compiled into the plugin for local testing")
+if(SPROUT_PREVIEW_DEFAULT_BUNDLE)
+  target_compile_definitions(${PLUGIN_NAME}-impl PRIVATE
+    SPROUT_PREVIEW_DEFAULT_BUNDLE="${SPROUT_PREVIEW_DEFAULT_BUNDLE}"
+  )
+endif()
+
+if(WIN32)
+  target_compile_definitions(${PLUGIN_NAME}-impl PRIVATE _CRT_SECURE_NO_WARNINGS)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded" CACHE STRING "Multithreaded")
+else()
+  target_compile_options(${PLUGIN_NAME}-impl PRIVATE -Wall -Wextra -pedantic)
+endif()
+
+if(APPLE)
+  target_link_libraries(${PLUGIN_NAME}-impl PUBLIC clap clap-helpers ${COCOA_LIBRARY})
+endif()
+
+make_clapfirst_plugins(
+  TARGET_NAME ${PLUGIN_NAME}
+  IMPL_TARGET ${PLUGIN_NAME}-impl
+  OUTPUT_NAME "${PLUGIN_NAME}"
+  ENTRY_SOURCE ${LATTICE_ROOT_DIR}/src/lattice/clap/Factory.cpp
+  BUNDLE_IDENTIFIER "org.sprout.${PLUGIN_NAME}"
+  BUNDLE_VERSION "0.1.0"
+  COPY_AFTER_BUILD ${COPY_AFTER_BUILD}
+  PLUGIN_FORMATS CLAP VST3 AUV2
+  ASSET_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${PLUGIN_NAME}_assets
+)
+
+set(RESOURCE_DIR_STANDALONE "${CMAKE_BINARY_DIR}/${PLUGIN_NAME}_assets/standalone_unused")
+set(SOURCE_RESOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/html")
+COPY_PLUGIN_RESOURCES(${PLUGIN_NAME} ${SOURCE_RESOURCE_DIR})
+
+if(APPLE)
+  add_custom_command(TARGET ${PLUGIN_NAME}_auv2 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+        "${CMAKE_BINARY_DIR}/${PLUGIN_NAME}_assets/${PLUGIN_NAME}.component/Contents/Resources"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${SOURCE_RESOURCE_DIR}"
+        "${CMAKE_BINARY_DIR}/${PLUGIN_NAME}_assets/${PLUGIN_NAME}.component/Contents/Resources"
+  )
+
+  # Lattice enables ARC globally; clap-wrapper's Objective-C++ sources use
+  # manual reference counting.
+  if(TARGET clap-wrapper-shared-detail)
+    target_compile_options(clap-wrapper-shared-detail PRIVATE -fno-objc-arc)
+  endif()
+  if(TARGET ${PLUGIN_NAME}_vst3-clap-wrapper-vst3-lib)
+    target_compile_options(${PLUGIN_NAME}_vst3-clap-wrapper-vst3-lib PRIVATE -fno-objc-arc)
+  endif()
+  if(TARGET ${PLUGIN_NAME}_auv2)
+    target_compile_options(${PLUGIN_NAME}_auv2 PRIVATE -fno-objc-arc)
+  endif()
+endif()

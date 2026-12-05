@@ -20,9 +20,9 @@ adapter.
 
 Working: the v1.0.0 schema (tag `schema-v1.0.0`), the validator, the Web Audio reference runtime,
 the player demo, the conformance runner with its adapter protocol, and the native REAPER extension
-with authoring, inspection and multi-bank export. Not yet: real-time auditioning (moving to a
-separate Sprout Preview plugin), the native conformance adapter (T079), the external designer trial
-(T081) and the CsoundUnity adapter (P7).
+with authoring, inspection and multi-bank export. A first Sprout Preview plugin spike now lives in
+`plugins/preview/` (CLAP/VST3/AU via Lattice); the native conformance adapter (T079), the external
+designer trial (T081) and the CsoundUnity adapter (P7) are still outstanding.
 `tasks.md` is the source of truth for what exists **and what is next** (follow the first unchecked
 task); `plan.md` §10 gives the milestone exit criteria.
 
@@ -121,6 +121,7 @@ document is stale.
 | `conformance/`           | Fixture bundles, expected observations and the runner          |
 | `tools/make-fixtures/`   | Deterministic test-audio synthesis                             |
 | `reaper-ext/`            | Native C++ REAPER extension (authoring, inspection, export)    |
+| `plugins/preview/`       | Sprout Preview plugin (Lattice: CLAP/VST3/AU + webview UI)     |
 | `docs/`                  | Designer guide, implementer guide, property reference and codes |
 
 ## Licence

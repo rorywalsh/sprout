@@ -1384,12 +1384,12 @@ Result editBankFx(MediaTrack* track) {
 
   for (;;) {
     const std::string description =
-        fx.empty() ? std::string("(empty)") : describeFxChain(fx);
+        fx.empty() ? std::string("(empty; type add below)") : describeFxChain(fx);
     std::ostringstream captions;
     captions << "Current chain,Command: add <type> / edit <n> / remove <n> / "
                 "up <n> / down <n> / clear / done";
     std::ostringstream values;
-    values << description << ',';
+    values << description << ',' << (fx.empty() ? "add" : "done");
     char buffer[8192] = {};
     std::snprintf(buffer, sizeof(buffer), "%s", values.str().c_str());
     if (!GetUserInputs("Sprout: Bank FX", 2, captions.str().c_str(), buffer,
@@ -1676,10 +1676,11 @@ Result editExtensionFx(MediaTrack* track) {
 
   for (;;) {
     const std::string description =
-        fx.empty() ? std::string("(empty)")
+        fx.empty() ? std::string("(empty; type add below to pick a provider)")
                    : sanitizeCaption(describeExtFxChain(fx, catalog));
     char buffer[8192] = {};
-    std::snprintf(buffer, sizeof(buffer), "%s,done", description.c_str());
+    std::snprintf(buffer, sizeof(buffer), "%s,%s", description.c_str(),
+                  fx.empty() ? "add" : "done");
     if (!GetUserInputs(
             "Sprout: Extension FX", 2,
             "Current chain,Command: add / edit <n> / remove <n> / up <n> / "

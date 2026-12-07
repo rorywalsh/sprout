@@ -714,11 +714,12 @@ Result edit(MediaTrack* track) {
   const std::string original = metadata::serialiseParameters(parameters);
   for (;;) {
     const std::string description =
-        sanitiseCaption(describeList(context, parameters));
-    std::string command = "done";
+        parameters.empty()
+            ? std::string("(none; type add below to create one)")
+            : sanitiseCaption(describeList(context, parameters));
     char buffer[8192] = {};
     std::snprintf(buffer, sizeof(buffer), "%s,%s", description.c_str(),
-                  command.c_str());
+                  parameters.empty() ? "add" : "done");
     if (!GetUserInputs(kTitle, 2,
                        "Current parameters,Command: add / edit <n> / remove <n> "
                        "/ done",

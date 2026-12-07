@@ -429,12 +429,13 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
 
   if (AddExtensionsMainMenu != nullptr) AddExtensionsMainMenu();
 
-  char message[1120];
+  char message[1400];
   std::snprintf(message, sizeof(message),
                 "Sprout native %s (%s, %s): extensions menu %s, dock window %s, "
                 "actions show=%d inspect=%d bank=%d action=%d timeline=%d "
                 "segment=%d loop=%d start=%d clear=%d prepare=%d render=%d "
-                "export=%d previewplayer=%d bankprop=%d/bankfx=%d/playlist=%d/scatterprop=%d, "
+                "export=%d previewplayer=%d bankprop=%d/bankfx=%d/"
+                "playlist=%d/scatterprop=%d/extfx=%d/params=%d/target=%d, "
                 "region API %s.\n",
                 kVersion, sproutPlatformName(), sproutArchName(),
                 AddExtensionsMainMenu != nullptr ? "available" : "missing",
@@ -449,6 +450,8 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
                 g_bank_properties_command, g_bank_fx_command,
                 g_playlist_properties_command,
                 g_scatter_properties_command,
+                g_extension_fx_command, g_runtime_params_command,
+                g_target_capabilities_command,
                 sprout::regions::available() ? "available" : "missing");
   logLine(message);
 

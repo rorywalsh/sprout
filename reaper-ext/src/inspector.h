@@ -30,6 +30,15 @@ Result editBank(MediaTrack* track);
 /** Edit the canonical bank FX chain on an event or group folder. */
 Result editBankFx(MediaTrack* track);
 
+/** Edit provider-backed extension FX on an event or group folder. */
+Result editExtensionFx(MediaTrack* track);
+
+/** True for a bank, event or group folder that can own runtime parameters. */
+bool isRuntimeParameterHost(MediaTrack* track);
+
+/** Manage typed runtime parameters on a bank, event or group folder. */
+Result editRuntimeParameters(MediaTrack* track);
+
 /** Edit playlist mode/cooldown/avoid-repeat and per-variation weights. */
 Result editPlaylist(MediaTrack* track);
 

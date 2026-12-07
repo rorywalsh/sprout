@@ -105,6 +105,8 @@ struct TrackSnapshot {
   /** Event jump timing in seconds (EVT-11, EVT-12). */
   double defaultCrossfadeSec = 0.05;
   double edgeFadeSec = 0.005;
+  /** Project track index; -1 when unavailable. */
+  int trackIndex = -1;
 };
 
 struct LayoutLayer {
@@ -133,6 +135,8 @@ struct LayoutLayer {
   double scatterCooldownSec = 0;
   bool scatterAvoidRepeat = true;
   std::vector<LayoutVariation> variations;
+  /** Project track index; -1 when unavailable. */
+  int trackIndex = -1;
 };
 
 /** One canonical core processor in an event or group bank FX chain (FX-1…FX-3). */
@@ -192,6 +196,8 @@ struct LayoutBank {
   /** Typed bank parameters from SPROUT_PARAMS. */
   std::vector<LayoutParameter> parameterSpecs;
   std::vector<LayoutEvent> events;
+  /** Project track index of the bank folder; -1 when unavailable. */
+  int trackIndex = -1;
 };
 
 struct ProjectLayout {

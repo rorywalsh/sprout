@@ -6,6 +6,7 @@
 #include "metadata/metadata.h"
 #include "properties_ui.h"
 #include "reaper_api.h"
+#include "runtime_parameters.h"
 
 namespace sprout::inspector {
 namespace {
@@ -163,6 +164,26 @@ Result editBankFx(MediaTrack* track) {
     return {false, "Sprout: select an event or group folder track."};
   }
   const properties_ui::Result result = properties_ui::editBankFx(track);
+  return {result.ok, result.message};
+}
+
+Result editExtensionFx(MediaTrack* track) {
+  if (!isBankFxHost(track)) {
+    return {false, "Sprout: select an event or group folder track."};
+  }
+  const properties_ui::Result result = properties_ui::editExtensionFx(track);
+  return {result.ok, result.message};
+}
+
+bool isRuntimeParameterHost(MediaTrack* track) {
+  return isBank(track) || isBankFxHost(track);
+}
+
+Result editRuntimeParameters(MediaTrack* track) {
+  if (!isRuntimeParameterHost(track)) {
+    return {false, "Sprout: select a bank, event or group folder."};
+  }
+  const runtime_parameters::Result result = runtime_parameters::edit(track);
   return {result.ok, result.message};
 }
 

@@ -52,6 +52,7 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
               std::set<std::string>& layerSlugs) {
   LayoutLayer layer;
   layer.name = track.name;
+  layer.trackIndex = track.trackIndex;
   layer.itemCount = track.itemCount;
   layer.laneCount = track.laneCount;
   layer.fixedLanes = track.fixedLanes;
@@ -385,6 +386,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
     bank.name = bankMetadata.name.empty() ? track.name : bankMetadata.name;
     bank.slug = slugify(bank.name);
     bank.parameterSpecs = bankMetadata.parameterSpecs;
+    bank.trackIndex = static_cast<int>(index);
     for (const auto& parameter : bankMetadata.parameters) {
       if (parameter.first != "reverbSend") {
         layout.warnings.push_back("bank folder \"" + track.name + "\": parameter \"" +

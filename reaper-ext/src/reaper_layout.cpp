@@ -118,6 +118,7 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
 
     layout::TrackSnapshot snapshot;
     snapshot.name = trackName(track);
+    snapshot.trackIndex = index;
     snapshot.folderDelta = deltas[static_cast<std::size_t>(index)];
     int parentFxCount = 0;
     for (const int fxCount : parentFxStack) parentFxCount += fxCount;

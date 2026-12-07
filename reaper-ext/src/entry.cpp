@@ -33,8 +33,10 @@ int g_export_banks_command = 0;
 int g_preview_player_command = 0;
 int g_bank_properties_command = 0;
 int g_bank_fx_command = 0;
+int g_extension_fx_command = 0;
 int g_playlist_properties_command = 0;
 int g_scatter_properties_command = 0;
+int g_runtime_params_command = 0;
 SproutUiHost g_host{};
 
 struct MenuItem {
@@ -95,6 +97,11 @@ void populateTrackMenu(HMENU handle) {
   }
   if (sprout::inspector::isBankFxHost(track)) {
     items.push_back({&g_bank_fx_command, "Sprout: Bank FX..."});
+    items.push_back({&g_extension_fx_command, "Sprout: Extension FX..."});
+  }
+  if (sprout::inspector::isRuntimeParameterHost(track)) {
+    items.push_back({&g_runtime_params_command,
+                     "Sprout: Runtime parameters..."});
   }
 
   if (items.empty() || menuHasCommand(handle, *items.front().command)) return;
@@ -131,6 +138,8 @@ void menuHook(const char* menu_id, void* menu, int flag) {
       {&g_create_bank_command, "Sprout: Create bank"},
       {&g_bank_properties_command, "Sprout: Bank properties..."},
       {&g_bank_fx_command, "Sprout: Bank FX..."},
+      {&g_extension_fx_command, "Sprout: Extension FX..."},
+      {&g_runtime_params_command, "Sprout: Runtime parameters..."},
       {&g_create_action_command, "Sprout: Create action event"},
       {&g_create_timeline_command, "Sprout: Create timeline event"},
       {&g_assign_segment_command, "Sprout: Assign selected region as segment"},
@@ -262,6 +271,24 @@ int commandHook(int command, int flag) {
     return 1;
   }
 
+  if (command == g_extension_fx_command) {
+    MediaTrack* track = sprout::inspector::activeTrack();
+    if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
+    const sprout::inspector::Result result =
+        sprout::inspector::editExtensionFx(track);
+    logLine((result.message + "\n").c_str());
+    return 1;
+  }
+
+  if (command == g_runtime_params_command) {
+    MediaTrack* track = sprout::inspector::activeTrack();
+    if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
+    const sprout::inspector::Result result =
+        sprout::inspector::editRuntimeParameters(track);
+    logLine((result.message + "\n").c_str());
+    return 1;
+  }
+
   if (command == g_playlist_properties_command) {
     MediaTrack* track = sprout::inspector::activeTrack();
     if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
@@ -305,8 +332,10 @@ void registerActions() {
   static gaccel_register_t preview_player_accelerator{};
   static gaccel_register_t bank_properties_accelerator{};
   static gaccel_register_t bank_fx_accelerator{};
+  static gaccel_register_t extension_fx_accelerator{};
   static gaccel_register_t playlist_properties_accelerator{};
   static gaccel_register_t scatter_properties_accelerator{};
+  static gaccel_register_t runtime_params_accelerator{};
 
   registerAction("SPROUT_SHOW_BROWSER", "Sprout: Show browser", &g_show_command,
                  &show_accelerator);
@@ -338,10 +367,14 @@ void registerActions() {
                  &g_bank_properties_command, &bank_properties_accelerator);
   registerAction("SPROUT_BANK_FX", "Sprout: Bank FX...", &g_bank_fx_command,
                  &bank_fx_accelerator);
+  registerAction("SPROUT_EXTENSION_FX", "Sprout: Extension FX...",
+                 &g_extension_fx_command, &extension_fx_accelerator);
   registerAction("SPROUT_PLAYLIST_PROPERTIES", "Sprout: Playlist properties...",
                  &g_playlist_properties_command, &playlist_properties_accelerator);
   registerAction("SPROUT_SCATTER_PROPERTIES", "Sprout: Scatter properties...",
                  &g_scatter_properties_command, &scatter_properties_accelerator);
+  registerAction("SPROUT_RUNTIME_PARAMETERS", "Sprout: Runtime parameters...",
+                 &g_runtime_params_command, &runtime_params_accelerator);
 
   g_reaper->Register("hookcommand", reinterpret_cast<void*>(commandHook));
 }

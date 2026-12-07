@@ -196,6 +196,21 @@ retained for the Sprout Preview plugin's eventual FX parity (T100); the REAPER e
 not load or audition plugins (EXP-18, EXP-32, EXP-33). Unknown types are reported `unsupported` and
 never guessed; arbitrary VST/CLAP plugins are never used.
 
+**Sprout: Extension FX...** edits provider-backed custom FX on an event or group folder. The command
+prompt accepts `add`, `edit <n>`, `remove <n>`, `up <n>`, `down <n>`, `clear`, `expose <n>` and
+`done`. `add` picks an installed effect provider and seeds its declared parameters with manifest
+defaults; `expose <n>` offers that provider's declared parameters and writes a `SPROUT_PARAMS` record
+targeting the processor. The chain is stored as `SPROUT_EXT_FX`; only the stable provider id and
+normalized public values are kept. Missing or platform-unavailable providers are shown as badges.
+
+**Sprout: Runtime parameters...** manages `SPROUT_PARAMS` on a bank, event or group folder. The
+manager lists every record with its target and provider badge, and accepts `add`, `edit <n>`,
+`remove <n>` or `done`. `add` is instance-first: choose an event, group, layer, standard FX or
+provider FX, then choose a core property or search the provider's declared parameters. Names and
+targets are checked against the whole event scope, so duplicates are blocked before writing.
+Provider manifests are rescanned from `SPROUT_PROVIDER_PATH` and the per-user provider directory
+each time the manager or extension FX editor opens.
+
 **Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank, event and
 group ids, writes the bank name from the track name, and defaults a missing event type to `action`
 (or `timeline` when a start segment is present). Run it once before rendering or exporting.
@@ -207,7 +222,8 @@ are left untouched. Renaming a track or item afterwards does not change its expo
 
 This is the manual acceptance step for T067/T068: create a bank and both event types, optionally
 hand-edit a key to a bad value, then inspect the layout and confirm the console names the exact
-problem. CI builds both targets and runs the metadata, layout and model tests.
+problem. CI builds both targets and runs the metadata, layout, model, provider-catalog and
+parameter-target tests.
 
 ## Segments (timeline events)
 
@@ -324,8 +340,11 @@ the authored project; that parity work is tracked as T096a/T100.
 
 ### Track context menu
 
-Right-click a layer track in the track control panel to edit its runtime settings without JSON:
+Right-click a folder or layer track in the track control panel to edit it without JSON:
 
+- **Sprout: Bank properties...** / **Sprout: Bank FX...** on bank, event and group folders.
+- **Sprout: Extension FX...** and **Sprout: Runtime parameters...** on event and group folders;
+  runtime parameters are also available on bank folders.
 - **Sprout: Playlist properties...** — mode (`random`, `shuffle`, `round_robin`, `concurrent`),
   layer cooldown, avoid-repeat, and per-variation weight/cooldown. Pick a variation from the
   selector; **Use layer cooldown** leaves that variation inheriting the layer value.
@@ -405,5 +424,7 @@ four 5 s pitch sections to jump-target segments.
 | `tests/metadata_tests.cpp` | Metadata key rules, validation messages and round-trip |
 | `tests/export_tests.cpp` | WAV header round-trip, damage rejection, hashing, naming and export reproducibility |
 | `tests/layout_tests.cpp` | Layout checks for banks, events, segments, groups and lanes |
+| `tests/provider_catalog_tests.cpp` | Provider manifest parsing, scanning and availability |
+| `tests/parameters_targets_tests.cpp` | Instance-first target choices and provider badges |
 | `cmake/FetchDependencies.cmake` | Pinned SDK/WDL fetches |
 | `.github/workflows/native.yml` | macOS universal + Windows MSVC matrix |

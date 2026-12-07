@@ -58,6 +58,7 @@ set(SPROUT_SOURCES
   src/preview_session.cpp
   src/preview_session_json.cpp
   src/properties_ui.cpp
+  src/runtime_parameters.cpp
 )
 
 add_library(sprout_model STATIC src/model/model.cpp)
@@ -81,6 +82,14 @@ target_include_directories(sprout_preview PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/sr
 add_library(sprout_layout STATIC src/layout/layout.cpp)
 target_include_directories(sprout_layout PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(sprout_layout PUBLIC sprout_metadata)
+
+add_library(sprout_providers STATIC src/providers/provider_catalog.cpp)
+target_include_directories(sprout_providers PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(sprout_providers SYSTEM PRIVATE "${WDL_SOURCE_DIR}/WDL")
+
+add_library(sprout_parameters STATIC src/parameters/targets.cpp)
+target_include_directories(sprout_parameters PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(sprout_parameters PUBLIC sprout_layout sprout_providers)
 
 enable_testing()
 add_executable(sprout_model_tests tests/model_tests.cpp)
@@ -111,6 +120,20 @@ add_executable(sprout_layout_tests tests/layout_tests.cpp)
 target_link_libraries(sprout_layout_tests PRIVATE sprout_layout)
 add_test(NAME layout COMMAND sprout_layout_tests)
 
+add_executable(sprout_provider_catalog_tests tests/provider_catalog_tests.cpp)
+target_link_libraries(sprout_provider_catalog_tests PRIVATE sprout_providers)
+target_include_directories(sprout_provider_catalog_tests SYSTEM PRIVATE
+  "${WDL_SOURCE_DIR}/WDL"
+)
+target_compile_definitions(sprout_provider_catalog_tests PRIVATE
+  SPROUT_PROVIDER_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../schema/examples/providers"
+)
+add_test(NAME provider_catalog COMMAND sprout_provider_catalog_tests)
+
+add_executable(sprout_parameters_tests tests/parameters_targets_tests.cpp)
+target_link_libraries(sprout_parameters_tests PRIVATE sprout_parameters)
+add_test(NAME parameters COMMAND sprout_parameters_tests)
+
 add_executable(sprout_preview_session_tests
   tests/preview_session_tests.cpp
   src/preview_session_json.cpp
@@ -138,6 +161,8 @@ if(APPLE)
   target_link_libraries(reaper_sprout PRIVATE
     sprout_model
     sprout_layout
+    sprout_providers
+    sprout_parameters
     sprout_export
     "-framework Cocoa"
     "-framework Foundation"
@@ -155,7 +180,7 @@ elseif(WIN32)
     _CRT_SECURE_NO_WARNINGS
   )
   target_include_directories(reaper_sprout SYSTEM PRIVATE "${REAPER_SDK_DIR}")
-  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_export user32 gdi32 comctl32 shell32 ole32)
+  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_providers sprout_parameters sprout_export user32 gdi32 comctl32 shell32 ole32)
   set_target_properties(reaper_sprout PROPERTIES
     PREFIX ""
     SUFFIX ".dll"

@@ -190,7 +190,9 @@ name for clarity; the stable `bankId` never changes.
 empty chain goes straight to the native FX type menu. The chain manager is a native menu with
 **Add FX**, **Edit processor**, **Remove processor**, **Move up/down**, **Clear chain** and **Done**;
 adding or editing prompts for the processor's legal parameters. The chain is stored as `SPROUT_FX`
-and exported as `event.fx` or `groups[].fx`; it is skipped during the bounce.
+and exported as `event.fx` or `groups[].fx`; it is skipped during the bounce. When a validation
+target is selected, standard FX types the target does not declare are shown disabled as
+`[not in target]`; the target can declare Unity's native filters just as easily as a provider.
 
 The canonical chain is exported verbatim. The provider registry and its fidelity metadata are
 retained for the Sprout Preview plugin's eventual FX parity (T100); the REAPER extension itself does
@@ -204,7 +206,8 @@ on an empty chain goes straight to the native provider menu. The chain manager i
 defaults; **Expose parameter** opens a native parameter menu (with Search for long lists) and writes
 a `SPROUT_PARAMS` record targeting the processor. The chain is stored as `SPROUT_EXT_FX`; only the
 stable provider id and normalized public values are kept. Missing or platform-unavailable providers
-are shown as badges.
+are shown as badges, and a provider whose version/hash is not in the selected validation target is
+shown disabled as `[not in target]`.
 
 **Sprout: Runtime parameters...** manages `SPROUT_PARAMS` on a bank, event or group folder. Opening
 it on an empty scope goes straight to the Add wizard. The manager is a native menu that lists every
@@ -212,8 +215,10 @@ record with its target and provider badge, plus **Add parameter**, **Edit parame
 parameter** and **Done**. Adding is instance-first and uses native menus: choose an event, group,
 layer, standard FX or provider FX, then a core property or a provider parameter (long parameter
 lists get a Search entry). Names and targets are checked against the whole event scope, so duplicates
-are blocked before writing. Provider manifests are rescanned from `SPROUT_PROVIDER_PATH` and the
-per-user provider directory each time the manager or extension FX editor opens.
+are blocked before writing. When a validation target is selected, FX targets it does not support are
+left out of the Add wizard and existing provider targets get a `[not in target]` badge. Provider
+manifests are rescanned from `SPROUT_PROVIDER_PATH` and the per-user provider directory each time
+the manager or extension FX editor opens.
 
 **Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank, event and
 group ids, writes the bank name from the track name, and defaults a missing event type to `action`
@@ -327,8 +332,12 @@ project/target; a designer's everyday export does not need it. The path is remem
 `~/Library/Application Support/Sprout/validation-target.txt` (`%APPDATA%\Sprout` on Windows).
 
 When a target is selected, a missing codec, standard FX type, provider, or a provider version/hash
-mismatch blocks export with a message naming the missing capability. Without a target, export never
-requires the preview plugin.
+mismatch blocks export with a message naming the missing capability. The same profile also
+constrains authoring menus: unsupported standard FX and provider packages are shown disabled rather
+than silently allowed. Standard FX are a vocabulary, not a specific implementation — a Unity or
+Csound runtime declares its native filters in `standardFx`, while a provider package declares its
+own effect. Without a target, export and authoring remain engine-agnostic and never require the
+preview plugin.
 
 A successful export also writes `<destination>/sprout-export-report.txt`: tool version, timestamp,
 destination, format, set totals, per-bank events/layers/variations/segments, voice budget, size,

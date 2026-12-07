@@ -17,6 +17,7 @@
 #include <commctrl.h>
 #endif
 
+#include "export_reaper.h"
 #include "layout/layout.h"
 #include "menu_picker.h"
 #include "metadata/metadata.h"
@@ -82,6 +83,19 @@ std::string formatNumber(double value) {
   out << value;
   return out.str();
 }
+
+std::string validationTargetLabel(
+    const sprout::exporter::ValidationTarget& target) {
+  if (!target.configured) return "Validation target: none";
+  if (!target.loaded) {
+    return "Validation target: " + target.path + " [unreadable]";
+  }
+  return "Validation target: " +
+         (target.capabilities.name.empty() ? target.path
+                                           : target.capabilities.name);
+}
+
+
 
 bool isYes(const std::string& value) {
   return value == "yes" || value == "true" || value == "1";
@@ -1324,13 +1338,33 @@ bool promptFxParams(const metadata::FxSpec& current, const std::string& type,
   return true;
 }
 
-bool promptFxType(std::string& type) {
+bool promptFxType(const exporter::ValidationTarget& target, std::string& type) {
   const std::vector<std::string> types = {
-      "gain",      "lowpass",  "highpass",  "bandpass", "peaking",
-      "lowshelf",  "highshelf", "compressor", "delay"};
-  const int index = menu_picker::choose("Sprout: Bank FX", types);
-  if (index < 0) return false;
-  type = types[static_cast<std::size_t>(index)];
+      "gain",     "lowpass",   "highpass", "bandpass", "peaking",
+      "lowshelf", "highshelf", "compressor", "delay"};
+
+  std::vector<menu_picker::Entry> entries;
+  menu_picker::Entry header;
+  header.enabled = false;
+  header.label = validationTargetLabel(target);
+  entries.push_back(header);
+  menu_picker::Entry separator;
+  separator.separator = true;
+  entries.push_back(separator);
+
+  for (std::size_t index = 0; index < types.size(); index += 1) {
+    menu_picker::Entry entry;
+    entry.id = static_cast<int>(index + 1);
+    entry.enabled = exporter::standardFxSupported(target, types[index]);
+    entry.label = types[index] + (entry.enabled ? "" : " [not in target]");
+    entries.push_back(entry);
+  }
+
+  const int action = menu_picker::choose("Sprout: Bank FX", entries);
+  if (action < 1 || static_cast<std::size_t>(action) > types.size()) {
+    return false;
+  }
+  type = types[static_cast<std::size_t>(action - 1)];
   return true;
 }
 
@@ -1353,10 +1387,12 @@ Result editBankFx(MediaTrack* track) {
     return {false, "Sprout: existing bank FX is invalid." + detail};
   }
 
+  const exporter::ValidationTarget target = exporter::currentValidationTarget();
+
   // Opening the editor on an empty chain goes straight to the FX type menu.
   if (fx.empty()) {
     std::string type;
-    if (!promptFxType(type)) {
+    if (!promptFxType(target, type)) {
       return {true, "Sprout: bank FX unchanged."};
     }
     metadata::FxSpec added;
@@ -1382,7 +1418,7 @@ Result editBankFx(MediaTrack* track) {
 
   const auto addFx = [&]() -> bool {
     std::string type;
-    if (!promptFxType(type)) return false;
+    if (!promptFxType(target, type)) return false;
     if (!metadata::isKnownFxType(type)) {
       ShowMessageBox(("Sprout: unknown FX type \"" + type + "\".").c_str(),
                      "Sprout: Bank FX", 0);
@@ -1420,6 +1456,12 @@ Result editBankFx(MediaTrack* track) {
 
   for (;;) {
     std::vector<menu_picker::Entry> entries;
+    if (target.configured) {
+      menu_picker::Entry targetHeader;
+      targetHeader.enabled = false;
+      targetHeader.label = validationTargetLabel(target);
+      entries.push_back(targetHeader);
+    }
     for (std::size_t i = 0; i < fx.size(); i += 1) {
       menu_picker::Entry header;
       header.enabled = false;
@@ -1428,6 +1470,9 @@ Result editBankFx(MediaTrack* track) {
         header.label += " (" + fx[i].id.substr(0, 8) + ")";
       }
       if (fx[i].bypass) header.label += " [bypass]";
+      if (!exporter::standardFxSupported(target, fx[i].type)) {
+        header.label += " [not in target]";
+      }
       if (!fx[i].params.empty()) {
         header.label +=
             " [" + std::to_string(fx[i].params.size()) + " param(s)]";
@@ -1512,13 +1557,30 @@ std::string vendorFromProvider(const std::string& provider) {
   return metadata::isValidVendorSlug(vendor) ? vendor : std::string{};
 }
 
-std::string chooseProvider(const providers::Catalog& catalog) {
+std::string chooseProvider(const providers::Catalog& catalog,
+                           const exporter::ValidationTarget& target) {
   std::vector<std::string> ids;
-  std::vector<std::string> labels;
+  std::vector<menu_picker::Entry> entries;
+
+  if (target.configured) {
+    menu_picker::Entry header;
+    header.enabled = false;
+    header.label = validationTargetLabel(target);
+    entries.push_back(header);
+    menu_picker::Entry separator;
+    separator.separator = true;
+    entries.push_back(separator);
+  }
+
   for (const auto& entry : catalog.providers) {
     if (entry.second.kind != "effect") continue;
     ids.push_back(entry.first);
-    labels.push_back(entry.first + " (" + entry.second.name + ")");
+    menu_picker::Entry option;
+    option.id = static_cast<int>(ids.size());
+    option.enabled = exporter::providerSupported(target, entry.second);
+    option.label = entry.first + " (" + entry.second.name + ")" +
+                   (option.enabled ? "" : " [not in target]");
+    entries.push_back(option);
   }
 
   if (ids.empty()) {
@@ -1529,9 +1591,9 @@ std::string chooseProvider(const providers::Catalog& catalog) {
     return {};
   }
 
-  const int index = menu_picker::choose("Sprout: Extension FX", labels);
-  if (index < 0) return {};
-  return ids[static_cast<std::size_t>(index)];
+  const int action = menu_picker::choose("Sprout: Extension FX", entries);
+  if (action < 1 || static_cast<std::size_t>(action) > ids.size()) return {};
+  return ids[static_cast<std::size_t>(action - 1)];
 }
 
 bool promptExtFxParams(const metadata::ExtFxSpec& current,
@@ -1637,9 +1699,10 @@ Result editExtensionFx(MediaTrack* track) {
 
   const providers::Catalog catalog =
       providers::scan(providers::defaultDirectories());
+  const exporter::ValidationTarget target = exporter::currentValidationTarget();
 
   const auto addProviderFx = [&]() -> bool {
-    const std::string provider = chooseProvider(catalog);
+    const std::string provider = chooseProvider(catalog, target);
     if (provider.empty()) return false;
 
     std::string vendor = vendorFromProvider(provider);
@@ -1698,6 +1761,10 @@ Result editExtensionFx(MediaTrack* track) {
       if (!fx[i].params.empty()) {
         label += " [" + std::to_string(fx[i].params.size()) + " param(s)]";
       }
+      const providers::Provider* provider = catalog.find(fx[i].provider);
+      if (provider != nullptr && !exporter::providerSupported(target, *provider)) {
+        label += " [not in target]";
+      }
       labels.push_back(label);
     }
     const int choice =
@@ -1709,6 +1776,12 @@ Result editExtensionFx(MediaTrack* track) {
 
   for (;;) {
     std::vector<menu_picker::Entry> entries;
+    if (target.configured) {
+      menu_picker::Entry targetHeader;
+      targetHeader.enabled = false;
+      targetHeader.label = validationTargetLabel(target);
+      entries.push_back(targetHeader);
+    }
     for (std::size_t i = 0; i < fx.size(); i += 1) {
       menu_picker::Entry header;
       header.enabled = false;
@@ -1725,6 +1798,8 @@ Result editExtensionFx(MediaTrack* track) {
         header.label += " [missing provider]";
       } else if (!provider->platformBinary) {
         header.label += " [provider unavailable]";
+      } else if (!exporter::providerSupported(target, *provider)) {
+        header.label += " [not in target]";
       }
       entries.push_back(header);
     }

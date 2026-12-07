@@ -577,6 +577,36 @@ std::string targetCapabilitiesPath() {
   return resolveUserPath(stored).string();
 }
 
+ValidationTarget currentValidationTarget() {
+  ValidationTarget target;
+  target.path = targetCapabilitiesPath();
+  if (target.path.empty()) return target;
+  target.configured = true;
+  target.loaded = providers::loadCapabilitiesFile(
+      target.path, target.capabilities, target.error);
+  return target;
+}
+
+bool standardFxSupported(const ValidationTarget& target,
+                         const std::string& type) {
+  if (!target.configured || !target.loaded) return true;
+  return std::find(target.capabilities.standardFx.begin(),
+                   target.capabilities.standardFx.end(),
+                   type) != target.capabilities.standardFx.end();
+}
+
+bool providerSupported(const ValidationTarget& target,
+                       const providers::Provider& provider) {
+  if (!target.configured || !target.loaded) return true;
+  for (const auto& entry : target.capabilities.providers) {
+    if (entry.id == provider.id && entry.version == provider.version &&
+        entry.hash == provider.hash) {
+      return true;
+    }
+  }
+  return false;
+}
+
 ExportResult setTargetCapabilitiesInteractive() {
   if (GetUserInputs == nullptr) {
     return {false, "Sprout: this REAPER build has no input dialog."};

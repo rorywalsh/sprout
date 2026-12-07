@@ -301,6 +301,8 @@ bool parseCapabilities(const std::string& text, Capabilities& capabilities,
   };
 
   capabilities = Capabilities{};
+  capabilities.name = stringValue(member(root, "name"));
+  capabilities.kind = stringValue(member(root, "kind"));
 
   const Json* codecs = member(root, "codecs");
   if (codecs == nullptr || !codecs->is_array()) {

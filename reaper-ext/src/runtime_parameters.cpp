@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "export_reaper.h"
 #include "layout/layout.h"
 #include "menu_picker.h"
 #include "metadata/metadata.h"
@@ -177,7 +178,17 @@ std::string groupName(const layout::LayoutEvent& event,
   return groupId;
 }
 
-std::string badge(const Context& context, const metadata::ParameterSpec& param) {
+std::string targetLabel(const exporter::ValidationTarget& target) {
+  if (!target.configured) return "Validation target: none";
+  if (!target.loaded) return "Validation target: " + target.path + " [unreadable]";
+  return "Validation target: " +
+         (target.capabilities.name.empty() ? target.path
+                                           : target.capabilities.name);
+}
+
+std::string badge(const Context& context,
+                  const exporter::ValidationTarget& target,
+                  const metadata::ParameterSpec& param) {
   if (!param.hasTarget || param.target.providerParam.empty()) return {};
   if (param.target.scope != "fx" || context.event == nullptr) {
     return " [provider owner not resolvable]";
@@ -189,6 +200,9 @@ std::string badge(const Context& context, const metadata::ParameterSpec& param) 
   if (entry == nullptr) return " [missing provider \"" + provider + "\"]";
   if (!entry->platformBinary) {
     return " [provider unavailable \"" + provider + "\"]";
+  }
+  if (!exporter::providerSupported(target, *entry)) {
+    return " [not in target]";
   }
   return {};
 }
@@ -390,6 +404,7 @@ bool duplicateTarget(const metadata::ParameterSpec& candidate,
 }
 
 bool addWizard(const Context& context,
+               const exporter::ValidationTarget& target,
                const std::vector<metadata::ParameterSpec>& existing,
                metadata::ParameterSpec& parameter) {
   std::vector<parameters::InstanceOption> options;
@@ -398,7 +413,30 @@ bool addWizard(const Context& context,
   } else if (context.bank != nullptr) {
     options = parameters::bankInstances(*context.bank);
   }
-  if (options.empty()) return false;
+
+  options.erase(
+      std::remove_if(options.begin(), options.end(),
+                     [&](const parameters::InstanceOption& option) {
+                       if (option.kind == parameters::InstanceKind::StandardFx) {
+                         return !exporter::standardFxSupported(target,
+                                                               option.fxType);
+                       }
+                       if (option.kind == parameters::InstanceKind::ProviderFx) {
+                         const providers::Provider* provider =
+                             context.catalog.find(option.providerId);
+                         return provider != nullptr &&
+                                !exporter::providerSupported(target, *provider);
+                       }
+                       return false;
+                     }),
+      options.end());
+
+  if (options.empty()) {
+    ShowMessageBox("Sprout: no targets in this bank are supported by the "
+                   "validation target.",
+                   kTitle, 0);
+    return false;
+  }
 
   std::size_t instanceIndex = 0;
   if (!chooseInstance(options, instanceIndex)) return false;
@@ -592,10 +630,13 @@ Result edit(MediaTrack* track) {
     return {false, "Sprout: existing runtime parameters are invalid. " + error};
   }
 
+  const exporter::ValidationTarget validationTarget =
+      exporter::currentValidationTarget();
+
   // Opening the manager on an empty scope goes straight to the Add wizard.
   if (parameters.empty()) {
     metadata::ParameterSpec added;
-    if (!addWizard(context, parameters, added)) {
+    if (!addWizard(context, validationTarget, parameters, added)) {
       return {true, "Sprout: runtime parameters unchanged."};
     }
     parameters.push_back(std::move(added));
@@ -619,7 +660,8 @@ Result edit(MediaTrack* track) {
     } else if (target.scope == "group" && context.event != nullptr) {
       scope = "group \"" + groupName(*context.event, target.groupId) + "\"";
     }
-    return scope + " / " + binding + badge(context, parameter);
+    return scope + " / " + binding +
+           badge(context, validationTarget, parameter);
   };
 
   const auto chooseParameter = [&](const std::string& action,
@@ -633,6 +675,12 @@ Result edit(MediaTrack* track) {
 
   for (;;) {
     std::vector<menu_picker::Entry> entries;
+    if (validationTarget.configured) {
+      menu_picker::Entry targetHeader;
+      targetHeader.enabled = false;
+      targetHeader.label = targetLabel(validationTarget);
+      entries.push_back(targetHeader);
+    }
     for (std::size_t i = 0; i < parameters.size(); i += 1) {
       menu_picker::Entry header;
       header.enabled = false;
@@ -657,7 +705,7 @@ Result edit(MediaTrack* track) {
 
     if (action == kAdd) {
       metadata::ParameterSpec added;
-      if (!addWizard(context, parameters, added)) continue;
+      if (!addWizard(context, validationTarget, parameters, added)) continue;
       std::string validation;
       std::vector<metadata::ParameterSpec> candidate = parameters;
       candidate.push_back(added);
@@ -719,6 +767,11 @@ Result exposeFx(MediaTrack* track, const std::string& fxId,
   if (!provider->platformBinary) {
     return {false, "Sprout: provider \"" + providerId +
                        "\" has no binary for this platform."};
+  }
+  const exporter::ValidationTarget target = exporter::currentValidationTarget();
+  if (!exporter::providerSupported(target, *provider)) {
+    return {false, "Sprout: provider \"" + providerId +
+                       "\" is not in the validation target."};
   }
 
   providers::Parameter providerParameter;

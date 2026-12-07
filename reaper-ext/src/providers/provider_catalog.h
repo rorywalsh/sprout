@@ -38,6 +38,8 @@ struct CapabilityProvider {
 
 /** A runtime/preview capability manifest (PRV-5). */
 struct Capabilities {
+  std::string name;
+  std::string kind;
   std::vector<std::string> codecs;
   std::vector<std::string> standardFx;
   std::vector<CapabilityProvider> providers;

@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <map>
 #include <set>
@@ -26,6 +27,7 @@
 #include "export/wav.h"
 #include "version.h"
 #include "layout/layout.h"
+#include "providers/provider_catalog.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
 
@@ -139,6 +141,41 @@ std::filesystem::path defaultExportRoot() {
     }
   }
   return std::filesystem::current_path();
+}
+
+std::string trimText(const std::string& value) {
+  const std::size_t first = value.find_first_not_of(" \t\r\n");
+  if (first == std::string::npos) return {};
+  const std::size_t last = value.find_last_not_of(" \t\r\n");
+  return value.substr(first, last - first + 1);
+}
+
+std::filesystem::path targetCapabilitiesConfigPath() {
+#if defined(_WIN32)
+  const char* appData = std::getenv("APPDATA");
+  if (appData != nullptr && appData[0] != '\0') {
+    return std::filesystem::path(appData) / "Sprout" /
+           "target-capabilities.txt";
+  }
+#elif defined(__APPLE__)
+  const char* home = std::getenv("HOME");
+  if (home != nullptr && home[0] != '\0') {
+    return std::filesystem::path(home) / "Library" / "Application Support" /
+           "Sprout" / "target-capabilities.txt";
+  }
+#else
+  const char* config = std::getenv("XDG_CONFIG_HOME");
+  if (config != nullptr && config[0] != '\0') {
+    return std::filesystem::path(config) / "sprout" /
+           "target-capabilities.txt";
+  }
+  const char* home = std::getenv("HOME");
+  if (home != nullptr && home[0] != '\0') {
+    return std::filesystem::path(home) / ".config" / "sprout" /
+           "target-capabilities.txt";
+  }
+#endif
+  return {};
 }
 
 #ifdef _WIN32
@@ -463,6 +500,62 @@ bool stageFxVariation(const layout::LayoutVariation& variation,
 
 }  // namespace
 
+std::string targetCapabilitiesPath() {
+  if (const char* environment = std::getenv("SPROUT_TARGET_CAPABILITIES")) {
+    if (environment[0] != '\0') return environment;
+  }
+  const std::filesystem::path config = targetCapabilitiesConfigPath();
+  if (config.empty()) return {};
+  std::ifstream stream(config);
+  if (!stream) return {};
+  std::string line;
+  std::getline(stream, line);
+  return trimText(line);
+}
+
+ExportResult setTargetCapabilitiesInteractive() {
+  if (GetUserInputs == nullptr) {
+    return {false, "Sprout: this REAPER build has no input dialog."};
+  }
+
+  const std::string current = targetCapabilitiesPath();
+  char buffer[2048] = {};
+  std::snprintf(buffer, sizeof(buffer), "%s", current.c_str());
+  if (!GetUserInputs("Sprout: Export target", 1,
+                     "Capabilities JSON path (empty clears)", buffer,
+                     static_cast<int>(sizeof(buffer)))) {
+    return {true, "Sprout: target capabilities unchanged."};
+  }
+
+  const std::string path = trimText(buffer);
+  const std::filesystem::path config = targetCapabilitiesConfigPath();
+  if (path.empty()) {
+    if (!config.empty()) {
+      std::error_code code;
+      std::filesystem::remove(config, code);
+    }
+    return {true, "Sprout: target capabilities cleared."};
+  }
+
+  std::error_code code;
+  if (!std::filesystem::is_regular_file(path, code)) {
+    return {false, "Sprout: target capabilities file not found: " + path};
+  }
+  if (config.empty()) {
+    return {false, "Sprout: no per-user Sprout directory for the target setting."};
+  }
+  std::filesystem::create_directories(config.parent_path(), code);
+  std::ofstream stream(config, std::ios::trunc);
+  if (!stream) {
+    return {false, "Sprout: could not write " + config.string()};
+  }
+  stream << path << '\n';
+  if (!stream) {
+    return {false, "Sprout: failed while writing " + config.string()};
+  }
+  return {true, "Sprout: target capabilities set to " + path + "."};
+}
+
 StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdinal,
                         const std::filesystem::path& root) {
   if (bankOrdinal < 0 || bankOrdinal >= static_cast<int>(projectLayout.banks.size())) {
@@ -593,14 +686,36 @@ StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdi
 
   exporting::writeStagingReport(bankDirectory, bank, variationAudio);
 
-  if (!exporting::writeBankManifest(bank, bankDirectory, variationAudio, error)) {
+  const providers::Catalog providerCatalog =
+      providers::scan(providers::defaultDirectories());
+  std::map<std::string, exporting::ProviderRequirement> providerRequirements;
+  for (const auto& entry : providerCatalog.providers) {
+    providerRequirements[entry.first] = {entry.second.version,
+                                         entry.second.hash};
+  }
+
+  exporting::ManifestOptions manifestOptions;
+  manifestOptions.providers = &providerRequirements;
+  manifestOptions.targetCapabilitiesPath = targetCapabilitiesPath();
+  std::vector<std::string> providerWarnings;
+  manifestOptions.warnings = &providerWarnings;
+
+  if (!exporting::writeBankManifest(bank, bankDirectory, variationAudio, error,
+                                    manifestOptions)) {
     return {false, "Sprout: " + error};
   }
 
   const std::uint64_t manifestSize =
       std::filesystem::file_size(bankDirectory / "bank.json", errorCode);
   if (!errorCode) stats.bytes += manifestSize;
+  const std::uint64_t requirementsSize =
+      std::filesystem::file_size(bankDirectory / "requirements.json", errorCode);
+  if (!errorCode) stats.bytes += requirementsSize;
   stats.warning = firstWarning;
+  for (const auto& warning : providerWarnings) {
+    if (!stats.warning.empty()) stats.warning += "; ";
+    stats.warning += warning;
+  }
 
   std::string message = "Sprout: staged \"" + bank.name + "\" to " +
                         bankDirectory.string() + " (" + std::to_string(rendered) +

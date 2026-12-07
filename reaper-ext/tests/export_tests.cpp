@@ -1200,6 +1200,238 @@ void testSubsetExport() {
   std::filesystem::remove_all(directory);
 }
 
+void testRuntimeParametersAndRequirements() {
+  const std::filesystem::path directory = testDirectory() / "requirements";
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  const std::string providerHash =
+      "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+  layout::LayoutBank bank;
+  bank.id = "bank_req";
+  bank.slug = "req";
+  bank.name = "Requirements";
+
+  layout::LayoutParameter bankParam;
+  bankParam.id = "par_bank_reverb";
+  bankParam.name = "reverbSend";
+  bankParam.min = 0;
+  bankParam.max = 1;
+  bankParam.defaultValue = 0.2;
+  bankParam.hasTarget = true;
+  bankParam.target.scope = "bank";
+  bankParam.target.property = "reverbSend";
+  bank.parameterSpecs.push_back(bankParam);
+  bank.parameters["reverbSend"] = 0.9;  // legacy duplicate must be ignored
+
+  layout::LayoutEvent event;
+  event.id = "evt_req";
+  event.slug = "req";
+  event.name = "Req";
+  event.type = "action";
+
+  layout::LayoutLayer layer;
+  layer.id = "lyr_req";
+  layer.slug = "layer";
+  layer.name = "Layer";
+  layer.mode = "audio";
+  layer.variations.push_back({"var_req", "one", "One", "one.wav", 0, 0, 1});
+  event.layers.push_back(layer);
+
+  layout::LayoutFx lowpass;
+  lowpass.id = "fx_lp";
+  lowpass.type = "lowpass";
+  lowpass.params["cutoffHz"] = 800;
+  event.fx.push_back(lowpass);
+
+  layout::LayoutExtFx tape;
+  tape.id = "fx_tape";
+  tape.vendor = "acme";
+  tape.provider = "acme.tape";
+  tape.params["drive"] = 0.4;
+  event.extFx.push_back(tape);
+
+  layout::LayoutParameter eventGain;
+  eventGain.id = "par_event_gain";
+  eventGain.name = "event_gain";
+  eventGain.min = -24;
+  eventGain.max = 6;
+  eventGain.defaultValue = 0;
+  eventGain.hasTarget = true;
+  eventGain.target.scope = "event";
+  eventGain.target.property = "gainDb";
+  event.parameters.push_back(eventGain);
+
+  layout::LayoutParameter tapeDrive;
+  tapeDrive.id = "par_tape_drive";
+  tapeDrive.name = "tape_drive";
+  tapeDrive.label = "Tape Drive";
+  tapeDrive.min = 0;
+  tapeDrive.max = 1;
+  tapeDrive.defaultValue = 0.4;
+  tapeDrive.hasTarget = true;
+  tapeDrive.target.scope = "fx";
+  tapeDrive.target.groupId = "master";
+  tapeDrive.target.fxId = "fx_tape";
+  tapeDrive.target.providerParam = "drive";
+  event.parameters.push_back(tapeDrive);
+
+  layout::LayoutGroup group;
+  group.id = "grp_far";
+  group.name = "Far";
+  layout::LayoutParameter groupGain;
+  groupGain.id = "par_group_gain";
+  groupGain.name = "group_gain";
+  groupGain.min = -24;
+  groupGain.max = 6;
+  groupGain.defaultValue = 0;
+  groupGain.hasTarget = true;
+  groupGain.target.scope = "group";
+  groupGain.target.groupId = "grp_far";
+  groupGain.target.property = "gainDb";
+  group.parameters.push_back(groupGain);
+  event.groups.push_back(group);
+
+  bank.events.push_back(event);
+
+  std::map<std::string, std::string> audio;
+  audio["req__layer__one"] = "audio/req__layer__one.wav";
+
+  for (const char* name :
+       {"req", "target", "missing-fx", "wrong-hash", "unresolved",
+        "unresolved-target"}) {
+    std::filesystem::create_directories(directory / name);
+  }
+
+  std::map<std::string, sprout::exporting::ProviderRequirement> installed;
+  installed["acme.tape"] = {"1.2.0", providerHash};
+
+  std::vector<std::string> warnings;
+  sprout::exporting::ManifestOptions options;
+  options.providers = &installed;
+  options.warnings = &warnings;
+
+  const std::filesystem::path bundle = directory / "req";
+  std::string error;
+  CHECK(sprout::exporting::writeBankManifest(bank, bundle, audio, error, options));
+  CHECK(error.empty());
+  CHECK(warnings.empty());
+
+  sprout::model::Bank parsed;
+  std::string parseError;
+  CHECK(sprout::model::loadBankFile((bundle / "bank.json").string(), parsed,
+                                    parseError));
+  CHECK(parseError.empty());
+  CHECK(parsed.parameters.size() == 1);
+  CHECK(parsed.parameters[0].name == "reverbSend");
+  CHECK(parsed.parameters[0].defaultValue == 0.2);
+  CHECK(parsed.events.size() == 1);
+  CHECK(parsed.events[0].parameters.size() == 3);
+
+  bool foundDrive = false;
+  for (const auto& parameter : parsed.events[0].parameters) {
+    if (parameter.name != "tape_drive") continue;
+    foundDrive = true;
+    CHECK(parameter.target.has_value());
+    CHECK(parameter.target->scope == sprout::model::TargetScope::Fx);
+    CHECK(parameter.target->fxId == "fx_tape");
+    CHECK(parameter.target->providerParam == "drive");
+  }
+  CHECK(foundDrive);
+
+  {
+    std::ifstream stream(bundle / "bank.json");
+    const std::string text((std::istreambuf_iterator<char>(stream)),
+                           std::istreambuf_iterator<char>());
+    CHECK(text.find("\"unit\"") == std::string::npos);
+    CHECK(text.find("\"providerParam\": \"drive\"") != std::string::npos);
+  }
+
+  {
+    std::ifstream stream(bundle / "requirements.json");
+    const std::string text((std::istreambuf_iterator<char>(stream)),
+                           std::istreambuf_iterator<char>());
+    CHECK(text.find("\"standardFx\": [\"lowpass\"]") != std::string::npos);
+    CHECK(text.find("\"id\": \"acme.tape\"") != std::string::npos);
+    CHECK(text.find("\"version\": \"1.2.0\"") != std::string::npos);
+    CHECK(text.find(providerHash) != std::string::npos);
+    CHECK(text.find("\"unresolvedProviders\": []") != std::string::npos);
+  }
+
+  const auto writeCapabilities = [&](const std::string& name,
+                                     const std::string& standardFx,
+                                     const std::string& hash) {
+    const std::filesystem::path path = directory / name;
+    std::ofstream out(path, std::ios::trunc);
+    out << "{\n"
+        << "  \"schemaVersion\": \"1.0.0\",\n"
+        << "  \"name\": \"Target\",\n"
+        << "  \"kind\": \"runtime\",\n"
+        << "  \"codecs\": [\"wav\", \"ogg\"],\n"
+        << "  \"standardFx\": " << standardFx << ",\n"
+        << "  \"providers\": [\n"
+        << "    { \"id\": \"acme.tape\", \"version\": \"1.2.0\", \"hash\": \""
+        << hash << "\" }\n"
+        << "  ]\n"
+        << "}\n";
+    return path;
+  };
+
+  const std::filesystem::path matching =
+      writeCapabilities("matching.json", "[\"lowpass\"]", providerHash);
+  options.targetCapabilitiesPath = matching.string();
+  const std::filesystem::path targetBundle = directory / "target";
+  CHECK(sprout::exporting::writeBankManifest(bank, targetBundle, audio, error,
+                                             options));
+  CHECK(error.empty());
+
+  const std::filesystem::path missingFx =
+      writeCapabilities("missing-fx.json", "[]", providerHash);
+  options.targetCapabilitiesPath = missingFx.string();
+  const std::filesystem::path missingFxBundle = directory / "missing-fx";
+  CHECK(!sprout::exporting::writeBankManifest(bank, missingFxBundle, audio, error,
+                                              options));
+  CHECK(error.find("standard FX \"lowpass\"") != std::string::npos);
+
+  const std::filesystem::path wrongHash = writeCapabilities(
+      "wrong-hash.json", "[\"lowpass\"]",
+      "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+  options.targetCapabilitiesPath = wrongHash.string();
+  const std::filesystem::path wrongHashBundle = directory / "wrong-hash";
+  CHECK(!sprout::exporting::writeBankManifest(bank, wrongHashBundle, audio, error,
+                                              options));
+  CHECK(error.find("provider \"acme.tape\"") != std::string::npos);
+
+  // Without a target, a missing provider is a warning and still exports.
+  std::map<std::string, sprout::exporting::ProviderRequirement> none;
+  warnings.clear();
+  options.providers = &none;
+  options.targetCapabilitiesPath.clear();
+  options.warnings = &warnings;
+  const std::filesystem::path unresolvedBundle = directory / "unresolved";
+  CHECK(sprout::exporting::writeBankManifest(bank, unresolvedBundle, audio, error,
+                                             options));
+  CHECK(!warnings.empty());
+  CHECK(warnings[0].find("acme.tape") != std::string::npos);
+  {
+    std::ifstream stream(unresolvedBundle / "requirements.json");
+    const std::string text((std::istreambuf_iterator<char>(stream)),
+                           std::istreambuf_iterator<char>());
+    CHECK(text.find("\"unresolvedProviders\": [\"acme.tape\"]") !=
+          std::string::npos);
+  }
+
+  // With a target selected, an unresolved provider blocks export.
+  options.providers = &none;
+  options.targetCapabilitiesPath = matching.string();
+  CHECK(!sprout::exporting::writeBankManifest(bank, directory / "unresolved-target",
+                                              audio, error, options));
+  CHECK(error.find("cannot be validated") != std::string::npos);
+
+  std::filesystem::remove_all(directory);
+}
+
 }  // namespace
 
 int main() {
@@ -1217,6 +1449,7 @@ int main() {
   testMultiBankExport();
   testBankFxManifest();
   testExtensionFxManifest();
+  testRuntimeParametersAndRequirements();
   testStagedSetGate();
   testCrossBankDuplication();
   testSubsetExport();

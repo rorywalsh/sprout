@@ -59,6 +59,16 @@ bool validProviderId(const std::string& value) {
   return true;
 }
 
+struct Binary {
+  std::string platform;
+  std::string path;
+  std::string hash;
+};
+
+bool validHash(const std::string& value) {
+  return value.size() == 71 && value.rfind("sha256:", 0) == 0;
+}
+
 bool safeRelativePath(const std::string& text, std::filesystem::path& out) {
   if (text.empty() || text.find('\\') != std::string::npos) return false;
   std::filesystem::path relative(text);
@@ -75,8 +85,7 @@ bool safeRelativePath(const std::string& text, std::filesystem::path& out) {
 
 bool parseDocument(
     const std::string& text, Provider& provider,
-    std::vector<std::pair<std::string, std::string>>& binaries,
-    std::string& error) {
+    std::vector<Binary>& binaries, std::string& error) {
   wdl_json_parser parser;
   Json* root = parser.parse(text.data(), static_cast<int>(text.size()));
   if (root == nullptr || !root->is_object()) {
@@ -125,11 +134,22 @@ bool parseDocument(
     }
     const std::string platform = stringValue(member(entry, "platform"));
     const std::string path = stringValue(member(entry, "path"));
+    const std::string hash = stringValue(member(entry, "hash"));
     std::filesystem::path relative;
-    if (platform.empty() || !safeRelativePath(path, relative)) {
-      return fail("binaries entries need a platform and a package-relative path");
+    if (platform.empty() || !safeRelativePath(path, relative) ||
+        !validHash(hash)) {
+      return fail("binaries entries need a platform, package-relative path and "
+                  "sha256 hash");
     }
-    binaries.emplace_back(platform, path);
+    binaries.push_back({platform, path, hash});
+    provider.platformHashes[platform] = hash;
+  }
+
+  const auto currentHash = provider.platformHashes.find(platformKey());
+  if (currentHash != provider.platformHashes.end()) {
+    provider.hash = currentHash->second;
+  } else if (!provider.platformHashes.empty()) {
+    provider.hash = provider.platformHashes.begin()->second;
   }
 
   const Json* parametersJson = member(root, "parameters");
@@ -163,14 +183,13 @@ bool parseDocument(
   return true;
 }
 
-bool hasPlatformBinary(
-    const std::filesystem::path& packageDirectory,
-    const std::vector<std::pair<std::string, std::string>>& binaries) {
+bool hasPlatformBinary(const std::filesystem::path& packageDirectory,
+                       const std::vector<Binary>& binaries) {
   const std::string platform = platformKey();
   for (const auto& entry : binaries) {
-    if (entry.first != platform) continue;
+    if (entry.platform != platform) continue;
     std::filesystem::path relative;
-    if (!safeRelativePath(entry.second, relative)) return false;
+    if (!safeRelativePath(entry.path, relative)) return false;
     std::error_code code;
     return std::filesystem::is_regular_file(packageDirectory / relative, code);
   }
@@ -261,8 +280,85 @@ std::vector<std::filesystem::path> defaultDirectories() {
 
 bool parseManifest(const std::string& text, Provider& provider,
                    std::string& error) {
-  std::vector<std::pair<std::string, std::string>> binaries;
+  std::vector<Binary> binaries;
   return parseDocument(text, provider, binaries, error);
+}
+
+bool parseCapabilities(const std::string& text, Capabilities& capabilities,
+                       std::string& error) {
+  wdl_json_parser parser;
+  Json* root = parser.parse(text.data(), static_cast<int>(text.size()));
+  if (root == nullptr || !root->is_object()) {
+    if (root != nullptr) parser.dispose_element(root);
+    error = "capability manifest is not a JSON object";
+    return false;
+  }
+
+  const auto fail = [&](const std::string& message) {
+    error = message;
+    parser.dispose_element(root);
+    return false;
+  };
+
+  capabilities = Capabilities{};
+
+  const Json* codecs = member(root, "codecs");
+  if (codecs == nullptr || !codecs->is_array()) {
+    return fail("codecs must be an array");
+  }
+  for (int index = 0; index < arraySize(codecs); index += 1) {
+    const Json* entry = arrayItem(codecs, index);
+    const std::string codec = stringValue(entry);
+    if (codec.empty()) return fail("codecs entries must be strings");
+    capabilities.codecs.push_back(codec);
+  }
+
+  const Json* standardFx = member(root, "standardFx");
+  if (standardFx == nullptr || !standardFx->is_array()) {
+    return fail("standardFx must be an array");
+  }
+  for (int index = 0; index < arraySize(standardFx); index += 1) {
+    const Json* entry = arrayItem(standardFx, index);
+    const std::string type = stringValue(entry);
+    if (type.empty()) return fail("standardFx entries must be strings");
+    capabilities.standardFx.push_back(type);
+  }
+
+  const Json* providers = member(root, "providers");
+  if (providers == nullptr || !providers->is_array()) {
+    return fail("providers must be an array");
+  }
+  for (int index = 0; index < arraySize(providers); index += 1) {
+    const Json* entry = arrayItem(providers, index);
+    if (entry == nullptr || !entry->is_object()) {
+      return fail("providers entries must be objects");
+    }
+    CapabilityProvider provider;
+    provider.id = stringValue(member(entry, "id"));
+    provider.version = stringValue(member(entry, "version"));
+    provider.hash = stringValue(member(entry, "hash"));
+    if (!validProviderId(provider.id) || provider.version.empty() ||
+        !validHash(provider.hash)) {
+      return fail("providers entries need id, version and sha256 hash");
+    }
+    capabilities.providers.push_back(std::move(provider));
+  }
+
+  parser.dispose_element(root);
+  error.clear();
+  return true;
+}
+
+bool loadCapabilitiesFile(const std::filesystem::path& path,
+                          Capabilities& capabilities, std::string& error) {
+  std::ifstream stream(path);
+  if (!stream) {
+    error = "could not open " + path.string();
+    return false;
+  }
+  const std::string text((std::istreambuf_iterator<char>(stream)),
+                         std::istreambuf_iterator<char>());
+  return parseCapabilities(text, capabilities, error);
 }
 
 Catalog scan(const std::vector<std::filesystem::path>& directories) {
@@ -296,7 +392,7 @@ Catalog scan(const std::vector<std::filesystem::path>& directories) {
       const std::string text((std::istreambuf_iterator<char>(stream)),
                              std::istreambuf_iterator<char>());
       Provider provider;
-      std::vector<std::pair<std::string, std::string>> binaries;
+      std::vector<Binary> binaries;
       std::string error;
       if (!parseDocument(text, provider, binaries, error)) continue;
       if (catalog.providers.count(provider.id) != 0) continue;

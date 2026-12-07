@@ -29,4 +29,10 @@ StagingResult renderSelectedBankToStaging();
  */
 ExportResult exportBanksInteractive();
 
+/** Optional target capability manifest selected for export validation. */
+std::string targetCapabilitiesPath();
+
+/** Prompt for (or clear) the target capability manifest path. */
+ExportResult setTargetCapabilitiesInteractive();
+
 }  // namespace sprout::exporter

@@ -4,8 +4,12 @@
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <set>
 #include <sstream>
 #include <vector>
+
+#include "metadata/metadata.h"
+#include "providers/provider_catalog.h"
 
 namespace sprout::exporting {
 namespace {
@@ -53,6 +57,280 @@ std::string number(double value) {
   std::ostringstream out;
   out << std::setprecision(9) << value;
   return out.str();
+}
+
+void writeParameter(std::ostringstream& out, const metadata::ParameterSpec& parameter,
+                    const std::string& indent, bool last) {
+  const std::string field = indent + "  ";
+  out << indent << "{\n";
+  out << field << "\"id\": " << jsonString(parameter.id) << ",\n";
+  out << field << "\"name\": " << jsonString(parameter.name);
+  if (!parameter.label.empty()) {
+    out << ",\n" << field << "\"label\": " << jsonString(parameter.label);
+  }
+  out << ",\n" << field << "\"defaultValue\": " << number(parameter.defaultValue);
+  out << ",\n" << field << "\"min\": " << number(parameter.min);
+  out << ",\n" << field << "\"max\": " << number(parameter.max);
+  if (parameter.hasTarget) {
+    out << ",\n" << field << "\"target\": {\n";
+    out << field << "  \"scope\": " << jsonString(parameter.target.scope);
+    if (!parameter.target.layerId.empty()) {
+      out << ",\n" << field << "  \"layerId\": "
+          << jsonString(parameter.target.layerId);
+    }
+    if (!parameter.target.groupId.empty()) {
+      out << ",\n" << field << "  \"groupId\": "
+          << jsonString(parameter.target.groupId);
+    }
+    if (!parameter.target.fxId.empty()) {
+      out << ",\n" << field << "  \"fxId\": "
+          << jsonString(parameter.target.fxId);
+    }
+    if (!parameter.target.property.empty()) {
+      out << ",\n" << field << "  \"property\": "
+          << jsonString(parameter.target.property);
+    }
+    if (!parameter.target.providerParam.empty()) {
+      out << ",\n" << field << "  \"providerParam\": "
+          << jsonString(parameter.target.providerParam);
+    }
+    out << "\n" << field << "}";
+  }
+  out << "\n" << indent << "}";
+  if (!last) out << ',';
+  out << "\n";
+}
+
+void writeParameterArray(std::ostringstream& out,
+                         const std::vector<metadata::ParameterSpec>& parameters,
+                         const char* indent) {
+  out << "[\n";
+  const std::string itemIndent = std::string(indent) + "  ";
+  for (std::size_t index = 0; index < parameters.size(); index += 1) {
+    writeParameter(out, parameters[index], itemIndent,
+                   index + 1 == parameters.size());
+  }
+  out << indent << "]";
+}
+
+std::vector<metadata::ParameterSpec> bankParameters(const layout::LayoutBank& bank) {
+  std::vector<metadata::ParameterSpec> parameters = bank.parameterSpecs;
+  std::set<std::string> names;
+  for (const auto& parameter : parameters) names.insert(parameter.name);
+  for (const auto& legacy : bank.parameters) {
+    if (!names.insert(legacy.first).second) continue;
+    metadata::ParameterSpec parameter;
+    parameter.id = "par_" + legacy.first;
+    parameter.name = legacy.first;
+    parameter.defaultValue = legacy.second;
+    parameter.min = 0;
+    parameter.max = 1;
+    parameter.hasTarget = true;
+    parameter.target.scope = "bank";
+    parameter.target.property = "reverbSend";
+    parameters.push_back(std::move(parameter));
+  }
+  return parameters;
+}
+
+bool eventParameters(const layout::LayoutEvent& event,
+                     std::vector<metadata::ParameterSpec>& parameters,
+                     std::string& error) {
+  parameters = event.parameters;
+  for (const auto& group : event.groups) {
+    parameters.insert(parameters.end(), group.parameters.begin(),
+                      group.parameters.end());
+  }
+
+  std::set<std::string> names;
+  std::set<std::string> targets;
+  for (const auto& parameter : parameters) {
+    if (!names.insert(parameter.name).second) {
+      error = "event \"" + event.name + "\" has duplicate parameter name \"" +
+              parameter.name + "\"";
+      return false;
+    }
+    if (parameter.hasTarget) {
+      const std::string key = metadata::parameterTargetKey(parameter);
+      if (!key.empty() && !targets.insert(key).second) {
+        error = "event \"" + event.name + "\" drives the same target twice (" +
+                key + ")";
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+struct Requirements {
+  std::set<std::string> standardFx;
+  std::set<std::string> providers;
+};
+
+void gatherRequirements(const layout::LayoutBank& bank, Requirements& requirements) {
+  const auto gatherEvent = [&requirements](const layout::LayoutEvent& event) {
+    for (const auto& processor : event.fx) {
+      requirements.standardFx.insert(processor.type);
+    }
+    for (const auto& processor : event.extFx) {
+      if (!processor.provider.empty()) {
+        requirements.providers.insert(processor.provider);
+      }
+    }
+    for (const auto& group : event.groups) {
+      for (const auto& processor : group.fx) {
+        requirements.standardFx.insert(processor.type);
+      }
+      for (const auto& processor : group.extFx) {
+        if (!processor.provider.empty()) {
+          requirements.providers.insert(processor.provider);
+        }
+      }
+    }
+  };
+  for (const auto& event : bank.events) gatherEvent(event);
+}
+
+bool validateRequirements(
+    const Requirements& requirements,
+    const std::vector<std::pair<std::string, ProviderRequirement>>& resolved,
+    const providers::Capabilities& capabilities,
+    const std::string& targetPath, std::string& error) {
+  std::vector<std::string> missing;
+  const auto hasCodec = [&capabilities](const std::string& codec) {
+    return std::find(capabilities.codecs.begin(), capabilities.codecs.end(),
+                     codec) != capabilities.codecs.end();
+  };
+  if (!hasCodec("wav")) missing.push_back("codec \"wav\"");
+
+  for (const auto& type : requirements.standardFx) {
+    if (std::find(capabilities.standardFx.begin(),
+                  capabilities.standardFx.end(),
+                  type) == capabilities.standardFx.end()) {
+      missing.push_back("standard FX \"" + type + "\"");
+    }
+  }
+  for (const auto& requirement : resolved) {
+    const providers::CapabilityProvider* match = nullptr;
+    for (const auto& provider : capabilities.providers) {
+      if (provider.id == requirement.first) {
+        match = &provider;
+        break;
+      }
+    }
+    if (match == nullptr) {
+      missing.push_back("provider \"" + requirement.first + "\"");
+    } else if (match->version != requirement.second.version ||
+               match->hash != requirement.second.hash) {
+      missing.push_back("provider \"" + requirement.first + "\" " +
+                        requirement.second.version + " " +
+                        requirement.second.hash);
+    }
+  }
+
+  if (missing.empty()) return true;
+  std::string message = "target capabilities \"" + targetPath + "\" are missing ";
+  for (std::size_t index = 0; index < missing.size(); index += 1) {
+    if (index > 0) message += ", ";
+    message += missing[index];
+  }
+  error = message;
+  return false;
+}
+
+bool writeRequirements(const layout::LayoutBank& bank,
+                       const std::filesystem::path& bankDirectory,
+                       const ManifestOptions& options, Requirements& requirements,
+                       std::string& error) {
+  std::vector<std::pair<std::string, ProviderRequirement>> resolved;
+  std::vector<std::string> unresolved;
+  for (const auto& id : requirements.providers) {
+    ProviderRequirement requirement;
+    if (options.providers != nullptr) {
+      const auto entry = options.providers->find(id);
+      if (entry != options.providers->end()) requirement = entry->second;
+    }
+    if (requirement.version.empty() || requirement.hash.empty()) {
+      unresolved.push_back(id);
+      if (options.warnings != nullptr) {
+        options.warnings->push_back("provider \"" + id +
+                                    "\" is not installed; requirements.json "
+                                    "records it unresolved");
+      }
+      continue;
+    }
+    resolved.emplace_back(id, requirement);
+  }
+
+  if (!options.targetCapabilitiesPath.empty()) {
+    if (!unresolved.empty()) {
+      std::string message =
+          "target capabilities \"" + options.targetCapabilitiesPath +
+          "\" cannot be validated; not installed: ";
+      for (std::size_t index = 0; index < unresolved.size(); index += 1) {
+        if (index > 0) message += ", ";
+        message += "provider \"" + unresolved[index] + "\"";
+      }
+      error = message;
+      return false;
+    }
+    providers::Capabilities capabilities;
+    std::string capabilitiesError;
+    if (!providers::loadCapabilitiesFile(options.targetCapabilitiesPath,
+                                        capabilities, capabilitiesError)) {
+      error = "could not read target capabilities: " + capabilitiesError;
+      return false;
+    }
+    if (!validateRequirements(requirements, resolved, capabilities,
+                              options.targetCapabilitiesPath, error)) {
+      return false;
+    }
+  }
+
+  std::ostringstream json;
+  json << "{\n";
+  json << "  \"schemaVersion\": \"1.0.0\",\n";
+  json << "  \"bankId\": " << jsonString(bank.id) << ",\n";
+  json << "  \"codecs\": [\"wav\"],\n";
+  json << "  \"standardFx\": [";
+  bool first = true;
+  for (const auto& type : requirements.standardFx) {
+    if (!first) json << ", ";
+    first = false;
+    json << jsonString(type);
+  }
+  json << "],\n";
+  json << "  \"providers\": [\n";
+  for (std::size_t index = 0; index < resolved.size(); index += 1) {
+    json << "    {\n";
+    json << "      \"id\": " << jsonString(resolved[index].first) << ",\n";
+    json << "      \"version\": " << jsonString(resolved[index].second.version)
+         << ",\n";
+    json << "      \"hash\": " << jsonString(resolved[index].second.hash) << "\n";
+    json << "    }";
+    if (index + 1 < resolved.size()) json << ',';
+    json << "\n";
+  }
+  json << "  ],\n";
+  json << "  \"unresolvedProviders\": [";
+  for (std::size_t index = 0; index < unresolved.size(); index += 1) {
+    if (index > 0) json << ", ";
+    json << jsonString(unresolved[index]);
+  }
+  json << "]\n}\n";
+
+  std::ofstream stream(bankDirectory / "requirements.json", std::ios::trunc);
+  if (!stream) {
+    error = "could not write " + (bankDirectory / "requirements.json").string();
+    return false;
+  }
+  stream << json.str();
+  if (!stream) {
+    error = "failed while writing " +
+            (bankDirectory / "requirements.json").string();
+    return false;
+  }
+  return true;
 }
 
 /** Write a `FxProcessor` array body (no surrounding brackets) at `indent`. */
@@ -176,7 +454,7 @@ std::string variationKey(const std::string& eventSlug, const std::string& layerS
 bool writeBankManifest(const layout::LayoutBank& bank,
                        const std::filesystem::path& bankDirectory,
                        const std::map<std::string, std::string>& variationAudio,
-                       std::string& error) {
+                       std::string& error, const ManifestOptions& options) {
   error.clear();
   if (bank.id.empty() || bank.id == "(no id)") {
     error = "bank \"" + bank.name + "\" has no stable id";
@@ -196,24 +474,12 @@ bool writeBankManifest(const layout::LayoutBank& bank,
   json << "  \"schemaVersion\": \"1.0.0\",\n";
   json << "  \"bankId\": " << jsonString(bank.id) << ",\n";
   json << "  \"name\": " << jsonString(bank.name) << ",\n";
-  if (!bank.parameters.empty()) {
-    json << "  \"parameters\": [\n";
-    std::size_t parameterIndex = 0;
-    for (const auto& parameter : bank.parameters) {
-      json << "    {\n";
-      json << "      \"id\": " << jsonString("par_" + parameter.first) << ",\n";
-      json << "      \"name\": " << jsonString(parameter.first) << ",\n";
-      json << "      \"defaultValue\": " << number(parameter.second) << ",\n";
-      json << "      \"min\": 0,\n";
-      json << "      \"max\": 1,\n";
-      json << "      \"unit\": \"normalized\",\n";
-      json << "      \"target\": { \"scope\": \"bank\", \"property\": \"reverbSend\" }\n";
-      json << "    }";
-      parameterIndex += 1;
-      if (parameterIndex < bank.parameters.size()) json << ',';
-      json << "\n";
-    }
-    json << "  ],\n";
+  const std::vector<metadata::ParameterSpec> bankParameterSpecs =
+      bankParameters(bank);
+  if (!bankParameterSpecs.empty()) {
+    json << "  \"parameters\": ";
+    writeParameterArray(json, bankParameterSpecs, "  ");
+    json << ",\n";
   }
   json << "  \"events\": [\n";
 
@@ -249,6 +515,9 @@ bool writeBankManifest(const layout::LayoutBank& bank,
     // content end for an action (matching preview, EXP-23).
     const double span =
         event.type == "timeline" ? duration : eventContentEnd(event);
+
+    std::vector<metadata::ParameterSpec> parameterSpecs;
+    if (!eventParameters(event, parameterSpecs, error)) return false;
 
     std::ostringstream groupJson;
     std::ostringstream layerJson;
@@ -456,6 +725,11 @@ bool writeBankManifest(const layout::LayoutBank& bank,
       writeExtensions(json, event.extFx, "      ");
       json << ",\n";
     }
+    if (!parameterSpecs.empty()) {
+      json << "      \"parameters\": ";
+      writeParameterArray(json, parameterSpecs, "      ");
+      json << ",\n";
+    }
     json << "      \"layers\": [\n" << layerJson.str() << "      ]\n";
     json << "    }";
     if (eventIndex + 1 < bank.events.size()) json << ',';
@@ -472,6 +746,12 @@ bool writeBankManifest(const layout::LayoutBank& bank,
   stream << json.str();
   if (!stream) {
     error = "failed while writing " + (bankDirectory / "bank.json").string();
+    return false;
+  }
+
+  Requirements requirements;
+  gatherRequirements(bank, requirements);
+  if (!writeRequirements(bank, bankDirectory, options, requirements, error)) {
     return false;
   }
   return true;

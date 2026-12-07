@@ -77,6 +77,8 @@ void testParseManifest() {
   CHECK(provider.parameters[0].id == "drive");
   CHECK(provider.parameters[0].label == "Drive");
   CHECK(provider.parameters[0].defaultValue == 0.4);
+  CHECK(provider.hash.rfind("sha256:", 0) == 0);
+  CHECK(provider.hash.size() == 71);
 
   CHECK(!sprout::providers::parseManifest(
       R"({"id":"Acme.tape","name":"x","kind":"effect","version":"1.0.0","abiVersion":1,"binaries":[],"parameters":[]})",
@@ -143,6 +145,34 @@ void testExamplePackages() {
   }
 }
 
+void testCapabilities() {
+  const fs::path examples = SPROUT_CAPABILITY_EXAMPLES_DIR;
+
+  sprout::providers::Capabilities preview;
+  std::string error;
+  CHECK(sprout::providers::loadCapabilitiesFile(
+      examples / "preview-registry.json", preview, error));
+  CHECK(error.empty());
+  CHECK(preview.codecs.size() == 2);
+  CHECK(preview.standardFx.size() == 2);
+  CHECK(preview.providers.size() == 2);
+  CHECK(preview.providers[0].id == "acme.tape");
+  CHECK(preview.providers[0].version == "1.2.0");
+  CHECK(preview.providers[0].hash.rfind("sha256:", 0) == 0);
+
+  sprout::providers::Capabilities zero;
+  CHECK(sprout::providers::loadCapabilitiesFile(
+      examples / "zero-fx-runtime.json", zero, error));
+  CHECK(error.empty());
+  CHECK(zero.standardFx.empty());
+  CHECK(zero.providers.empty());
+
+  CHECK(!sprout::providers::parseCapabilities(
+      R"({"codecs":["wav"],"standardFx":[],"providers":[{"id":"x"}]})",
+      preview, error));
+  CHECK(!error.empty());
+}
+
 void testAlternatePlatform() {
   sprout::providers::Provider provider;
   std::string error;
@@ -158,6 +188,7 @@ int main() {
   testParseManifest();
   testScan();
   testExamplePackages();
+  testCapabilities();
   testAlternatePlatform();
 
   if (g_failures != 0) {

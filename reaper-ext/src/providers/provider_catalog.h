@@ -24,6 +24,23 @@ struct Provider {
   std::vector<Parameter> parameters;
   /** Current-platform binary exists; hashes are verified by the runtime. */
   bool platformBinary = false;
+  /** Current-platform hash when declared, otherwise the first declared hash. */
+  std::string hash;
+  std::map<std::string, std::string> platformHashes;
+};
+
+/** One provider reference in a capability manifest. */
+struct CapabilityProvider {
+  std::string id;
+  std::string version;
+  std::string hash;
+};
+
+/** A runtime/preview capability manifest (PRV-5). */
+struct Capabilities {
+  std::vector<std::string> codecs;
+  std::vector<std::string> standardFx;
+  std::vector<CapabilityProvider> providers;
 };
 
 struct Catalog {
@@ -49,5 +66,13 @@ bool parseManifest(const std::string& text, Provider& provider, std::string& err
  * library: the authoring UI only needs ids, labels and declared parameters.
  */
 Catalog scan(const std::vector<std::filesystem::path>& directories);
+
+/** Parse a capability manifest from JSON text. */
+bool parseCapabilities(const std::string& text, Capabilities& capabilities,
+                       std::string& error);
+
+/** Load a runtime/preview capability manifest from disk. */
+bool loadCapabilitiesFile(const std::filesystem::path& path,
+                          Capabilities& capabilities, std::string& error);
 
 }  // namespace sprout::providers

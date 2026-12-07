@@ -87,6 +87,7 @@ target_link_libraries(sprout_layout PUBLIC sprout_metadata)
 add_library(sprout_providers STATIC src/providers/provider_catalog.cpp)
 target_include_directories(sprout_providers PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(sprout_providers SYSTEM PRIVATE "${WDL_SOURCE_DIR}/WDL")
+target_link_libraries(sprout_export PUBLIC sprout_metadata sprout_providers)
 
 add_library(sprout_parameters STATIC src/parameters/targets.cpp)
 target_include_directories(sprout_parameters PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -128,6 +129,7 @@ target_include_directories(sprout_provider_catalog_tests SYSTEM PRIVATE
 )
 target_compile_definitions(sprout_provider_catalog_tests PRIVATE
   SPROUT_PROVIDER_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../schema/examples/providers"
+  SPROUT_CAPABILITY_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../schema/examples/capabilities"
 )
 add_test(NAME provider_catalog COMMAND sprout_provider_catalog_tests)
 

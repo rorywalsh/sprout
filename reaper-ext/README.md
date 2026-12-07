@@ -266,6 +266,7 @@ The staging root is `build/export-staging` under REAPER's working directory; ove
 ```
 <root>/<bank-slug>/audio/<event>__<layer>__<variation>.wav
 <root>/<bank-slug>/staging.txt
+<root>/<bank-slug>/requirements.json
 ```
 
 Each WAV is 48 kHz, 24-bit PCM, written from the variation's active take and verified by re-reading
@@ -307,11 +308,22 @@ previous set untouched.
 
 The gate checks every staged bank (manifest parseability, non-empty events, 48 kHz WAV headers), then
 the set as a whole (case-insensitive slug and cross-bank `bankId` uniqueness) before the atomic swap.
-The manifest now covers bank parameters, groups (`groups[]` plus `layer.groupId`) and scatter layers; a scatter
-layer's `duration` is the event span (its segment range for a timeline, the content end for an
-action), matching the bank model. Event and group FX are written as `event.fx` / `groups[].fx`, and custom
-extension FX under `extensions.<vendor>.fx` (the FX inspector is T084b, the provider registry T084c and custom extension FX T084d). Wiring the shared conformance validator into the gate is still
-pending T073. Unsupported layouts block with a message rather than writing a partial bundle.
+The manifest now covers bank and event parameters (`property` or `providerParam` targets), groups
+(`groups[]` plus `layer.groupId`) and scatter layers; a scatter layer's `duration` is the event span
+(its segment range for a timeline, the content end for an action), matching the bank model. Event and
+group FX are written as `event.fx` / `groups[].fx`, and custom extension FX under
+`extensions.<vendor>.fx` (the FX inspector is T084b, the provider registry T084c and custom extension
+FX T084d). Wiring the shared conformance validator into the gate is still pending T073. Unsupported
+layouts block with a message rather than writing a partial bundle.
+
+Each bundle also gets a sibling `requirements.json` listing the WAV codec, every standard FX type and
+each provider id/version/hash the bank uses. Providers are resolved from the local registry at export
+time; a missing package is recorded under `unresolvedProviders` and reported as a warning, but export
+still succeeds. To gate an export against a target runtime, run **Sprout: Export target...** and pick
+a capability manifest (`capabilities.json`), or set `SPROUT_TARGET_CAPABILITIES=/path/to/manifest.json`.
+When a target is selected, a missing codec, standard FX type, provider, or a provider version/hash
+mismatch blocks export with a message naming the missing capability. Without a target, export never
+requires the preview plugin.
 
 A successful export also writes `<destination>/sprout-export-report.txt`: tool version, timestamp,
 destination, format, set totals, per-bank events/layers/variations/segments, voice budget, size,

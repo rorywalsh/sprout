@@ -332,13 +332,46 @@ Each bundle also gets a sibling `requirements.json` listing the WAV codec, every
 each provider id/version/hash the bank uses. Providers are resolved from the local registry at export
 time; a missing package is recorded under `unresolvedProviders` and reported as a warning, but export
 still succeeds. To gate an export against a runtime, an integrator or QA step can run
-**Sprout: Runtime profile...** and pick a capability manifest (`capabilities.json`), or set
+**Sprout: Runtime profile...** and choose a profile from the dropdown, or set
 `SPROUT_RUNTIME_PROFILE=/path/to/manifest.json` (the older
 `SPROUT_VALIDATION_TARGET` and `SPROUT_TARGET_CAPABILITIES` are still read). This is optional and
-normally configured once for a project/runtime; a designer's everyday export does not need it. The
-path is remembered in `~/Library/Application Support/Sprout/runtime-profile.txt`
-(`%APPDATA%\Sprout` on Windows); older `validation-target.txt` and `target-capabilities.txt` files
-are still read.
+normally configured once for a project/runtime; a designer's everyday export does not need it.
+
+Profiles live in the per-user Sprout folder:
+
+```text
+~/Library/Application Support/Sprout/runtime-profiles/*.json   # macOS
+%APPDATA%\Sprout\runtime-profiles\*.json                       # Windows
+$XDG_CONFIG_HOME/sprout/runtime-profiles/*.json                # Linux
+```
+
+The dropdown lists **None**, every profile in that folder and **Choose file...**; the selection is
+remembered in `runtime-profile.txt` in the same folder. Older `validation-target.txt` and
+`target-capabilities.txt` files are still read. A profile is just a capability manifest, so it can
+be named anything; `sprout-target.json` is the conventional name if you later want a
+project-local profile.
+
+```json
+{
+  "schemaVersion": "1.0.0",
+  "name": "Unity 1.2",
+  "kind": "runtime",
+  "codecs": ["wav", "ogg"],
+  "standardFx": ["gain", "lowpass", "highpass", "compressor"],
+  "providers": [
+    {
+      "id": "sprout.gain",
+      "version": "1.0.0",
+      "hash": "sha256:4142b2bdfe27f7c3d4d97342d50f5537bd8fc7d49a97025657691e42af5a796e"
+    }
+  ]
+}
+```
+
+`kind` is `runtime` for a game/engine adapter or `preview` for a preview plugin. `standardFx` is the
+vocabulary the runtime implements (Unity's native filters go here); `providers` lists native provider
+packages by id, version and hash. The format is
+[`schema/capabilities.schema.json`](../schema/capabilities.schema.json).
 
 When a runtime profile is selected, a missing codec, standard FX type, provider, or a provider
 version/hash mismatch blocks export with a message naming the missing capability. The same profile

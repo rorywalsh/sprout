@@ -12,6 +12,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -27,6 +28,7 @@
 #include "export/wav.h"
 #include "version.h"
 #include "layout/layout.h"
+#include "menu_picker.h"
 #include "providers/provider_catalog.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
@@ -595,6 +597,50 @@ ValidationTarget currentValidationTarget() {
   return target;
 }
 
+std::string runtimeProfilesDirectory() {
+  const std::filesystem::path directory = sproutUserDirectory();
+  return directory.empty() ? std::string{}
+                           : (directory / "runtime-profiles").string();
+}
+
+std::vector<RuntimeProfileEntry> discoverRuntimeProfiles() {
+  std::vector<RuntimeProfileEntry> entries;
+  const std::filesystem::path directory = sproutUserDirectory();
+  if (directory.empty()) return entries;
+
+  const std::filesystem::path profiles = directory / "runtime-profiles";
+  std::error_code code;
+  for (std::filesystem::directory_iterator entry(profiles, code), end;
+       !code && entry != end; entry.increment(code)) {
+    std::error_code entryCode;
+    if (!entry->is_regular_file(entryCode) || entryCode) continue;
+    if (entry->path().extension() != ".json") continue;
+
+    RuntimeProfileEntry profile;
+    profile.path = std::filesystem::absolute(entry->path(), entryCode).string();
+    profile.name = entry->path().stem().string();
+    profile.kind = "runtime";
+
+    providers::Capabilities capabilities;
+    std::string error;
+    if (providers::loadCapabilitiesFile(entry->path(), capabilities, error)) {
+      profile.valid = true;
+      if (!capabilities.name.empty()) profile.name = capabilities.name;
+      if (!capabilities.kind.empty()) profile.kind = capabilities.kind;
+    } else {
+      profile.error = error;
+    }
+    entries.push_back(std::move(profile));
+  }
+
+  std::sort(entries.begin(), entries.end(),
+            [](const RuntimeProfileEntry& left, const RuntimeProfileEntry& right) {
+              if (left.name != right.name) return left.name < right.name;
+              return left.path < right.path;
+            });
+  return entries;
+}
+
 bool standardFxSupported(const ValidationTarget& target,
                          const std::string& type) {
   if (!target.configured || !target.loaded) return true;
@@ -616,22 +662,10 @@ bool providerSupported(const ValidationTarget& target,
 }
 
 ExportResult setTargetCapabilitiesInteractive() {
-  if (GetUserInputs == nullptr) {
-    return {false, "Sprout: this REAPER build has no input dialog."};
-  }
-
   const std::string current = targetCapabilitiesPath();
-  char buffer[2048] = {};
-  std::snprintf(buffer, sizeof(buffer), "%s", current.c_str());
-  if (!GetUserInputs("Sprout: Runtime profile", 1,
-                     "Capabilities JSON path (empty clears)", buffer,
-                     static_cast<int>(sizeof(buffer)))) {
-    return {true, "Sprout: runtime profile unchanged."};
-  }
-
-  const std::string input = stripQuotes(buffer);
   const std::filesystem::path config = runtimeProfileConfigPath();
-  if (input.empty()) {
+
+  const auto clearProfile = [&]() -> ExportResult {
     for (const std::filesystem::path& path :
          {runtimeProfileConfigPath(), legacyProfileConfigPath(),
           olderProfileConfigPath()}) {
@@ -640,37 +674,134 @@ ExportResult setTargetCapabilitiesInteractive() {
       std::filesystem::remove(path, code);
     }
     return {true, "Sprout: runtime profile cleared."};
+  };
+
+  const auto saveProfile = [&](const std::string& path) -> ExportResult {
+    if (config.empty()) {
+      return {false,
+              "Sprout: no per-user Sprout directory for the runtime profile."};
+    }
+    std::error_code code;
+    std::filesystem::create_directories(config.parent_path(), code);
+    std::ofstream stream(config, std::ios::trunc);
+    if (!stream) {
+      return {false, "Sprout: could not write " + config.string()};
+    }
+    stream << path << '\n';
+    if (!stream) {
+      return {false, "Sprout: failed while writing " + config.string()};
+    }
+    return {true, "Sprout: runtime profile set to " + path + "."};
+  };
+
+  const auto chooseFile = [&]() -> ExportResult {
+    if (GetUserInputs == nullptr) {
+      return {false, "Sprout: this REAPER build has no input dialog."};
+    }
+    char buffer[2048] = {};
+    std::snprintf(buffer, sizeof(buffer), "%s", current.c_str());
+    if (!GetUserInputs("Sprout: Runtime profile", 1,
+                       "Capabilities JSON path (empty clears)", buffer,
+                       static_cast<int>(sizeof(buffer)))) {
+      return {true, "Sprout: runtime profile unchanged."};
+    }
+    const std::string input = stripQuotes(buffer);
+    if (input.empty()) return clearProfile();
+
+    std::vector<std::string> tried;
+    const std::filesystem::path resolved = resolveUserPath(input, &tried);
+    std::error_code code;
+    if (!std::filesystem::is_regular_file(resolved, code)) {
+      std::string message =
+          "Sprout: runtime profile not found: " + resolved.string();
+      if (!tried.empty()) {
+        message += " (tried ";
+        for (std::size_t index = 0; index < tried.size(); index += 1) {
+          if (index > 0) message += ", ";
+          message += tried[index];
+        }
+        message += ")";
+      }
+      return {false, message};
+    }
+    return saveProfile(resolved.string());
+  };
+
+  const std::vector<RuntimeProfileEntry> profiles = discoverRuntimeProfiles();
+  constexpr int kNone = 1;
+  constexpr int kChooseFile = 9000;
+  constexpr int kCurrent = 9001;
+
+  std::vector<menu_picker::Entry> entries;
+  menu_picker::Entry header;
+  header.enabled = false;
+  header.label = "Runtime profile";
+  entries.push_back(header);
+
+  menu_picker::Entry none;
+  none.id = kNone;
+  none.label = "None (engine-agnostic)";
+  none.checked = current.empty();
+  entries.push_back(none);
+
+  menu_picker::Entry separator;
+  separator.separator = true;
+  entries.push_back(separator);
+
+  if (profiles.empty()) {
+    menu_picker::Entry empty;
+    empty.enabled = false;
+    empty.label = "No profiles in " + runtimeProfilesDirectory();
+    entries.push_back(empty);
   }
 
-  std::vector<std::string> tried;
-  const std::filesystem::path resolved = resolveUserPath(input, &tried);
-  std::error_code code;
-  if (!std::filesystem::is_regular_file(resolved, code)) {
-    std::string message =
-        "Sprout: runtime profile not found: " + resolved.string();
-    if (!tried.empty()) {
-      message += " (tried ";
-      for (std::size_t index = 0; index < tried.size(); index += 1) {
-        if (index > 0) message += ", ";
-        message += tried[index];
-      }
-      message += ")";
+  bool currentListed = false;
+  for (std::size_t index = 0; index < profiles.size(); index += 1) {
+    const RuntimeProfileEntry& profile = profiles[index];
+    menu_picker::Entry entry;
+    entry.id = static_cast<int>(index + 2);
+    entry.enabled = profile.valid;
+    entry.checked = !current.empty() && profile.path == current;
+    entry.label = profile.name + (profile.kind.empty() ? "" : " [" + profile.kind + "]");
+    if (!profile.valid) {
+      entry.label += " [invalid]";
     }
-    return {false, message};
+    if (entry.checked) currentListed = true;
+    entries.push_back(entry);
   }
-  if (config.empty()) {
-    return {false, "Sprout: no per-user Sprout directory for the runtime profile."};
+
+  if (!current.empty() && !currentListed) {
+    menu_picker::Entry currentEntry;
+    currentEntry.id = kCurrent;
+    currentEntry.checked = true;
+    currentEntry.label = "Current: " + current;
+    entries.push_back(currentEntry);
   }
-  std::filesystem::create_directories(config.parent_path(), code);
-  std::ofstream stream(config, std::ios::trunc);
-  if (!stream) {
-    return {false, "Sprout: could not write " + config.string()};
+
+  menu_picker::Entry separator2;
+  separator2.separator = true;
+  entries.push_back(separator2);
+
+  menu_picker::Entry choose;
+  choose.id = kChooseFile;
+  choose.label = "Choose file...";
+  entries.push_back(choose);
+
+  const int action = menu_picker::choose("Sprout: Runtime profile", entries);
+  if (action < 0 || action == kCurrent) {
+    return {true, "Sprout: runtime profile unchanged."};
   }
-  stream << resolved.string() << '\n';
-  if (!stream) {
-    return {false, "Sprout: failed while writing " + config.string()};
+  if (action == kNone) return clearProfile();
+  if (action == kChooseFile) return chooseFile();
+
+  const std::size_t index = static_cast<std::size_t>(action - 2);
+  if (index >= profiles.size()) {
+    return {true, "Sprout: runtime profile unchanged."};
   }
-  return {true, "Sprout: runtime profile set to " + resolved.string() + "."};
+  if (!profiles[index].valid) {
+    return {false, "Sprout: invalid runtime profile: " + profiles[index].error};
+  }
+  return saveProfile(profiles[index].path);
 }
 
 StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdinal,

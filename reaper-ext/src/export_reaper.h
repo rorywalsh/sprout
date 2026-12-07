@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "export/report.h"
 #include "providers/provider_catalog.h"
@@ -47,6 +48,21 @@ struct ValidationTarget {
 };
 
 ValidationTarget currentValidationTarget();
+
+/** One capability manifest installed in the per-user runtime-profiles folder. */
+struct RuntimeProfileEntry {
+  std::string path;
+  std::string name;
+  std::string kind;
+  bool valid = false;
+  std::string error;
+};
+
+/** Per-user folder for shareable runtime profiles. */
+std::string runtimeProfilesDirectory();
+
+/** Scan the runtime-profiles folder; invalid JSON is listed with its error. */
+std::vector<RuntimeProfileEntry> discoverRuntimeProfiles();
 
 /** True unless a loaded profile explicitly omits the standard FX type. */
 bool standardFxSupported(const ValidationTarget& target, const std::string& type);

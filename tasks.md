@@ -16,9 +16,9 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 > capability profile, providers get a native ABI and manifests, runtime parameters become a first
 > class authoring workflow, and generator sources are action-only for v1. T101 (spec/schema/plan),
 > T102 (provider/capability manifests), T103 (native provider SDK), T104 (provider registry
-> loader), T105 (runtime parameter metadata), T106 (runtime parameter authoring) and T107 (export
-> parameters/requirements) are complete. Preview FX/parameter parity follows with T100 and
-> generator sources with T108 once their preview dependencies land.
+> loader), T105 (runtime parameter metadata), T106 (runtime parameter authoring), T107 (export
+> parameters/requirements) and T110 (runtime profile discovery) are complete. Preview FX/parameter
+> parity follows with T100 and generator sources with T108 once their preview dependencies land.
 
 ---
 
@@ -178,6 +178,7 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 | [x] | T107 | Export runtime parameters and requirements: write event/bank `parameters` with `property` or `providerParam`; emit a sibling `requirements.json` with standard FX and provider ids/versions/hashes; optional validation against a chosen target capability manifest. Export remains independent of the preview plugin. | T102, T105 | EXP-27, EXP-33 | A bank with provider FX and parameters exports; the requirements list matches; a missing target is reported only when a target profile is selected, and export works with preview absent. |
 | [ ] | T108 | Source/generator provider (action events): add the `generator` layer, create one provider instance per trigger, expose provider parameters, pass a deterministic seed and retire finished voices. No timeline seek, playlist/scatter generator items or baking in v1. | T103, T104, T098 | LAY-2, EXP-18, EXP-24 | A procedural donkey-call fixture previews without the game engine; overlapping triggers have independent state; a missing source provider is reported, not crashed. |
 | [ ] | T109 | Capability profiles and conformance: media/codecs mandatory; optional standard-FX profile; provider profile. Update fixtures, the runner and T079. | T101, T102, T079 | CON-1…CON-4, FX-4 | CI runs zero-FX, standard-FX and provider configurations; a zero-FX adapter passes the media profile and unsupported FX is diagnosed, never silent. |
+| [x] | T110 | Runtime profile discovery: scan `Sprout/runtime-profiles/*.json`, show a native dropdown with None, installed profiles and Choose file, persist the selection, and document the capability-manifest shape. | T107 | EXP-35 | Profiles appear in the menu by name, invalid files are marked, and export uses the selected profile. |
 
 ## P7 — CsoundUnity adapter (post-v1 gate)
 

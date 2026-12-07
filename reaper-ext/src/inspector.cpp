@@ -111,15 +111,23 @@ bool isBank(MediaTrack* track) {
 }
 
 bool isBankFxHost(MediaTrack* track) {
-  if (track == nullptr || enclosingBank(track) == nullptr) return false;
-  if (GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH") <= 0) return false;
+  MediaTrack* bank = enclosingBank(track);
+  if (track == nullptr || bank == nullptr || bank == track) return false;
 
+  const int folderDelta = static_cast<int>(
+      GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH"));
   const int count = CountTracks(nullptr);
   const std::vector<int> depths = trackDepths(count);
   for (int index = 0; index < count; index += 1) {
     if (GetTrack(nullptr, index) != track) continue;
     const int depth = depths[static_cast<std::size_t>(index)];
-    return depth == 1 || depth == 2;
+    if (depth == 1) return true;  // event folder, even when still empty
+    if (depth == 2) {
+      // A group folder, or an empty group track carrying a group id.
+      return folderDelta > 0 ||
+             !trackString(track, metadata::kGroupIdKey).empty();
+    }
+    return false;
   }
   return false;
 }

@@ -1305,7 +1305,7 @@ bool promptFxParams(const metadata::FxSpec& current, const std::string& type,
 
   char buffer[1024] = {};
   std::snprintf(buffer, sizeof(buffer), "%s", values.str().c_str());
-  if (!GetUserInputs("Sprout: Bank FX", static_cast<int>(defs.size() + 1),
+  if (!GetUserInputs("Sprout: Standard FX", static_cast<int>(defs.size() + 1),
                      captions.str().c_str(), buffer,
                      static_cast<int>(sizeof(buffer)))) {
     return false;
@@ -1360,7 +1360,7 @@ bool promptFxType(const exporter::ValidationTarget& target, std::string& type) {
     entries.push_back(entry);
   }
 
-  const int action = menu_picker::choose("Sprout: Bank FX", entries);
+  const int action = menu_picker::choose("Sprout: Standard FX", entries);
   if (action < 1 || static_cast<std::size_t>(action) > types.size()) {
     return false;
   }
@@ -1384,7 +1384,7 @@ Result editBankFx(MediaTrack* track) {
   if (!metadata::parseFxChain(original, fx, issues)) {
     const std::string detail =
         issues.empty() ? std::string{} : " " + issues.front().message;
-    return {false, "Sprout: existing bank FX is invalid." + detail};
+    return {false, "Sprout: existing standard FX is invalid." + detail};
   }
 
   const exporter::ValidationTarget target = exporter::currentValidationTarget();
@@ -1393,15 +1393,15 @@ Result editBankFx(MediaTrack* track) {
   if (fx.empty()) {
     std::string type;
     if (!promptFxType(target, type)) {
-      return {true, "Sprout: bank FX unchanged."};
+      return {true, "Sprout: standard FX unchanged."};
     }
     metadata::FxSpec added;
     added.id = layout::newUuidV7();
     added.type = type;
     std::string error;
     if (!promptFxParams({}, type, added, error)) {
-      if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Bank FX", 0);
-      return {true, "Sprout: bank FX unchanged."};
+      if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Standard FX", 0);
+      return {true, "Sprout: standard FX unchanged."};
     }
     fx.push_back(added);
   }
@@ -1421,7 +1421,7 @@ Result editBankFx(MediaTrack* track) {
     if (!promptFxType(target, type)) return false;
     if (!metadata::isKnownFxType(type)) {
       ShowMessageBox(("Sprout: unknown FX type \"" + type + "\".").c_str(),
-                     "Sprout: Bank FX", 0);
+                     "Sprout: Standard FX", 0);
       return false;
     }
     metadata::FxSpec added;
@@ -1429,7 +1429,7 @@ Result editBankFx(MediaTrack* track) {
     added.type = type;
     std::string error;
     if (!promptFxParams({}, type, added, error)) {
-      if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Bank FX", 0);
+      if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Standard FX", 0);
       return false;
     }
     fx.push_back(added);
@@ -1448,7 +1448,7 @@ Result editBankFx(MediaTrack* track) {
       labels.push_back(label);
     }
     const int choice =
-        menu_picker::choose("Sprout: Bank FX - " + action, labels);
+        menu_picker::choose("Sprout: Standard FX - " + action, labels);
     if (choice < 0) return false;
     index = static_cast<std::size_t>(choice);
     return true;
@@ -1495,20 +1495,20 @@ Result editBankFx(MediaTrack* track) {
     }
     entries.push_back({"Done", kDone});
 
-    const int action = menu_picker::choose("Sprout: Bank FX", entries);
+    const int action = menu_picker::choose("Sprout: Standard FX", entries);
     if (action < 0 || action == kDone) break;
     if (action == kAdd) {
       addFx();
       continue;
     }
     if (fx.empty()) {
-      ShowMessageBox("Sprout: there are no bank FX to edit.",
-                     "Sprout: Bank FX", 0);
+      ShowMessageBox("Sprout: there are no standard FX to edit.",
+                     "Sprout: Standard FX", 0);
       continue;
     }
     if (action == kClear) {
-      if (ShowMessageBox("Clear every bank FX processor on this folder?",
-                         "Sprout: Bank FX", 4) == 6) {
+      if (ShowMessageBox("Clear every standard FX processor on this folder?",
+                         "Sprout: Standard FX", 4) == 6) {
         fx.clear();
       }
       continue;
@@ -1521,7 +1521,7 @@ Result editBankFx(MediaTrack* track) {
       metadata::FxSpec updated = fx[index];
       std::string error;
       if (!promptFxParams(fx[index], fx[index].type, updated, error)) {
-        if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Bank FX", 0);
+        if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Standard FX", 0);
         continue;
       }
       fx[index] = updated;
@@ -1536,10 +1536,10 @@ Result editBankFx(MediaTrack* track) {
 
   const std::string serialised = metadata::serialiseFxChain(fx);
   if (serialised == original) {
-    return {true, "Sprout: bank FX unchanged."};
+    return {true, "Sprout: standard FX unchanged."};
   }
   setTrackString(track, metadata::kFxKey, serialised);
-  return {true, "Sprout: bank FX updated."};
+  return {true, "Sprout: standard FX updated."};
 }
 
 std::string vendorFromProvider(const std::string& provider) {
@@ -1587,11 +1587,11 @@ std::string chooseProvider(const providers::Catalog& catalog,
     ShowMessageBox(
         "Sprout: no effect providers are installed. Add a provider package to "
         "Sprout/providers or set SPROUT_PROVIDER_PATH, then reopen this dialog.",
-        "Sprout: Extension FX", 0);
+        "Sprout: Provider FX", 0);
     return {};
   }
 
-  const int action = menu_picker::choose("Sprout: Extension FX", entries);
+  const int action = menu_picker::choose("Sprout: Provider FX", entries);
   if (action < 1 || static_cast<std::size_t>(action) > ids.size()) return {};
   return ids[static_cast<std::size_t>(action - 1)];
 }
@@ -1610,7 +1610,7 @@ bool promptExtFxParams(const metadata::ExtFxSpec& current,
 
   char paramsBuffer[4096] = {};
   std::snprintf(paramsBuffer, sizeof(paramsBuffer), "%s", params.str().c_str());
-  if (!GetUserInputs("Sprout: Extension FX", 1, "Params (name=value;...)",
+  if (!GetUserInputs("Sprout: Provider FX", 1, "Params (name=value;...)",
                      paramsBuffer, static_cast<int>(sizeof(paramsBuffer)))) {
     return false;
   }
@@ -1618,7 +1618,7 @@ bool promptExtFxParams(const metadata::ExtFxSpec& current,
   char bypassBuffer[32] = {};
   std::snprintf(bypassBuffer, sizeof(bypassBuffer), "%s",
                 current.bypass ? "yes" : "no");
-  if (!GetUserInputs("Sprout: Extension FX", 1, "Bypass (yes/no)", bypassBuffer,
+  if (!GetUserInputs("Sprout: Provider FX", 1, "Bypass (yes/no)", bypassBuffer,
                      static_cast<int>(sizeof(bypassBuffer)))) {
     return false;
   }
@@ -1644,18 +1644,18 @@ bool promptExtFxParams(const metadata::ExtFxSpec& current,
       if (pair.empty()) continue;
       const std::size_t equals = pair.find('=');
       if (equals == std::string::npos || equals == 0) {
-        error = "Sprout: extension FX params must be name=value;...";
+        error = "Sprout: provider FX params must be name=value;...";
         return false;
       }
       const std::string name = trimText(pair.substr(0, equals));
       double value = 0;
       if (!parseStrictNumber(pair.substr(equals + 1), value)) {
-        error = "Sprout: extension FX parameter \"" + name +
+        error = "Sprout: provider FX parameter \"" + name +
                 "\" must be a number.";
         return false;
       }
       if (value < 0 || value > 1) {
-        error = "Sprout: extension FX parameter \"" + name +
+        error = "Sprout: provider FX parameter \"" + name +
                 "\" must be normalized 0..1.";
         return false;
       }
@@ -1694,7 +1694,7 @@ Result editExtensionFx(MediaTrack* track) {
   if (!metadata::parseExtFxChain(original, fx, issues)) {
     const std::string detail =
         issues.empty() ? std::string{} : " " + issues.front().message;
-    return {false, "Sprout: existing extension FX is invalid." + detail};
+    return {false, "Sprout: existing provider FX is invalid." + detail};
   }
 
   const providers::Catalog catalog =
@@ -1708,7 +1708,7 @@ Result editExtensionFx(MediaTrack* track) {
     std::string vendor = vendorFromProvider(provider);
     if (vendor.empty()) {
       char vendorBuffer[128] = {};
-      if (!GetUserInputs("Sprout: Extension FX", 1,
+      if (!GetUserInputs("Sprout: Provider FX", 1,
                          "Vendor slug (lowercase a-z, 0-9, _)", vendorBuffer,
                          static_cast<int>(sizeof(vendorBuffer)))) {
         return false;
@@ -1716,7 +1716,7 @@ Result editExtensionFx(MediaTrack* track) {
       vendor = trimText(vendorBuffer);
       if (!metadata::isValidVendorSlug(vendor)) {
         ShowMessageBox("Sprout: vendor must be a lowercase slug.",
-                       "Sprout: Extension FX", 0);
+                       "Sprout: Provider FX", 0);
         return false;
       }
     }
@@ -1736,7 +1736,7 @@ Result editExtensionFx(MediaTrack* track) {
 
   // Opening the editor on an empty chain goes straight to the provider list.
   if (fx.empty() && !addProviderFx()) {
-    return {true, "Sprout: extension FX unchanged."};
+    return {true, "Sprout: provider FX unchanged."};
   }
 
   enum Action {
@@ -1768,7 +1768,7 @@ Result editExtensionFx(MediaTrack* track) {
       labels.push_back(label);
     }
     const int choice =
-        menu_picker::choose("Sprout: Extension FX - " + action, labels);
+        menu_picker::choose("Sprout: Provider FX - " + action, labels);
     if (choice < 0) return false;
     index = static_cast<std::size_t>(choice);
     return true;
@@ -1820,7 +1820,7 @@ Result editExtensionFx(MediaTrack* track) {
     }
     entries.push_back({"Done", kDone});
 
-    const int action = menu_picker::choose("Sprout: Extension FX", entries);
+    const int action = menu_picker::choose("Sprout: Provider FX", entries);
     if (action < 0 || action == kDone) break;
     if (action == kAdd) {
       addProviderFx();
@@ -1828,15 +1828,15 @@ Result editExtensionFx(MediaTrack* track) {
     }
 
     if (fx.empty()) {
-      ShowMessageBox("Sprout: there are no extension FX to edit.",
-                     "Sprout: Extension FX", 0);
+      ShowMessageBox("Sprout: there are no provider FX to edit.",
+                     "Sprout: Provider FX", 0);
       continue;
     }
 
     std::size_t index = 0;
     if (action == kClear) {
-      if (ShowMessageBox("Clear every extension FX on this folder?",
-                         "Sprout: Extension FX", 4) == 6) {
+      if (ShowMessageBox("Clear every provider FX on this folder?",
+                         "Sprout: Provider FX", 4) == 6) {
         fx.clear();
       }
       continue;
@@ -1850,7 +1850,7 @@ Result editExtensionFx(MediaTrack* track) {
       if (!promptExtFxParams(fx[index], catalog.find(fx[index].provider),
                              updated, error)) {
         if (!error.empty()) {
-          ShowMessageBox(error.c_str(), "Sprout: Extension FX", 0);
+          ShowMessageBox(error.c_str(), "Sprout: Provider FX", 0);
         }
         continue;
       }
@@ -1864,7 +1864,7 @@ Result editExtensionFx(MediaTrack* track) {
     } else if (action == kExpose) {
       if (fx[index].provider.empty()) {
         ShowMessageBox("Sprout: this processor has no provider.",
-                       "Sprout: Extension FX", 0);
+                       "Sprout: Provider FX", 0);
         continue;
       }
       std::string groupId = trackString(track, metadata::kGroupIdKey);
@@ -1873,7 +1873,7 @@ Result editExtensionFx(MediaTrack* track) {
           runtime_parameters::exposeFx(track, fx[index].id, groupId,
                                        fx[index].provider);
       if (!result.ok) {
-        ShowMessageBox(result.message.c_str(), "Sprout: Extension FX", 0);
+        ShowMessageBox(result.message.c_str(), "Sprout: Provider FX", 0);
       } else if (ShowConsoleMsg != nullptr) {
         ShowConsoleMsg((result.message + "\n").c_str());
       }
@@ -1882,10 +1882,10 @@ Result editExtensionFx(MediaTrack* track) {
 
   const std::string serialised = metadata::serialiseExtFxChain(fx);
   if (serialised == original) {
-    return {true, "Sprout: extension FX unchanged."};
+    return {true, "Sprout: provider FX unchanged."};
   }
   setTrackString(track, metadata::kExtFxKey, serialised);
-  return {true, "Sprout: extension FX updated."};
+  return {true, "Sprout: provider FX updated."};
 }
 
 Result editBank(MediaTrack* track) {

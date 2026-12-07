@@ -14,10 +14,10 @@ struct Result {
 /** Edit the bank name and bank-scoped reverb send. */
 Result editBank(MediaTrack* track);
 
-/** Add, remove and edit canonical core FX on an event or group folder. */
+/** Add, remove and edit canonical standard FX on an event or group folder. */
 Result editBankFx(MediaTrack* track);
 
-/** Add, remove and edit provider-backed extension FX on an event or group folder. */
+/** Add, remove and edit provider-backed FX on an event or group folder. */
 Result editExtensionFx(MediaTrack* track);
 
 /** Slider-based editor for a playlist layer track. */

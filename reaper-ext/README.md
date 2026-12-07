@@ -175,6 +175,12 @@ unique across both. `validateParameterProviders()` checks a provider-FX or gener
 the local provider catalog and reports unknown providers or undeclared provider parameters; the
 authoring UI surfaces those diagnostics when it lands (T106).
 
+**Terminology.** The schema and spec call event/group folder processors “bank FX” because they are
+declared in the bank manifest. The UI calls those **Standard FX**; provider-backed effects are
+**Provider FX** (schema `extensions.<vendor>.fx`). Both live on **event or group folders**. A bank
+folder is only a container in v1: it can carry bank properties and runtime parameters, but not
+Standard or Provider FX.
+
 Values are validated on load and reported against the named track or region; nothing is repaired
 silently. Invalid ids, an unknown event type, and duplicate bank/event ids are **errors** that block
 export. A missing bank name falls back to the track name and a missing event type falls back to
@@ -186,7 +192,7 @@ regions have no `P_EXT` state; region names and bounds are still read live from 
 parameter, so two banks can ship different defaults. The bank name is also written back to the track
 name for clarity; the stable `bankId` never changes.
 
-**Sprout: Bank FX...** edits the canonical FX chain on an event or group folder. Opening it on an
+**Sprout: Standard FX...** edits the canonical FX chain on an event or group folder. Opening it on an
 empty chain goes straight to the native FX type menu. The chain manager is a native menu with
 **Add FX**, **Edit processor**, **Remove processor**, **Move up/down**, **Clear chain** and **Done**;
 adding or editing prompts for the processor's legal parameters. The chain is stored as `SPROUT_FX`
@@ -199,7 +205,7 @@ retained for the Sprout Preview plugin's eventual FX parity (T100); the REAPER e
 not load or audition plugins (EXP-18, EXP-32, EXP-33). Unknown types are reported `unsupported` and
 never guessed; arbitrary VST/CLAP plugins are never used.
 
-**Sprout: Extension FX...** edits provider-backed custom FX on an event or group folder. Opening it
+**Sprout: Provider FX...** edits provider-backed custom FX on an event or group folder. Opening it
 on an empty chain goes straight to the native provider menu. The chain manager is a native menu with
 **Add provider**, **Edit processor**, **Expose parameter**, **Remove processor**, **Move up/down**,
 **Clear chain** and **Done**. Adding seeds the chosen provider's declared parameters with manifest
@@ -218,7 +224,7 @@ lists get a Search entry). Names and targets are checked against the whole event
 are blocked before writing. When a validation target is selected, FX targets it does not support are
 left out of the Add wizard and existing provider targets get a `[not in target]` badge. Provider
 manifests are rescanned from `SPROUT_PROVIDER_PATH` and the per-user provider directory each time
-the manager or extension FX editor opens.
+the manager or provider FX editor opens.
 
 **Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank, event and
 group ids, writes the bank name from the track name, and defaults a missing event type to `action`
@@ -372,9 +378,9 @@ the authored project; that parity work is tracked as T096a/T100.
 
 Right-click a folder or layer track in the track control panel to edit it without JSON:
 
-- **Sprout: Bank properties...** / **Sprout: Bank FX...** on bank, event and group folders.
-- **Sprout: Extension FX...** and **Sprout: Runtime parameters...** on event and group folders;
-  runtime parameters are also available on bank folders.
+- **Sprout: Bank properties...** on bank folders.
+- **Sprout: Standard FX...** and **Sprout: Provider FX...** on event and group folders.
+- **Sprout: Runtime parameters...** on bank, event and group folders.
 - **Sprout: Playlist properties...** — mode (`random`, `shuffle`, `round_robin`, `concurrent`),
   layer cooldown, avoid-repeat, and per-variation weight/cooldown. Pick a variation from the
   selector; **Use layer cooldown** leaves that variation inheriting the layer value.

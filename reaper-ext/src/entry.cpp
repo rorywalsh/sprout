@@ -97,8 +97,8 @@ void populateTrackMenu(HMENU handle) {
     items.push_back({&g_bank_properties_command, "Sprout: Bank properties..."});
   }
   if (sprout::inspector::isBankFxHost(track)) {
-    items.push_back({&g_bank_fx_command, "Sprout: Bank FX..."});
-    items.push_back({&g_extension_fx_command, "Sprout: Extension FX..."});
+    items.push_back({&g_bank_fx_command, "Sprout: Standard FX..."});
+    items.push_back({&g_extension_fx_command, "Sprout: Provider FX..."});
   }
   if (sprout::inspector::isRuntimeParameterHost(track)) {
     items.push_back({&g_runtime_params_command,
@@ -138,8 +138,8 @@ void menuHook(const char* menu_id, void* menu, int flag) {
       {&g_inspect_command, "Sprout: Inspect layout"},
       {&g_create_bank_command, "Sprout: Create bank"},
       {&g_bank_properties_command, "Sprout: Bank properties..."},
-      {&g_bank_fx_command, "Sprout: Bank FX..."},
-      {&g_extension_fx_command, "Sprout: Extension FX..."},
+      {&g_bank_fx_command, "Sprout: Standard FX..."},
+      {&g_extension_fx_command, "Sprout: Provider FX..."},
       {&g_runtime_params_command, "Sprout: Runtime parameters..."},
       {&g_target_capabilities_command, "Sprout: Validation target..."},
       {&g_create_action_command, "Sprout: Create action event"},
@@ -375,9 +375,9 @@ void registerActions() {
                  &g_preview_player_command, &preview_player_accelerator);
   registerAction("SPROUT_BANK_PROPERTIES", "Sprout: Bank properties...",
                  &g_bank_properties_command, &bank_properties_accelerator);
-  registerAction("SPROUT_BANK_FX", "Sprout: Bank FX...", &g_bank_fx_command,
+  registerAction("SPROUT_BANK_FX", "Sprout: Standard FX...", &g_bank_fx_command,
                  &bank_fx_accelerator);
-  registerAction("SPROUT_EXTENSION_FX", "Sprout: Extension FX...",
+  registerAction("SPROUT_EXTENSION_FX", "Sprout: Provider FX...",
                  &g_extension_fx_command, &extension_fx_accelerator);
   registerAction("SPROUT_PLAYLIST_PROPERTIES", "Sprout: Playlist properties...",
                  &g_playlist_properties_command, &playlist_properties_accelerator);
@@ -434,8 +434,9 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
                 "Sprout native %s (%s, %s): extensions menu %s, dock window %s, "
                 "actions show=%d inspect=%d bank=%d action=%d timeline=%d "
                 "segment=%d loop=%d start=%d clear=%d prepare=%d render=%d "
-                "export=%d previewplayer=%d bankprop=%d/bankfx=%d/"
-                "playlist=%d/scatterprop=%d/extfx=%d/params=%d/validation=%d, "
+                "export=%d previewplayer=%d bankprop=%d/standardfx=%d/"
+                "playlist=%d/scatterprop=%d/providerfx=%d/params=%d/"
+                "validation=%d, "
                 "region API %s.\n",
                 kVersion, sproutPlatformName(), sproutArchName(),
                 AddExtensionsMainMenu != nullptr ? "available" : "missing",

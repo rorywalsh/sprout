@@ -27,10 +27,10 @@ bool isInsideEvent(MediaTrack* track);
 /** Edit the enclosing bank's name and bank-scoped reverb send. */
 Result editBank(MediaTrack* track);
 
-/** Edit the canonical bank FX chain on an event or group folder. */
+/** Edit the canonical standard FX chain on an event or group folder. */
 Result editBankFx(MediaTrack* track);
 
-/** Edit provider-backed extension FX on an event or group folder. */
+/** Edit provider-backed FX on an event or group folder. */
 Result editExtensionFx(MediaTrack* track);
 
 /** True for a bank, event or group folder that can own runtime parameters. */

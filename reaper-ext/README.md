@@ -319,8 +319,13 @@ layouts block with a message rather than writing a partial bundle.
 Each bundle also gets a sibling `requirements.json` listing the WAV codec, every standard FX type and
 each provider id/version/hash the bank uses. Providers are resolved from the local registry at export
 time; a missing package is recorded under `unresolvedProviders` and reported as a warning, but export
-still succeeds. To gate an export against a target runtime, run **Sprout: Export target...** and pick
-a capability manifest (`capabilities.json`), or set `SPROUT_TARGET_CAPABILITIES=/path/to/manifest.json`.
+still succeeds. To gate an export against a target runtime, an integrator or QA step can run
+**Sprout: Validation target...** and pick a capability manifest (`capabilities.json`), or set
+`SPROUT_VALIDATION_TARGET=/path/to/manifest.json` (the older
+`SPROUT_TARGET_CAPABILITIES` is still read). This is optional and normally configured once for a
+project/target; a designer's everyday export does not need it. The path is remembered in
+`~/Library/Application Support/Sprout/validation-target.txt` (`%APPDATA%\Sprout` on Windows).
+
 When a target is selected, a missing codec, standard FX type, provider, or a provider version/hash
 mismatch blocks export with a message naming the missing capability. Without a target, export never
 requires the preview plugin.

@@ -141,7 +141,7 @@ void menuHook(const char* menu_id, void* menu, int flag) {
       {&g_bank_fx_command, "Sprout: Bank FX..."},
       {&g_extension_fx_command, "Sprout: Extension FX..."},
       {&g_runtime_params_command, "Sprout: Runtime parameters..."},
-      {&g_target_capabilities_command, "Sprout: Export target..."},
+      {&g_target_capabilities_command, "Sprout: Validation target..."},
       {&g_create_action_command, "Sprout: Create action event"},
       {&g_create_timeline_command, "Sprout: Create timeline event"},
       {&g_assign_segment_command, "Sprout: Assign selected region as segment"},
@@ -385,7 +385,7 @@ void registerActions() {
                  &g_scatter_properties_command, &scatter_properties_accelerator);
   registerAction("SPROUT_RUNTIME_PARAMETERS", "Sprout: Runtime parameters...",
                  &g_runtime_params_command, &runtime_params_accelerator);
-  registerAction("SPROUT_EXPORT_TARGET", "Sprout: Export target...",
+  registerAction("SPROUT_EXPORT_TARGET", "Sprout: Validation target...",
                  &g_target_capabilities_command,
                  &target_capabilities_accelerator);
 
@@ -435,7 +435,7 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
                 "actions show=%d inspect=%d bank=%d action=%d timeline=%d "
                 "segment=%d loop=%d start=%d clear=%d prepare=%d render=%d "
                 "export=%d previewplayer=%d bankprop=%d/bankfx=%d/"
-                "playlist=%d/scatterprop=%d/extfx=%d/params=%d/target=%d, "
+                "playlist=%d/scatterprop=%d/extfx=%d/params=%d/validation=%d, "
                 "region API %s.\n",
                 kVersion, sproutPlatformName(), sproutArchName(),
                 AddExtensionsMainMenu != nullptr ? "available" : "missing",

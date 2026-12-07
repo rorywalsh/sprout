@@ -150,32 +150,41 @@ std::string trimText(const std::string& value) {
   return value.substr(first, last - first + 1);
 }
 
-std::filesystem::path targetCapabilitiesConfigPath() {
+std::filesystem::path sproutUserDirectory() {
 #if defined(_WIN32)
   const char* appData = std::getenv("APPDATA");
   if (appData != nullptr && appData[0] != '\0') {
-    return std::filesystem::path(appData) / "Sprout" /
-           "target-capabilities.txt";
+    return std::filesystem::path(appData) / "Sprout";
   }
 #elif defined(__APPLE__)
   const char* home = std::getenv("HOME");
   if (home != nullptr && home[0] != '\0') {
     return std::filesystem::path(home) / "Library" / "Application Support" /
-           "Sprout" / "target-capabilities.txt";
+           "Sprout";
   }
 #else
   const char* config = std::getenv("XDG_CONFIG_HOME");
   if (config != nullptr && config[0] != '\0') {
-    return std::filesystem::path(config) / "sprout" /
-           "target-capabilities.txt";
+    return std::filesystem::path(config) / "sprout";
   }
   const char* home = std::getenv("HOME");
   if (home != nullptr && home[0] != '\0') {
-    return std::filesystem::path(home) / ".config" / "sprout" /
-           "target-capabilities.txt";
+    return std::filesystem::path(home) / ".config" / "sprout";
   }
 #endif
   return {};
+}
+
+std::filesystem::path targetCapabilitiesConfigPath() {
+  const std::filesystem::path directory = sproutUserDirectory();
+  return directory.empty() ? std::filesystem::path{}
+                           : directory / "validation-target.txt";
+}
+
+std::filesystem::path legacyTargetCapabilitiesConfigPath() {
+  const std::filesystem::path directory = sproutUserDirectory();
+  return directory.empty() ? std::filesystem::path{}
+                           : directory / "target-capabilities.txt";
 }
 
 std::string stripQuotes(std::string value) {
@@ -543,17 +552,26 @@ bool stageFxVariation(const layout::LayoutVariation& variation,
 
 std::string targetCapabilitiesPath() {
   std::string stored;
-  if (const char* environment = std::getenv("SPROUT_TARGET_CAPABILITIES")) {
+  if (const char* environment = std::getenv("SPROUT_VALIDATION_TARGET")) {
     if (environment[0] != '\0') stored = environment;
   }
   if (stored.empty()) {
-    const std::filesystem::path config = targetCapabilitiesConfigPath();
-    if (config.empty()) return {};
-    std::ifstream stream(config);
-    if (!stream) return {};
-    std::string line;
-    std::getline(stream, line);
-    stored = trimText(line);
+    if (const char* environment =
+            std::getenv("SPROUT_TARGET_CAPABILITIES")) {
+      if (environment[0] != '\0') stored = environment;
+    }
+  }
+  if (stored.empty()) {
+    for (const std::filesystem::path& config :
+         {targetCapabilitiesConfigPath(), legacyTargetCapabilitiesConfigPath()}) {
+      if (config.empty()) continue;
+      std::ifstream stream(config);
+      if (!stream) continue;
+      std::string line;
+      std::getline(stream, line);
+      stored = trimText(line);
+      if (!stored.empty()) break;
+    }
   }
   if (stored.empty()) return {};
   return resolveUserPath(stored).string();
@@ -567,20 +585,22 @@ ExportResult setTargetCapabilitiesInteractive() {
   const std::string current = targetCapabilitiesPath();
   char buffer[2048] = {};
   std::snprintf(buffer, sizeof(buffer), "%s", current.c_str());
-  if (!GetUserInputs("Sprout: Export target", 1,
+  if (!GetUserInputs("Sprout: Validation target", 1,
                      "Capabilities JSON path (empty clears)", buffer,
                      static_cast<int>(sizeof(buffer)))) {
-    return {true, "Sprout: target capabilities unchanged."};
+    return {true, "Sprout: validation target unchanged."};
   }
 
   const std::string input = stripQuotes(buffer);
   const std::filesystem::path config = targetCapabilitiesConfigPath();
   if (input.empty()) {
-    if (!config.empty()) {
+    for (const std::filesystem::path& path :
+         {targetCapabilitiesConfigPath(), legacyTargetCapabilitiesConfigPath()}) {
+      if (path.empty()) continue;
       std::error_code code;
-      std::filesystem::remove(config, code);
+      std::filesystem::remove(path, code);
     }
-    return {true, "Sprout: target capabilities cleared."};
+    return {true, "Sprout: validation target cleared."};
   }
 
   std::vector<std::string> tried;
@@ -588,7 +608,7 @@ ExportResult setTargetCapabilitiesInteractive() {
   std::error_code code;
   if (!std::filesystem::is_regular_file(resolved, code)) {
     std::string message =
-        "Sprout: target capabilities file not found: " + resolved.string();
+        "Sprout: validation target not found: " + resolved.string();
     if (!tried.empty()) {
       message += " (tried ";
       for (std::size_t index = 0; index < tried.size(); index += 1) {
@@ -600,7 +620,7 @@ ExportResult setTargetCapabilitiesInteractive() {
     return {false, message};
   }
   if (config.empty()) {
-    return {false, "Sprout: no per-user Sprout directory for the target setting."};
+    return {false, "Sprout: no per-user Sprout directory for the validation target."};
   }
   std::filesystem::create_directories(config.parent_path(), code);
   std::ofstream stream(config, std::ios::trunc);
@@ -611,7 +631,7 @@ ExportResult setTargetCapabilitiesInteractive() {
   if (!stream) {
     return {false, "Sprout: failed while writing " + config.string()};
   }
-  return {true, "Sprout: target capabilities set to " + resolved.string() + "."};
+  return {true, "Sprout: validation target set to " + resolved.string() + "."};
 }
 
 StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdinal,

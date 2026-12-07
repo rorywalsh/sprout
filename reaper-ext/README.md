@@ -194,7 +194,8 @@ name for clarity; the stable `bankId` never changes.
 
 **Sprout: Standard FX...** edits the canonical FX chain on an event or group folder. Opening it on an
 empty chain goes straight to the native FX type menu. The chain manager is a native menu with
-**Add FX**, **Edit processor**, **Remove processor**, **Move up/down**, **Clear chain** and **Done**;
+**Add standard FX**, **Edit processor**, **Remove processor**, **Move up/down**, **Clear chain** and
+**Done**;
 adding or editing prompts for the processor's legal parameters. The chain is stored as `SPROUT_FX`
 and exported as `event.fx` or `groups[].fx`; it is skipped during the bounce. When a validation
 target is selected, standard FX types the target does not declare are shown disabled as

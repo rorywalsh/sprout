@@ -1485,7 +1485,7 @@ Result editBankFx(MediaTrack* track) {
       separator.separator = true;
       entries.push_back(separator);
     }
-    entries.push_back({"Add FX...", kAdd});
+    entries.push_back({"Add standard FX...", kAdd});
     if (!fx.empty()) {
       entries.push_back({"Edit processor...", kEdit});
       entries.push_back({"Remove processor...", kRemove});

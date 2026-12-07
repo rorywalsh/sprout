@@ -662,6 +662,15 @@ Result edit(MediaTrack* track) {
     return {false, "Sprout: existing runtime parameters are invalid. " + error};
   }
 
+  // Opening the manager on an empty scope goes straight to the Add wizard.
+  if (parameters.empty()) {
+    metadata::ParameterSpec added;
+    if (!addWizard(context, parameters, added)) {
+      return {true, "Sprout: runtime parameters unchanged."};
+    }
+    parameters.push_back(std::move(added));
+  }
+
   const std::string original = metadata::serialiseParameters(parameters);
   for (;;) {
     const std::string description =

@@ -1382,6 +1382,23 @@ Result editBankFx(MediaTrack* track) {
     return {false, "Sprout: existing bank FX is invalid." + detail};
   }
 
+  // Opening the editor on an empty chain goes straight to the FX type menu.
+  if (fx.empty()) {
+    std::string type;
+    if (!promptFxType(type)) {
+      return {true, "Sprout: bank FX unchanged."};
+    }
+    metadata::FxSpec added;
+    added.id = layout::newUuidV7();
+    added.type = type;
+    std::string error;
+    if (!promptFxParams({}, type, added, error)) {
+      if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Bank FX", 0);
+      return {true, "Sprout: bank FX unchanged."};
+    }
+    fx.push_back(added);
+  }
+
   for (;;) {
     const std::string description =
         fx.empty() ? std::string("(empty; type add below)") : describeFxChain(fx);
@@ -1648,6 +1665,44 @@ Result editExtensionFx(MediaTrack* track) {
   const providers::Catalog catalog =
       providers::scan(providers::defaultDirectories());
 
+  const auto addProviderFx = [&]() -> bool {
+    const std::string provider = chooseProvider(catalog);
+    if (provider.empty()) return false;
+
+    std::string vendor = vendorFromProvider(provider);
+    if (vendor.empty()) {
+      char vendorBuffer[128] = {};
+      if (!GetUserInputs("Sprout: Extension FX", 1,
+                         "Vendor slug (lowercase a-z, 0-9, _)", vendorBuffer,
+                         static_cast<int>(sizeof(vendorBuffer)))) {
+        return false;
+      }
+      vendor = trimText(vendorBuffer);
+      if (!metadata::isValidVendorSlug(vendor)) {
+        ShowMessageBox("Sprout: vendor must be a lowercase slug.",
+                       "Sprout: Extension FX", 0);
+        return false;
+      }
+    }
+
+    metadata::ExtFxSpec added;
+    added.id = layout::newUuidV7();
+    added.vendor = vendor;
+    added.provider = provider;
+    if (const providers::Provider* package = catalog.find(provider)) {
+      for (const auto& parameter : package->parameters) {
+        added.params[parameter.id] = parameter.defaultValue;
+      }
+    }
+    fx.push_back(added);
+    return true;
+  };
+
+  // Opening the editor on an empty chain goes straight to the provider list.
+  if (fx.empty() && !addProviderFx()) {
+    return {true, "Sprout: extension FX unchanged."};
+  }
+
   for (;;) {
     const std::string description =
         fx.empty() ? std::string("(empty; type add below to pick a provider)")
@@ -1677,36 +1732,7 @@ Result editExtensionFx(MediaTrack* track) {
                    });
 
     if (verb == "add") {
-      const std::string provider = chooseProvider(catalog);
-      if (provider.empty()) continue;
-
-      std::string vendor = vendorFromProvider(provider);
-      if (vendor.empty()) {
-        char vendorBuffer[128] = {};
-        if (!GetUserInputs("Sprout: Extension FX", 1,
-                           "Vendor slug (lowercase a-z, 0-9, _)",
-                           vendorBuffer,
-                           static_cast<int>(sizeof(vendorBuffer)))) {
-          continue;
-        }
-        vendor = trimText(vendorBuffer);
-        if (!metadata::isValidVendorSlug(vendor)) {
-          ShowMessageBox("Sprout: vendor must be a lowercase slug.",
-                         "Sprout: Extension FX", 0);
-          continue;
-        }
-      }
-
-      metadata::ExtFxSpec added;
-      added.id = layout::newUuidV7();
-      added.vendor = vendor;
-      added.provider = provider;
-      if (const providers::Provider* package = catalog.find(provider)) {
-        for (const auto& parameter : package->parameters) {
-          added.params[parameter.id] = parameter.defaultValue;
-        }
-      }
-      fx.push_back(added);
+      addProviderFx();
       continue;
     }
 

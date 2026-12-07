@@ -62,7 +62,7 @@ network access on the first configure. Lattice fetches CLAP, clap-wrapper,
 clap-helpers, nlohmann/json and the other dependencies.
 
 ```sh
-cmake -S plugins/preview -B build/preview-plugin \
+cmake -S preview -B build/preview-plugin \
   -DCMAKE_BUILD_TYPE=Release
 cmake --build build/preview-plugin --config Release --target SproutPreview_clap
 ctest --test-dir build/preview-plugin -C Release --output-on-failure

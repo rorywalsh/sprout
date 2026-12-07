@@ -76,6 +76,7 @@ sprout/
 │  ├─ include/sprout/          # provider.h and provider.hpp
 │  ├─ examples/                # gain effect and procedural source
 │  └─ tests/                   # host harness (lifecycle, ABI, determinism)
+├─ preview/                    # Sprout Preview plugin (Lattice CLAP/VST3/AU)
 ├─ conformance/
 │  ├─ fixtures/<case>/         # bank.json + audio/* + script.json + expected.json
 │  └─ runner/                  # executes fixtures against any adapter via a narrow interface

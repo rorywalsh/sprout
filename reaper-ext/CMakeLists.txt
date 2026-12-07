@@ -55,6 +55,7 @@ set(SPROUT_SOURCES
   src/authoring.cpp
   src/export_reaper.cpp
   src/inspector.cpp
+  src/menu_picker.cpp
   src/preview_session.cpp
   src/preview_session_json.cpp
   src/properties_ui.cpp

@@ -18,6 +18,7 @@
 #endif
 
 #include "layout/layout.h"
+#include "menu_picker.h"
 #include "metadata/metadata.h"
 #include "providers/provider_catalog.h"
 #include "reaper_api.h"
@@ -1337,14 +1338,13 @@ bool promptFxParams(const metadata::FxSpec& current, const std::string& type,
 }
 
 bool promptFxType(std::string& type) {
-  char buffer[128] = {};
-  if (!GetUserInputs("Sprout: Bank FX (gain, lowpass, highpass, bandpass, "
-                     "peaking, lowshelf, highshelf, compressor, delay)",
-                     1, "Type", buffer, static_cast<int>(sizeof(buffer)))) {
-    return false;
-  }
-  type = trimText(buffer);
-  return !type.empty();
+  const std::vector<std::string> types = {
+      "gain",      "lowpass",  "highpass",  "bandpass", "peaking",
+      "lowshelf",  "highshelf", "compressor", "delay"};
+  const int index = menu_picker::choose("Sprout: Bank FX", types);
+  if (index < 0) return false;
+  type = types[static_cast<std::size_t>(index)];
+  return true;
 }
 
 bool promptFxIndex(std::size_t count, std::size_t& index) {
@@ -1523,51 +1523,25 @@ std::string vendorFromProvider(const std::string& provider) {
 }
 
 std::string chooseProvider(const providers::Catalog& catalog) {
-  std::ostringstream listing;
   std::vector<std::string> ids;
+  std::vector<std::string> labels;
   for (const auto& entry : catalog.providers) {
     if (entry.second.kind != "effect") continue;
     ids.push_back(entry.first);
-    if (!listing.str().empty()) listing << " | ";
-    listing << ids.size() << ") " << entry.first << " ("
-            << sanitizeCaption(entry.second.name) << ")";
+    labels.push_back(entry.first + " (" + entry.second.name + ")");
   }
-  if (ids.empty()) listing << "(no effect providers installed)";
 
-  for (;;) {
-    std::string values = listing.str() + ",";
-    char buffer[4096] = {};
-    std::snprintf(buffer, sizeof(buffer), "%s", values.c_str());
-    if (!GetUserInputs("Sprout: Extension FX", 2,
-                       "Providers,Provider id or number", buffer,
-                       static_cast<int>(sizeof(buffer)))) {
-      return {};
-    }
-    const std::vector<std::string> fields = splitCsv(buffer);
-    const std::string answer = trimText(fields.size() > 1 ? fields[1] : "");
-    if (answer.empty()) return {};
-
-    double number = 0;
-    if (parseStrictNumber(answer, number)) {
-      const int choice = static_cast<int>(number);
-      if (choice >= 1 && static_cast<std::size_t>(choice) <= ids.size()) {
-        return ids[static_cast<std::size_t>(choice - 1)];
-      }
-      ShowMessageBox("Sprout: provider number is out of range.",
-                     "Sprout: Extension FX", 0);
-      continue;
-    }
-
-    if (catalog.find(answer) == nullptr) {
-      if (ShowMessageBox(("Sprout: provider \"" + answer +
-                          "\" is not installed. Add it anyway?")
-                             .c_str(),
-                         "Sprout: Extension FX", 4) != 6) {
-        continue;
-      }
-    }
-    return answer;
+  if (ids.empty()) {
+    ShowMessageBox(
+        "Sprout: no effect providers are installed. Add a provider package to "
+        "Sprout/providers or set SPROUT_PROVIDER_PATH, then reopen this dialog.",
+        "Sprout: Extension FX", 0);
+    return {};
   }
+
+  const int index = menu_picker::choose("Sprout: Extension FX", labels);
+  if (index < 0) return {};
+  return ids[static_cast<std::size_t>(index)];
 }
 
 bool promptExtFxParams(const metadata::ExtFxSpec& current,

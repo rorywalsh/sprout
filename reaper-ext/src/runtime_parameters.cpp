@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "layout/layout.h"
+#include "menu_picker.h"
 #include "metadata/metadata.h"
 #include "parameters/targets.h"
 #include "providers/provider_catalog.h"
@@ -62,10 +63,6 @@ std::string lower(std::string value) {
                    return static_cast<char>(std::tolower(character));
                  });
   return value;
-}
-
-bool contains(const std::string& haystack, const std::string& needle) {
-  return lower(haystack).find(lower(needle)) != std::string::npos;
 }
 
 bool parseNumber(const std::string& text, double& value) {
@@ -270,57 +267,11 @@ std::string describeTarget(const Context& context,
 
 bool chooseFromList(const std::string& title, const std::vector<std::string>& items,
                     std::size_t& selected) {
-  if (items.empty() || GetUserInputs == nullptr) return false;
-
-  std::string filter;
-  for (;;) {
-    std::vector<std::size_t> matches;
-    for (std::size_t index = 0; index < items.size(); index += 1) {
-      if (filter.empty() || contains(items[index], filter)) {
-        matches.push_back(index);
-      }
-    }
-    if (matches.empty()) {
-      ShowMessageBox(("Sprout: no match for \"" + filter + "\".").c_str(),
-                     title.c_str(), 0);
-      filter.clear();
-      continue;
-    }
-
-    std::ostringstream listing;
-    const std::size_t limit = std::min<std::size_t>(matches.size(), 40);
-    for (std::size_t index = 0; index < limit; index += 1) {
-      if (index > 0) listing << " | ";
-      listing << (index + 1) << ") " << sanitiseCaption(items[matches[index]]);
-    }
-    if (matches.size() > limit) {
-      listing << " | ... " << (matches.size() - limit) << " more";
-    }
-
-    const std::string values = listing.str() + ",";
-    char buffer[8192] = {};
-    std::snprintf(buffer, sizeof(buffer), "%s", values.c_str());
-    if (!GetUserInputs(title.c_str(), 2,
-                       "Targets,Number or filter", buffer,
-                       static_cast<int>(sizeof(buffer)))) {
-      return false;
-    }
-    const std::vector<std::string> fields = splitCsv(buffer);
-    const std::string answer = trim(fields.size() > 1 ? fields[1] : "");
-
-    double number = 0;
-    if (parseNumber(answer, number)) {
-      const int choice = static_cast<int>(number);
-      if (choice >= 1 && static_cast<std::size_t>(choice) <= matches.size()) {
-        selected = matches[static_cast<std::size_t>(choice - 1)];
-        return true;
-      }
-      ShowMessageBox("Sprout: that number is out of range.", title.c_str(), 0);
-      continue;
-    }
-
-    filter = answer;
-  }
+  if (items.empty()) return false;
+  const int index = menu_picker::choose(title, items);
+  if (index < 0) return false;
+  selected = static_cast<std::size_t>(index);
+  return true;
 }
 
 bool chooseInstance(const std::vector<parameters::InstanceOption>& options,

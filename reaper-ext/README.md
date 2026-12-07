@@ -187,9 +187,9 @@ parameter, so two banks can ship different defaults. The bank name is also writt
 name for clarity; the stable `bankId` never changes.
 
 **Sprout: Bank FX...** edits the canonical FX chain on an event or group folder. The command prompt
-accepts `add <type>`, `edit <n>`, `remove <n>`, `up <n>`, `down <n>`, `clear` and `done`; adding a
-processor prompts for its type and legal parameters. The chain is stored as `SPROUT_FX` and exported
-as `event.fx` or `groups[].fx`; it is skipped during the bounce.
+accepts `add <type>`, `edit <n>`, `remove <n>`, `up <n>`, `down <n>`, `clear` and `done`; `add` opens
+a native type menu, then prompts for the processor's legal parameters. The chain is stored as
+`SPROUT_FX` and exported as `event.fx` or `groups[].fx`; it is skipped during the bounce.
 
 The canonical chain is exported verbatim. The provider registry and its fidelity metadata are
 retained for the Sprout Preview plugin's eventual FX parity (T100); the REAPER extension itself does
@@ -198,18 +198,19 @@ never guessed; arbitrary VST/CLAP plugins are never used.
 
 **Sprout: Extension FX...** edits provider-backed custom FX on an event or group folder. The command
 prompt accepts `add`, `edit <n>`, `remove <n>`, `up <n>`, `down <n>`, `clear`, `expose <n>` and
-`done`. `add` picks an installed effect provider and seeds its declared parameters with manifest
-defaults; `expose <n>` offers that provider's declared parameters and writes a `SPROUT_PARAMS` record
-targeting the processor. The chain is stored as `SPROUT_EXT_FX`; only the stable provider id and
-normalized public values are kept. Missing or platform-unavailable providers are shown as badges.
+`done`. `add` opens a native provider menu and seeds the chosen provider's declared parameters with
+manifest defaults; `expose <n>` opens a native parameter menu (with Search for long lists) and writes
+a `SPROUT_PARAMS` record targeting the processor. The chain is stored as `SPROUT_EXT_FX`; only the
+stable provider id and normalized public values are kept. Missing or platform-unavailable providers
+are shown as badges.
 
 **Sprout: Runtime parameters...** manages `SPROUT_PARAMS` on a bank, event or group folder. The
 manager lists every record with its target and provider badge, and accepts `add`, `edit <n>`,
-`remove <n>` or `done`. `add` is instance-first: choose an event, group, layer, standard FX or
-provider FX, then choose a core property or search the provider's declared parameters. Names and
-targets are checked against the whole event scope, so duplicates are blocked before writing.
-Provider manifests are rescanned from `SPROUT_PROVIDER_PATH` and the per-user provider directory
-each time the manager or extension FX editor opens.
+`remove <n>` or `done`. `add` is instance-first and uses native menus: choose an event, group, layer,
+standard FX or provider FX, then a core property or a provider parameter (long parameter lists get a
+Search entry). Names and targets are checked against the whole event scope, so duplicates are
+blocked before writing. Provider manifests are rescanned from `SPROUT_PROVIDER_PATH` and the
+per-user provider directory each time the manager or extension FX editor opens.
 
 **Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank, event and
 group ids, writes the bank name from the track name, and defaults a missing event type to `action`

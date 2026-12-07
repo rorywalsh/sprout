@@ -85,7 +85,42 @@ int showMenu(const std::vector<std::string>& items, int selected,
   return index;
 }
 
+int showEntryMenu(const std::vector<Entry>& entries) {
+  HMENU menu = CreatePopupMenu();
+  if (menu == nullptr) return -1;
+
+  int position = 0;
+  for (const Entry& entry : entries) {
+    if (entry.separator) {
+      InsertMenu(menu, position, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
+      position += 1;
+      continue;
+    }
+    unsigned flags = MF_BYPOSITION | MF_STRING;
+    if (!entry.enabled) flags |= MF_GRAYED;
+    if (entry.checked) flags |= MF_CHECKED;
+    InsertMenu(menu, position, flags, static_cast<UINT_PTR>(entry.id),
+               escapeAmpersands(entry.label).c_str());
+    position += 1;
+  }
+
+  int x = 0;
+  int y = 0;
+  if (GetMousePosition != nullptr) GetMousePosition(&x, &y);
+  const int command = TrackPopupMenu(
+      menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN | TPM_TOPALIGN, x, y,
+      0, GetMainHwnd != nullptr ? GetMainHwnd() : nullptr, nullptr);
+  DestroyMenu(menu);
+  return command == 0 ? -1 : command;
+}
+
 }  // namespace
+
+int choose(const std::string& title, const std::vector<Entry>& entries) {
+  (void)title;
+  if (entries.empty()) return -1;
+  return showEntryMenu(entries);
+}
 
 int choose(const std::string& title, const std::vector<std::string>& items,
            int selected) {

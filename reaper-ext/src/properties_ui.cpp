@@ -1265,19 +1265,6 @@ bool parseStrictNumber(const std::string& text, double& value) {
   return end != trimmed.c_str() && *end == '\0' && std::isfinite(value);
 }
 
-std::string describeFxChain(const std::vector<metadata::FxSpec>& fx) {
-  std::ostringstream out;
-  for (std::size_t index = 0; index < fx.size(); index += 1) {
-    if (index > 0) out << "; ";
-    out << index + 1 << ") " << fx[index].type;
-    if (fx[index].bypass) out << " (bypass)";
-    for (const auto& param : fx[index].params) {
-      out << ' ' << param.first << '=' << formatNumber(param.second);
-    }
-  }
-  return out.str();
-}
-
 bool promptFxParams(const metadata::FxSpec& current, const std::string& type,
                     metadata::FxSpec& updated, std::string& error) {
   error.clear();
@@ -1347,22 +1334,6 @@ bool promptFxType(std::string& type) {
   return true;
 }
 
-bool promptFxIndex(std::size_t count, std::size_t& index) {
-  char buffer[64] = {};
-  std::snprintf(buffer, sizeof(buffer), "1");
-  if (!GetUserInputs("Sprout: Bank FX", 1,
-                     ("Processor number (1-" + std::to_string(count) + ")").c_str(),
-                     buffer, static_cast<int>(sizeof(buffer)))) {
-    return false;
-  }
-  double value = 0;
-  if (!parseStrictNumber(buffer, value)) return false;
-  const int number = static_cast<int>(value);
-  if (number < 1 || static_cast<std::size_t>(number) > count) return false;
-  index = static_cast<std::size_t>(number - 1);
-  return true;
-}
-
 }  // namespace
 
 Result editBankFx(MediaTrack* track) {
@@ -1399,92 +1370,98 @@ Result editBankFx(MediaTrack* track) {
     fx.push_back(added);
   }
 
+  enum Action {
+    kAdd = 1,
+    kEdit,
+    kRemove,
+    kUp,
+    kDown,
+    kClear,
+    kDone,
+  };
+
+  const auto addFx = [&]() -> bool {
+    std::string type;
+    if (!promptFxType(type)) return false;
+    if (!metadata::isKnownFxType(type)) {
+      ShowMessageBox(("Sprout: unknown FX type \"" + type + "\".").c_str(),
+                     "Sprout: Bank FX", 0);
+      return false;
+    }
+    metadata::FxSpec added;
+    added.id = layout::newUuidV7();
+    added.type = type;
+    std::string error;
+    if (!promptFxParams({}, type, added, error)) {
+      if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Bank FX", 0);
+      return false;
+    }
+    fx.push_back(added);
+    return true;
+  };
+
+  const auto chooseProcessor = [&](const std::string& action,
+                                   std::size_t& index) -> bool {
+    std::vector<std::string> labels;
+    for (std::size_t i = 0; i < fx.size(); i += 1) {
+      std::string label = fx[i].type;
+      if (!fx[i].id.empty()) {
+        label += " (" + fx[i].id.substr(0, 8) + ")";
+      }
+      if (fx[i].bypass) label += " [bypass]";
+      labels.push_back(label);
+    }
+    const int choice =
+        menu_picker::choose("Sprout: Bank FX - " + action, labels);
+    if (choice < 0) return false;
+    index = static_cast<std::size_t>(choice);
+    return true;
+  };
+
   for (;;) {
-    const std::string description =
-        fx.empty() ? std::string("(empty; type add below)") : describeFxChain(fx);
-    std::ostringstream captions;
-    captions << "Current chain,Command: add <type> / edit <n> / remove <n> / "
-                "up <n> / down <n> / clear / done";
-    std::ostringstream values;
-    values << description << ',' << (fx.empty() ? "add" : "done");
-    char buffer[8192] = {};
-    std::snprintf(buffer, sizeof(buffer), "%s", values.str().c_str());
-    if (!GetUserInputs("Sprout: Bank FX", 2, captions.str().c_str(), buffer,
-                       static_cast<int>(sizeof(buffer)))) {
-      return {true, "Sprout: bank FX unchanged."};
+    std::vector<menu_picker::Entry> entries;
+    for (std::size_t i = 0; i < fx.size(); i += 1) {
+      menu_picker::Entry header;
+      header.enabled = false;
+      header.label = std::to_string(i + 1) + ") " + fx[i].type;
+      if (!fx[i].id.empty()) {
+        header.label += " (" + fx[i].id.substr(0, 8) + ")";
+      }
+      if (fx[i].bypass) header.label += " [bypass]";
+      if (!fx[i].params.empty()) {
+        header.label +=
+            " [" + std::to_string(fx[i].params.size()) + " param(s)]";
+      }
+      entries.push_back(header);
     }
 
-    const std::vector<std::string> fields = splitCsv(buffer);
-    const std::string command = trimText(fields.size() > 1 ? fields[1] : "");
-    if (command.empty() || command == "done") break;
+    if (!entries.empty()) {
+      menu_picker::Entry separator;
+      separator.separator = true;
+      entries.push_back(separator);
+    }
+    entries.push_back({"Add FX...", kAdd});
+    if (!fx.empty()) {
+      entries.push_back({"Edit processor...", kEdit});
+      entries.push_back({"Remove processor...", kRemove});
+      entries.push_back({"Move up", kUp});
+      entries.push_back({"Move down", kDown});
+      entries.push_back({"Clear chain", kClear});
+    }
+    entries.push_back({"Done", kDone});
 
-    std::istringstream words(command);
-    std::string verb;
-    std::string argument;
-    words >> verb >> argument;
-    std::transform(verb.begin(), verb.end(), verb.begin(),
-                   [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
-
-    if (verb == "add") {
-      std::string type = trimText(argument);
-      if (type.empty() && !promptFxType(type)) continue;
-      if (!metadata::isKnownFxType(type)) {
-        ShowMessageBox(("Sprout: unknown FX type \"" + type + "\".").c_str(),
-                       "Sprout: Bank FX", 0);
-        continue;
-      }
-      metadata::FxSpec added;
-      added.id = layout::newUuidV7();
-      added.type = type;
-      std::string error;
-      if (!promptFxParams({}, type, added, error)) {
-        if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Bank FX", 0);
-        continue;
-      }
-      fx.push_back(added);
+    const int action = menu_picker::choose("Sprout: Bank FX", entries);
+    if (action < 0 || action == kDone) break;
+    if (action == kAdd) {
+      addFx();
       continue;
     }
-
-    if (verb == "edit" || verb == "remove" || verb == "up" || verb == "down") {
-      if (fx.empty()) {
-        ShowMessageBox("Sprout: there are no bank FX to edit.",
-                       "Sprout: Bank FX", 0);
-        continue;
-      }
-      std::size_t index = 0;
-      double number = 0;
-      const bool hasIndex = parseStrictNumber(argument, number);
-      if (hasIndex) {
-        const int position = static_cast<int>(number);
-        if (position < 1 || static_cast<std::size_t>(position) > fx.size()) {
-          ShowMessageBox("Sprout: processor number is out of range.",
-                         "Sprout: Bank FX", 0);
-          continue;
-        }
-        index = static_cast<std::size_t>(position - 1);
-      } else if (!promptFxIndex(fx.size(), index)) {
-        continue;
-      }
-
-      if (verb == "edit") {
-        metadata::FxSpec updated = fx[index];
-        std::string error;
-        if (!promptFxParams(fx[index], fx[index].type, updated, error)) {
-          if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Bank FX", 0);
-          continue;
-        }
-        fx[index] = updated;
-      } else if (verb == "remove") {
-        fx.erase(fx.begin() + static_cast<std::ptrdiff_t>(index));
-      } else if (verb == "up" && index > 0) {
-        std::swap(fx[index], fx[index - 1]);
-      } else if (verb == "down" && index + 1 < fx.size()) {
-        std::swap(fx[index], fx[index + 1]);
-      }
+    if (fx.empty()) {
+      ShowMessageBox("Sprout: there are no bank FX to edit.",
+                     "Sprout: Bank FX", 0);
       continue;
     }
-
-    if (verb == "clear") {
+    if (action == kClear) {
       if (ShowMessageBox("Clear every bank FX processor on this folder?",
                          "Sprout: Bank FX", 4) == 6) {
         fx.clear();
@@ -1492,8 +1469,24 @@ Result editBankFx(MediaTrack* track) {
       continue;
     }
 
-    ShowMessageBox("Sprout: use add, edit, remove, up, down, clear or done.",
-                   "Sprout: Bank FX", 0);
+    std::size_t index = 0;
+    if (!chooseProcessor("select a processor", index)) continue;
+
+    if (action == kEdit) {
+      metadata::FxSpec updated = fx[index];
+      std::string error;
+      if (!promptFxParams(fx[index], fx[index].type, updated, error)) {
+        if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Bank FX", 0);
+        continue;
+      }
+      fx[index] = updated;
+    } else if (action == kRemove) {
+      fx.erase(fx.begin() + static_cast<std::ptrdiff_t>(index));
+    } else if (action == kUp && index > 0) {
+      std::swap(fx[index], fx[index - 1]);
+    } else if (action == kDown && index + 1 < fx.size()) {
+      std::swap(fx[index], fx[index + 1]);
+    }
   }
 
   const std::string serialised = metadata::serialiseFxChain(fx);
@@ -1502,26 +1495,6 @@ Result editBankFx(MediaTrack* track) {
   }
   setTrackString(track, metadata::kFxKey, serialised);
   return {true, "Sprout: bank FX updated."};
-}
-
-std::string describeExtFxChain(const std::vector<metadata::ExtFxSpec>& fx,
-                               const providers::Catalog& catalog) {
-  std::ostringstream out;
-  for (std::size_t index = 0; index < fx.size(); index += 1) {
-    if (index > 0) out << "; ";
-    out << index + 1 << ") " << fx[index].id << " " << fx[index].provider;
-    if (fx[index].bypass) out << " (bypass)";
-    if (!fx[index].params.empty()) {
-      out << " [" << fx[index].params.size() << " param(s)]";
-    }
-    const providers::Provider* provider = catalog.find(fx[index].provider);
-    if (provider == nullptr) {
-      out << " [missing provider]";
-    } else if (!provider->platformBinary) {
-      out << " [provider unavailable]";
-    }
-  }
-  return out.str();
 }
 
 std::string vendorFromProvider(const std::string& provider) {
@@ -1573,24 +1546,24 @@ bool promptExtFxParams(const metadata::ExtFxSpec& current,
     params << param.first << '=' << formatNumber(param.second);
   }
 
-  char buffer[4096] = {};
-  std::snprintf(buffer, sizeof(buffer), "%s,%s", params.str().c_str(),
-                current.bypass ? "yes" : "no");
-  if (!GetUserInputs("Sprout: Extension FX", 2,
-                     "Params (name=value;...),Bypass (yes/no)", buffer,
-                     static_cast<int>(sizeof(buffer)))) {
+  char paramsBuffer[4096] = {};
+  std::snprintf(paramsBuffer, sizeof(paramsBuffer), "%s", params.str().c_str());
+  if (!GetUserInputs("Sprout: Extension FX", 1, "Params (name=value;...)",
+                     paramsBuffer, static_cast<int>(sizeof(paramsBuffer)))) {
     return false;
   }
 
-  const std::vector<std::string> fields = splitCsv(buffer);
-  if (fields.size() < 2) {
-    error = "Sprout: the extension FX dialog returned too few fields.";
+  char bypassBuffer[32] = {};
+  std::snprintf(bypassBuffer, sizeof(bypassBuffer), "%s",
+                current.bypass ? "yes" : "no");
+  if (!GetUserInputs("Sprout: Extension FX", 1, "Bypass (yes/no)", bypassBuffer,
+                     static_cast<int>(sizeof(bypassBuffer)))) {
     return false;
   }
 
   updated = current;
   updated.params.clear();
-  const std::string text = trimText(fields[0]);
+  const std::string text = trimText(paramsBuffer);
   if (!text.empty()) {
     std::string currentPair;
     std::vector<std::string> pairs;
@@ -1641,7 +1614,7 @@ bool promptExtFxParams(const metadata::ExtFxSpec& current,
       updated.params[name] = value;
     }
   }
-  updated.bypass = isYes(trimText(fields[1]));
+  updated.bypass = isYes(trimText(bypassBuffer));
   return true;
 }
 
@@ -1703,115 +1676,90 @@ Result editExtensionFx(MediaTrack* track) {
     return {true, "Sprout: extension FX unchanged."};
   }
 
+  enum Action {
+    kAdd = 1,
+    kEdit,
+    kExpose,
+    kRemove,
+    kUp,
+    kDown,
+    kClear,
+    kDone,
+  };
+
+  const auto chooseProcessor = [&](const std::string& action,
+                                   std::size_t& index) -> bool {
+    std::vector<std::string> labels;
+    for (std::size_t i = 0; i < fx.size(); i += 1) {
+      std::string label = fx[i].provider;
+      if (!fx[i].id.empty()) {
+        label += " (" + fx[i].id.substr(0, 8) + ")";
+      }
+      if (!fx[i].params.empty()) {
+        label += " [" + std::to_string(fx[i].params.size()) + " param(s)]";
+      }
+      labels.push_back(label);
+    }
+    const int choice =
+        menu_picker::choose("Sprout: Extension FX - " + action, labels);
+    if (choice < 0) return false;
+    index = static_cast<std::size_t>(choice);
+    return true;
+  };
+
   for (;;) {
-    const std::string description =
-        fx.empty() ? std::string("(empty; type add below to pick a provider)")
-                   : sanitizeCaption(describeExtFxChain(fx, catalog));
-    char buffer[8192] = {};
-    std::snprintf(buffer, sizeof(buffer), "%s,%s", description.c_str(),
-                  fx.empty() ? "add" : "done");
-    if (!GetUserInputs(
-            "Sprout: Extension FX", 2,
-            "Current chain,Command: add / edit <n> / remove <n> / up <n> / "
-            "down <n> / clear / expose <n> / done",
-            buffer, static_cast<int>(sizeof(buffer)))) {
-      return {true, "Sprout: extension FX unchanged."};
+    std::vector<menu_picker::Entry> entries;
+    for (std::size_t i = 0; i < fx.size(); i += 1) {
+      menu_picker::Entry header;
+      header.enabled = false;
+      header.label = std::to_string(i + 1) + ") " + fx[i].provider;
+      if (!fx[i].id.empty()) {
+        header.label += " (" + fx[i].id.substr(0, 8) + ")";
+      }
+      if (!fx[i].params.empty()) {
+        header.label +=
+            " [" + std::to_string(fx[i].params.size()) + " param(s)]";
+      }
+      const providers::Provider* provider = catalog.find(fx[i].provider);
+      if (provider == nullptr) {
+        header.label += " [missing provider]";
+      } else if (!provider->platformBinary) {
+        header.label += " [provider unavailable]";
+      }
+      entries.push_back(header);
     }
 
-    const std::vector<std::string> fields = splitCsv(buffer);
-    const std::string command = trimText(fields.size() > 1 ? fields[1] : "");
-    if (command.empty() || command == "done") break;
+    if (!entries.empty()) {
+      menu_picker::Entry separator;
+      separator.separator = true;
+      entries.push_back(separator);
+    }
+    entries.push_back({"Add provider...", kAdd});
+    if (!fx.empty()) {
+      entries.push_back({"Edit processor...", kEdit});
+      entries.push_back({"Expose parameter...", kExpose});
+      entries.push_back({"Remove processor...", kRemove});
+      entries.push_back({"Move up", kUp});
+      entries.push_back({"Move down", kDown});
+      entries.push_back({"Clear chain", kClear});
+    }
+    entries.push_back({"Done", kDone});
 
-    std::istringstream words(command);
-    std::string verb;
-    std::string argument;
-    words >> verb >> argument;
-    std::transform(verb.begin(), verb.end(), verb.begin(),
-                   [](unsigned char value) {
-                     return static_cast<char>(std::tolower(value));
-                   });
-
-    if (verb == "add") {
+    const int action = menu_picker::choose("Sprout: Extension FX", entries);
+    if (action < 0 || action == kDone) break;
+    if (action == kAdd) {
       addProviderFx();
       continue;
     }
 
-    if (verb == "edit" || verb == "remove" || verb == "up" || verb == "down" ||
-        verb == "expose") {
-      if (fx.empty()) {
-        ShowMessageBox("Sprout: there are no extension FX to edit.",
-                       "Sprout: Extension FX", 0);
-        continue;
-      }
-      std::size_t index = 0;
-      double number = 0;
-      const bool hasIndex = parseStrictNumber(argument, number);
-      if (hasIndex) {
-        const int position = static_cast<int>(number);
-        if (position < 1 || static_cast<std::size_t>(position) > fx.size()) {
-          ShowMessageBox("Sprout: processor number is out of range.",
-                         "Sprout: Extension FX", 0);
-          continue;
-        }
-        index = static_cast<std::size_t>(position - 1);
-      } else {
-        char indexBuffer[64] = {};
-        std::snprintf(indexBuffer, sizeof(indexBuffer), "1");
-        if (!GetUserInputs(
-                "Sprout: Extension FX", 1,
-                ("Processor number (1-" + std::to_string(fx.size()) + ")")
-                    .c_str(),
-                indexBuffer, static_cast<int>(sizeof(indexBuffer)))) {
-          continue;
-        }
-        if (!parseStrictNumber(indexBuffer, number)) continue;
-        const int position = static_cast<int>(number);
-        if (position < 1 || static_cast<std::size_t>(position) > fx.size()) {
-          continue;
-        }
-        index = static_cast<std::size_t>(position - 1);
-      }
-
-      if (verb == "edit") {
-        metadata::ExtFxSpec updated;
-        std::string error;
-        if (!promptExtFxParams(fx[index], catalog.find(fx[index].provider),
-                               updated, error)) {
-          if (!error.empty()) {
-            ShowMessageBox(error.c_str(), "Sprout: Extension FX", 0);
-          }
-          continue;
-        }
-        fx[index] = updated;
-      } else if (verb == "remove") {
-        fx.erase(fx.begin() + static_cast<std::ptrdiff_t>(index));
-      } else if (verb == "up" && index > 0) {
-        std::swap(fx[index], fx[index - 1]);
-      } else if (verb == "down" && index + 1 < fx.size()) {
-        std::swap(fx[index], fx[index + 1]);
-      } else if (verb == "expose") {
-        if (fx[index].provider.empty()) {
-          ShowMessageBox("Sprout: this processor has no provider.",
-                         "Sprout: Extension FX", 0);
-          continue;
-        }
-        std::string groupId = trackString(track, metadata::kGroupIdKey);
-        if (groupId.empty()) groupId = "master";
-        const runtime_parameters::Result result =
-            runtime_parameters::exposeFx(track, fx[index].id, groupId,
-                                         fx[index].provider);
-        if (!result.ok || ShowConsoleMsg != nullptr) {
-          if (!result.ok) {
-            ShowMessageBox(result.message.c_str(), "Sprout: Extension FX", 0);
-          } else if (ShowConsoleMsg != nullptr) {
-            ShowConsoleMsg((result.message + "\n").c_str());
-          }
-        }
-      }
+    if (fx.empty()) {
+      ShowMessageBox("Sprout: there are no extension FX to edit.",
+                     "Sprout: Extension FX", 0);
       continue;
     }
 
-    if (verb == "clear") {
+    std::size_t index = 0;
+    if (action == kClear) {
       if (ShowMessageBox("Clear every extension FX on this folder?",
                          "Sprout: Extension FX", 4) == 6) {
         fx.clear();
@@ -1819,9 +1767,42 @@ Result editExtensionFx(MediaTrack* track) {
       continue;
     }
 
-    ShowMessageBox(
-        "Sprout: use add, edit, remove, up, down, clear, expose or done.",
-        "Sprout: Extension FX", 0);
+    if (!chooseProcessor("select a processor", index)) continue;
+
+    if (action == kEdit) {
+      metadata::ExtFxSpec updated;
+      std::string error;
+      if (!promptExtFxParams(fx[index], catalog.find(fx[index].provider),
+                             updated, error)) {
+        if (!error.empty()) {
+          ShowMessageBox(error.c_str(), "Sprout: Extension FX", 0);
+        }
+        continue;
+      }
+      fx[index] = updated;
+    } else if (action == kRemove) {
+      fx.erase(fx.begin() + static_cast<std::ptrdiff_t>(index));
+    } else if (action == kUp && index > 0) {
+      std::swap(fx[index], fx[index - 1]);
+    } else if (action == kDown && index + 1 < fx.size()) {
+      std::swap(fx[index], fx[index + 1]);
+    } else if (action == kExpose) {
+      if (fx[index].provider.empty()) {
+        ShowMessageBox("Sprout: this processor has no provider.",
+                       "Sprout: Extension FX", 0);
+        continue;
+      }
+      std::string groupId = trackString(track, metadata::kGroupIdKey);
+      if (groupId.empty()) groupId = "master";
+      const runtime_parameters::Result result =
+          runtime_parameters::exposeFx(track, fx[index].id, groupId,
+                                       fx[index].provider);
+      if (!result.ok) {
+        ShowMessageBox(result.message.c_str(), "Sprout: Extension FX", 0);
+      } else if (ShowConsoleMsg != nullptr) {
+        ShowConsoleMsg((result.message + "\n").c_str());
+      }
+    }
   }
 
   const std::string serialised = metadata::serialiseExtFxChain(fx);

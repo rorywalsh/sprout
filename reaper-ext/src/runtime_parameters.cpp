@@ -57,14 +57,6 @@ std::string trim(const std::string& value) {
   return value.substr(first, last - first + 1);
 }
 
-std::string lower(std::string value) {
-  std::transform(value.begin(), value.end(), value.begin(),
-                 [](unsigned char character) {
-                   return static_cast<char>(std::tolower(character));
-                 });
-  return value;
-}
-
 bool parseNumber(const std::string& text, double& value) {
   char* end = nullptr;
   value = std::strtod(text.c_str(), &end);
@@ -75,30 +67,6 @@ std::string formatNumber(double value) {
   std::ostringstream out;
   out << std::setprecision(9) << value;
   return out.str();
-}
-
-std::vector<std::string> splitCsv(const std::string& value) {
-  std::vector<std::string> fields;
-  std::string current;
-  for (const char character : value) {
-    if (character == ',') {
-      fields.push_back(current);
-      current.clear();
-    } else {
-      current.push_back(character);
-    }
-  }
-  fields.push_back(current);
-  return fields;
-}
-
-std::string sanitiseCaption(std::string value) {
-  for (char& character : value) {
-    if (character == ',' || character == '\n' || character == '\r') {
-      character = ' ';
-    }
-  }
-  return value;
 }
 
 struct Context {
@@ -225,46 +193,6 @@ std::string badge(const Context& context, const metadata::ParameterSpec& param) 
   return {};
 }
 
-std::string describeTarget(const Context& context,
-                           const metadata::ParameterSpec& param) {
-  if (!param.hasTarget) return "no target";
-  const metadata::ParameterTarget& target = param.target;
-  const std::string binding = !target.property.empty()
-                                  ? target.property
-                                  : "providerParam " + target.providerParam;
-  std::string text;
-  if (target.scope == "bank") {
-    text = "bank / " + binding;
-  } else if (target.scope == "event") {
-    text = "event / " + binding;
-  } else if (target.scope == "group") {
-    text = "group \"" +
-           (context.event != nullptr
-                ? groupName(*context.event, target.groupId)
-                : target.groupId) +
-           "\" / " + binding;
-  } else if (target.scope == "layer") {
-    text = "layer \"" +
-           (context.event != nullptr
-                ? layerName(*context.event, target.layerId)
-                : target.layerId) +
-           "\" / " + binding;
-  } else if (target.scope == "fx") {
-    text = "fx \"" + target.fxId + "\" on group \"" +
-           (context.event != nullptr
-                ? groupName(*context.event, target.groupId)
-                : target.groupId) +
-           "\" / " + binding;
-    if (context.event != nullptr) {
-      const std::string provider = providerForFx(*context.event, target.fxId);
-      if (!provider.empty()) text += " (provider " + provider + ")";
-    }
-  } else {
-    text = target.scope + " / " + binding;
-  }
-  return text + badge(context, param);
-}
-
 bool chooseFromList(const std::string& title, const std::vector<std::string>& items,
                     std::size_t& selected) {
   if (items.empty()) return false;
@@ -353,26 +281,15 @@ bool promptFields(parameters::InstanceOption instance, const std::string& bindin
   double max = suggestedMax;
   double defaultValue = suggestedDefault;
 
+  // Single-field prompts keep the dialog independent of any CSV separator.
   for (;;) {
-    const std::string values = sanitiseCaption(name) + "," +
-                               sanitiseCaption(label) + "," + formatNumber(min) +
-                               "," + formatNumber(max) + "," +
-                               formatNumber(defaultValue);
-    char buffer[2048] = {};
-    std::snprintf(buffer, sizeof(buffer), "%s", values.c_str());
-    if (!GetUserInputs(kTitle, 5, "Name,Label,Min,Max,Default", buffer,
+    char buffer[256] = {};
+    std::snprintf(buffer, sizeof(buffer), "%s", name.c_str());
+    if (!GetUserInputs(kTitle, 1, "Name", buffer,
                        static_cast<int>(sizeof(buffer)))) {
       return false;
     }
-
-    const std::vector<std::string> fields = splitCsv(buffer);
-    if (fields.size() < 5) {
-      ShowMessageBox("Sprout: the parameter dialog returned too few fields.",
-                     kTitle, 0);
-      continue;
-    }
-
-    const std::string nextName = trim(fields[0]);
+    const std::string nextName = trim(buffer);
     if (!metadata::isValidParameterName(nextName)) {
       ShowMessageBox("Sprout: the name must match [A-Za-z_][A-Za-z0-9_]{0,63}.",
                      kTitle, 0);
@@ -383,14 +300,50 @@ bool promptFields(parameters::InstanceOption instance, const std::string& bindin
                      kTitle, 0);
       continue;
     }
+    name = nextName;
+    break;
+  }
 
+  for (;;) {
+    char buffer[512] = {};
+    std::snprintf(buffer, sizeof(buffer), "%s", label.c_str());
+    if (!GetUserInputs(kTitle, 1, "Label", buffer,
+                       static_cast<int>(sizeof(buffer)))) {
+      return false;
+    }
+    const std::string nextLabel = trim(buffer);
+    if (nextLabel.find_first_of(",;=\n\r") != std::string::npos) {
+      ShowMessageBox("Sprout: the label cannot contain , ; = or newlines.",
+                     kTitle, 0);
+      continue;
+    }
+    label = nextLabel;
+    break;
+  }
+
+  for (;;) {
+    char buffer[256] = {};
+    std::snprintf(buffer, sizeof(buffer), "%s %s %s", formatNumber(min).c_str(),
+                  formatNumber(max).c_str(),
+                  formatNumber(defaultValue).c_str());
+    if (!GetUserInputs(kTitle, 1, "Min Max Default (space separated)", buffer,
+                       static_cast<int>(sizeof(buffer)))) {
+      return false;
+    }
+
+    std::istringstream tokens(buffer);
+    std::string minText;
+    std::string maxText;
+    std::string defaultText;
+    std::string extra;
     double nextMin = 0;
     double nextMax = 0;
     double nextDefault = 0;
-    if (!parseNumber(trim(fields[2]), nextMin) ||
-        !parseNumber(trim(fields[3]), nextMax) ||
-        !parseNumber(trim(fields[4]), nextDefault)) {
-      ShowMessageBox("Sprout: min, max and default must be numbers.", kTitle, 0);
+    if (!(tokens >> minText >> maxText >> defaultText) || (tokens >> extra) ||
+        !parseNumber(minText, nextMin) || !parseNumber(maxText, nextMax) ||
+        !parseNumber(defaultText, nextDefault)) {
+      ShowMessageBox("Sprout: enter min, max and default as three numbers.",
+                     kTitle, 0);
       continue;
     }
     if (nextMin > nextMax) {
@@ -410,9 +363,6 @@ bool promptFields(parameters::InstanceOption instance, const std::string& bindin
                      kTitle, 0);
       continue;
     }
-
-    name = nextName;
-    label = trim(fields[1]);
     min = nextMin;
     max = nextMax;
     defaultValue = nextDefault;
@@ -621,26 +571,6 @@ bool editFields(const Context& context,
   return true;
 }
 
-std::string describeList(const Context& context,
-                         const std::vector<metadata::ParameterSpec>& parameters) {
-  if (parameters.empty()) return "(none)";
-  std::ostringstream out;
-  const std::size_t limit = std::min<std::size_t>(parameters.size(), 30);
-  for (std::size_t index = 0; index < limit; index += 1) {
-    if (index > 0) out << " | ";
-    const metadata::ParameterSpec& parameter = parameters[index];
-    out << (index + 1) << ". " << parameter.name << " (" +
-               formatNumber(parameter.min) + ".." + formatNumber(parameter.max) +
-               ", default " + formatNumber(parameter.defaultValue) + ") -> " +
-               describeTarget(context, parameter);
-  }
-  if (parameters.size() > limit) {
-    out << " | ... " << (parameters.size() - limit)
-        << " more; use the number to edit or remove";
-  }
-  return out.str();
-}
-
 }  // namespace
 
 Result edit(MediaTrack* track) {
@@ -672,32 +602,60 @@ Result edit(MediaTrack* track) {
   }
 
   const std::string original = metadata::serialiseParameters(parameters);
-  for (;;) {
-    const std::string description =
-        parameters.empty()
-            ? std::string("(none; type add below to create one)")
-            : sanitiseCaption(describeList(context, parameters));
-    char buffer[8192] = {};
-    std::snprintf(buffer, sizeof(buffer), "%s,%s", description.c_str(),
-                  parameters.empty() ? "add" : "done");
-    if (!GetUserInputs(kTitle, 2,
-                       "Current parameters,Command: add / edit <n> / remove <n> "
-                       "/ done",
-                       buffer, static_cast<int>(sizeof(buffer)))) {
-      return {true, "Sprout: runtime parameters unchanged."};
+
+  enum Action { kAdd = 1, kEdit, kRemove, kDone };
+
+  const auto shortTarget = [&](const metadata::ParameterSpec& parameter) {
+    if (!parameter.hasTarget) return std::string("no target");
+    const metadata::ParameterTarget& target = parameter.target;
+    const std::string binding = !target.property.empty()
+                                    ? target.property
+                                    : "providerParam " + target.providerParam;
+    std::string scope = target.scope;
+    if (target.scope == "fx") {
+      scope = "fx " + target.fxId.substr(0, 8);
+    } else if (target.scope == "layer" && context.event != nullptr) {
+      scope = "layer \"" + layerName(*context.event, target.layerId) + "\"";
+    } else if (target.scope == "group" && context.event != nullptr) {
+      scope = "group \"" + groupName(*context.event, target.groupId) + "\"";
     }
+    return scope + " / " + binding + badge(context, parameter);
+  };
 
-    const std::vector<std::string> fields = splitCsv(buffer);
-    const std::string text = trim(fields.size() > 1 ? fields[1] : "");
-    if (text.empty() || text == "done") break;
+  const auto chooseParameter = [&](const std::string& action,
+                                   std::size_t& index) -> bool {
+    std::vector<std::string> labels;
+    for (const auto& parameter : parameters) {
+      labels.push_back(parameter.name + " -> " + shortTarget(parameter));
+    }
+    return chooseFromList(kTitle + std::string(" - ") + action, labels, index);
+  };
 
-    std::istringstream words(text);
-    std::string verb;
-    std::string argument;
-    words >> verb >> argument;
-    verb = lower(verb);
+  for (;;) {
+    std::vector<menu_picker::Entry> entries;
+    for (std::size_t i = 0; i < parameters.size(); i += 1) {
+      menu_picker::Entry header;
+      header.enabled = false;
+      header.label = std::to_string(i + 1) + ") " + parameters[i].name + " -> " +
+                     shortTarget(parameters[i]);
+      entries.push_back(header);
+    }
+    if (!entries.empty()) {
+      menu_picker::Entry separator;
+      separator.separator = true;
+      entries.push_back(separator);
+    }
+    entries.push_back({"Add parameter...", kAdd});
+    if (!parameters.empty()) {
+      entries.push_back({"Edit parameter...", kEdit});
+      entries.push_back({"Remove parameter...", kRemove});
+    }
+    entries.push_back({"Done", kDone});
 
-    if (verb == "add") {
+    const int action = menu_picker::choose(kTitle, entries);
+    if (action < 0 || action == kDone) break;
+
+    if (action == kAdd) {
       metadata::ParameterSpec added;
       if (!addWizard(context, parameters, added)) continue;
       std::string validation;
@@ -711,51 +669,27 @@ Result edit(MediaTrack* track) {
       continue;
     }
 
-    if (verb == "remove") {
-      double number = 0;
-      if (!parseNumber(argument, number)) {
-        ShowMessageBox("Sprout: remove needs a parameter number.", kTitle, 0);
-        continue;
-      }
-      const int position = static_cast<int>(number);
-      if (position < 1 || static_cast<std::size_t>(position) > parameters.size()) {
-        ShowMessageBox("Sprout: parameter number is out of range.", kTitle, 0);
-        continue;
-      }
-      if (ShowMessageBox("Remove this runtime parameter?", kTitle, 4) == 6) {
-        parameters.erase(parameters.begin() + (position - 1));
-      }
-      continue;
-    }
+    if (parameters.empty()) continue;
+    std::size_t index = 0;
+    if (!chooseParameter(action == kEdit ? "edit" : "remove", index)) continue;
 
-    if (verb == "edit") {
-      double number = 0;
-      if (!parseNumber(argument, number)) {
-        ShowMessageBox("Sprout: edit needs a parameter number.", kTitle, 0);
-        continue;
-      }
-      const int position = static_cast<int>(number);
-      if (position < 1 || static_cast<std::size_t>(position) > parameters.size()) {
-        ShowMessageBox("Sprout: parameter number is out of range.", kTitle, 0);
-        continue;
-      }
+    if (action == kEdit) {
       metadata::ParameterSpec updated;
-      if (!editFields(context, parameters,
-                      static_cast<std::size_t>(position - 1), updated)) {
-        continue;
-      }
+      if (!editFields(context, parameters, index, updated)) continue;
       std::vector<metadata::ParameterSpec> candidate = parameters;
-      candidate[static_cast<std::size_t>(position - 1)] = updated;
+      candidate[index] = updated;
       std::string validation;
       if (!validateParameters(candidate, validation)) {
         ShowMessageBox(("Sprout: " + validation).c_str(), kTitle, 0);
         continue;
       }
       parameters = std::move(candidate);
-      continue;
+    } else if (action == kRemove) {
+      if (ShowMessageBox("Remove this runtime parameter?", kTitle, 4) == 6) {
+        parameters.erase(parameters.begin() +
+                         static_cast<std::ptrdiff_t>(index));
+      }
     }
-
-    ShowMessageBox("Sprout: use add, edit <n>, remove <n> or done.", kTitle, 0);
   }
 
   const std::string serialised = metadata::serialiseParameters(parameters);

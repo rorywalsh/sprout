@@ -213,7 +213,7 @@ on an empty chain goes straight to the native provider menu. The chain manager i
 defaults; **Expose parameter** opens a native parameter menu (with Search for long lists) and writes
 a `SPROUT_PARAMS` record targeting the processor. The chain is stored as `SPROUT_EXT_FX`; only the
 stable provider id and normalized public values are kept. Missing or platform-unavailable providers
-are shown as badges, and a provider whose version/hash is not in the selected validation target is
+are shown as badges, and a provider whose version/hash is not in the selected runtime profile is
 shown disabled as `[not in target]`.
 
 **Sprout: Runtime parameters...** manages `SPROUT_PARAMS` on a bank, event or group folder. Opening
@@ -222,7 +222,7 @@ record with its target and provider badge, plus **Add parameter**, **Edit parame
 parameter** and **Done**. Adding is instance-first and uses native menus: choose an event, group,
 layer, standard FX or provider FX, then a core property or a provider parameter (long parameter
 lists get a Search entry). Names and targets are checked against the whole event scope, so duplicates
-are blocked before writing. When a validation target is selected, FX targets it does not support are
+are blocked before writing. When a runtime profile is selected, FX targets it does not support are
 left out of the Add wizard and existing provider targets get a `[not in target]` badge. Provider
 manifests are rescanned from `SPROUT_PROVIDER_PATH` and the per-user provider directory each time
 the manager or provider FX editor opens.
@@ -331,19 +331,21 @@ layouts block with a message rather than writing a partial bundle.
 Each bundle also gets a sibling `requirements.json` listing the WAV codec, every standard FX type and
 each provider id/version/hash the bank uses. Providers are resolved from the local registry at export
 time; a missing package is recorded under `unresolvedProviders` and reported as a warning, but export
-still succeeds. To gate an export against a target runtime, an integrator or QA step can run
-**Sprout: Validation target...** and pick a capability manifest (`capabilities.json`), or set
-`SPROUT_VALIDATION_TARGET=/path/to/manifest.json` (the older
-`SPROUT_TARGET_CAPABILITIES` is still read). This is optional and normally configured once for a
-project/target; a designer's everyday export does not need it. The path is remembered in
-`~/Library/Application Support/Sprout/validation-target.txt` (`%APPDATA%\Sprout` on Windows).
+still succeeds. To gate an export against a runtime, an integrator or QA step can run
+**Sprout: Runtime profile...** and pick a capability manifest (`capabilities.json`), or set
+`SPROUT_RUNTIME_PROFILE=/path/to/manifest.json` (the older
+`SPROUT_VALIDATION_TARGET` and `SPROUT_TARGET_CAPABILITIES` are still read). This is optional and
+normally configured once for a project/runtime; a designer's everyday export does not need it. The
+path is remembered in `~/Library/Application Support/Sprout/runtime-profile.txt`
+(`%APPDATA%\Sprout` on Windows); older `validation-target.txt` and `target-capabilities.txt` files
+are still read.
 
-When a target is selected, a missing codec, standard FX type, provider, or a provider version/hash
-mismatch blocks export with a message naming the missing capability. The same profile also
-constrains authoring menus: unsupported standard FX and provider packages are shown disabled rather
-than silently allowed. Standard FX are a vocabulary, not a specific implementation — a Unity or
-Csound runtime declares its native filters in `standardFx`, while a provider package declares its
-own effect. Without a target, export and authoring remain engine-agnostic and never require the
+When a runtime profile is selected, a missing codec, standard FX type, provider, or a provider
+version/hash mismatch blocks export with a message naming the missing capability. The same profile
+also constrains authoring menus: unsupported standard FX and provider packages are shown disabled
+rather than silently allowed. Standard FX are a vocabulary, not a specific implementation — a Unity
+or Csound runtime declares its native filters in `standardFx`, while a provider package declares its
+own effect. Without a profile, export and authoring remain engine-agnostic and never require the
 preview plugin.
 
 A successful export also writes `<destination>/sprout-export-report.txt`: tool version, timestamp,

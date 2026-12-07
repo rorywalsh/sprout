@@ -84,13 +84,13 @@ std::string formatNumber(double value) {
   return out.str();
 }
 
-std::string validationTargetLabel(
+std::string runtimeProfileLabel(
     const sprout::exporter::ValidationTarget& target) {
-  if (!target.configured) return "Validation target: none";
+  if (!target.configured) return "Runtime profile: none";
   if (!target.loaded) {
-    return "Validation target: " + target.path + " [unreadable]";
+    return "Runtime profile: " + target.path + " [unreadable]";
   }
-  return "Validation target: " +
+  return "Runtime profile: " +
          (target.capabilities.name.empty() ? target.path
                                            : target.capabilities.name);
 }
@@ -1346,7 +1346,7 @@ bool promptFxType(const exporter::ValidationTarget& target, std::string& type) {
   std::vector<menu_picker::Entry> entries;
   menu_picker::Entry header;
   header.enabled = false;
-  header.label = validationTargetLabel(target);
+  header.label = runtimeProfileLabel(target);
   entries.push_back(header);
   menu_picker::Entry separator;
   separator.separator = true;
@@ -1459,7 +1459,7 @@ Result editBankFx(MediaTrack* track) {
     if (target.configured) {
       menu_picker::Entry targetHeader;
       targetHeader.enabled = false;
-      targetHeader.label = validationTargetLabel(target);
+      targetHeader.label = runtimeProfileLabel(target);
       entries.push_back(targetHeader);
     }
     for (std::size_t i = 0; i < fx.size(); i += 1) {
@@ -1565,7 +1565,7 @@ std::string chooseProvider(const providers::Catalog& catalog,
   if (target.configured) {
     menu_picker::Entry header;
     header.enabled = false;
-    header.label = validationTargetLabel(target);
+    header.label = runtimeProfileLabel(target);
     entries.push_back(header);
     menu_picker::Entry separator;
     separator.separator = true;
@@ -1779,7 +1779,7 @@ Result editExtensionFx(MediaTrack* track) {
     if (target.configured) {
       menu_picker::Entry targetHeader;
       targetHeader.enabled = false;
-      targetHeader.label = validationTargetLabel(target);
+      targetHeader.label = runtimeProfileLabel(target);
       entries.push_back(targetHeader);
     }
     for (std::size_t i = 0; i < fx.size(); i += 1) {

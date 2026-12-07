@@ -34,7 +34,7 @@ ExportResult exportBanksInteractive();
 std::string targetCapabilitiesPath();
 
 /**
- * Loaded state of the configured validation target for editor menus.
+ * Loaded state of the configured runtime profile for editor menus.
  * `configured` is true when a path is set; `loaded` is false when it is
  * unreadable, in which case `error` explains why.
  */
@@ -48,14 +48,14 @@ struct ValidationTarget {
 
 ValidationTarget currentValidationTarget();
 
-/** True unless a loaded target explicitly omits the standard FX type. */
+/** True unless a loaded profile explicitly omits the standard FX type. */
 bool standardFxSupported(const ValidationTarget& target, const std::string& type);
 
-/** True unless a loaded target omits or pins a different provider version/hash. */
+/** True unless a loaded profile omits or pins a different provider version/hash. */
 bool providerSupported(const ValidationTarget& target,
                        const providers::Provider& provider);
 
-/** Prompt for (or clear) the target capability manifest path. */
+/** Prompt for (or clear) the runtime profile manifest path. */
 ExportResult setTargetCapabilitiesInteractive();
 
 }  // namespace sprout::exporter

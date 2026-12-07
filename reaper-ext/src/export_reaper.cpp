@@ -175,13 +175,19 @@ std::filesystem::path sproutUserDirectory() {
   return {};
 }
 
-std::filesystem::path targetCapabilitiesConfigPath() {
+std::filesystem::path runtimeProfileConfigPath() {
+  const std::filesystem::path directory = sproutUserDirectory();
+  return directory.empty() ? std::filesystem::path{}
+                           : directory / "runtime-profile.txt";
+}
+
+std::filesystem::path legacyProfileConfigPath() {
   const std::filesystem::path directory = sproutUserDirectory();
   return directory.empty() ? std::filesystem::path{}
                            : directory / "validation-target.txt";
 }
 
-std::filesystem::path legacyTargetCapabilitiesConfigPath() {
+std::filesystem::path olderProfileConfigPath() {
   const std::filesystem::path directory = sproutUserDirectory();
   return directory.empty() ? std::filesystem::path{}
                            : directory / "target-capabilities.txt";
@@ -214,7 +220,7 @@ std::filesystem::path resolveUserPath(const std::string& text,
   candidates.push_back(std::filesystem::current_path() / input);
   candidates.push_back(defaultExportRoot() / input);
   const std::filesystem::path sproutDirectory =
-      targetCapabilitiesConfigPath().parent_path();
+      runtimeProfileConfigPath().parent_path();
   if (!sproutDirectory.empty()) candidates.push_back(sproutDirectory / input);
 
   for (const auto& candidate : candidates) {
@@ -552,18 +558,20 @@ bool stageFxVariation(const layout::LayoutVariation& variation,
 
 std::string targetCapabilitiesPath() {
   std::string stored;
-  if (const char* environment = std::getenv("SPROUT_VALIDATION_TARGET")) {
-    if (environment[0] != '\0') stored = environment;
-  }
-  if (stored.empty()) {
-    if (const char* environment =
-            std::getenv("SPROUT_TARGET_CAPABILITIES")) {
-      if (environment[0] != '\0') stored = environment;
+  for (const char* name : {"SPROUT_RUNTIME_PROFILE", "SPROUT_VALIDATION_TARGET",
+                           "SPROUT_TARGET_CAPABILITIES"}) {
+    if (const char* environment = std::getenv(name)) {
+      if (environment[0] != '\0') {
+        stored = environment;
+        break;
+      }
     }
   }
+
   if (stored.empty()) {
     for (const std::filesystem::path& config :
-         {targetCapabilitiesConfigPath(), legacyTargetCapabilitiesConfigPath()}) {
+         {runtimeProfileConfigPath(), legacyProfileConfigPath(),
+          olderProfileConfigPath()}) {
       if (config.empty()) continue;
       std::ifstream stream(config);
       if (!stream) continue;
@@ -615,22 +623,23 @@ ExportResult setTargetCapabilitiesInteractive() {
   const std::string current = targetCapabilitiesPath();
   char buffer[2048] = {};
   std::snprintf(buffer, sizeof(buffer), "%s", current.c_str());
-  if (!GetUserInputs("Sprout: Validation target", 1,
+  if (!GetUserInputs("Sprout: Runtime profile", 1,
                      "Capabilities JSON path (empty clears)", buffer,
                      static_cast<int>(sizeof(buffer)))) {
-    return {true, "Sprout: validation target unchanged."};
+    return {true, "Sprout: runtime profile unchanged."};
   }
 
   const std::string input = stripQuotes(buffer);
-  const std::filesystem::path config = targetCapabilitiesConfigPath();
+  const std::filesystem::path config = runtimeProfileConfigPath();
   if (input.empty()) {
     for (const std::filesystem::path& path :
-         {targetCapabilitiesConfigPath(), legacyTargetCapabilitiesConfigPath()}) {
+         {runtimeProfileConfigPath(), legacyProfileConfigPath(),
+          olderProfileConfigPath()}) {
       if (path.empty()) continue;
       std::error_code code;
       std::filesystem::remove(path, code);
     }
-    return {true, "Sprout: validation target cleared."};
+    return {true, "Sprout: runtime profile cleared."};
   }
 
   std::vector<std::string> tried;
@@ -638,7 +647,7 @@ ExportResult setTargetCapabilitiesInteractive() {
   std::error_code code;
   if (!std::filesystem::is_regular_file(resolved, code)) {
     std::string message =
-        "Sprout: validation target not found: " + resolved.string();
+        "Sprout: runtime profile not found: " + resolved.string();
     if (!tried.empty()) {
       message += " (tried ";
       for (std::size_t index = 0; index < tried.size(); index += 1) {
@@ -650,7 +659,7 @@ ExportResult setTargetCapabilitiesInteractive() {
     return {false, message};
   }
   if (config.empty()) {
-    return {false, "Sprout: no per-user Sprout directory for the validation target."};
+    return {false, "Sprout: no per-user Sprout directory for the runtime profile."};
   }
   std::filesystem::create_directories(config.parent_path(), code);
   std::ofstream stream(config, std::ios::trunc);
@@ -661,7 +670,7 @@ ExportResult setTargetCapabilitiesInteractive() {
   if (!stream) {
     return {false, "Sprout: failed while writing " + config.string()};
   }
-  return {true, "Sprout: validation target set to " + resolved.string() + "."};
+  return {true, "Sprout: runtime profile set to " + resolved.string() + "."};
 }
 
 StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdinal,

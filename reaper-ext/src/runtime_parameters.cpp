@@ -179,9 +179,9 @@ std::string groupName(const layout::LayoutEvent& event,
 }
 
 std::string targetLabel(const exporter::ValidationTarget& target) {
-  if (!target.configured) return "Validation target: none";
-  if (!target.loaded) return "Validation target: " + target.path + " [unreadable]";
-  return "Validation target: " +
+  if (!target.configured) return "Runtime profile: none";
+  if (!target.loaded) return "Runtime profile: " + target.path + " [unreadable]";
+  return "Runtime profile: " +
          (target.capabilities.name.empty() ? target.path
                                            : target.capabilities.name);
 }
@@ -433,7 +433,7 @@ bool addWizard(const Context& context,
 
   if (options.empty()) {
     ShowMessageBox("Sprout: no targets in this bank are supported by the "
-                   "validation target.",
+                   "runtime profile.",
                    kTitle, 0);
     return false;
   }
@@ -771,7 +771,7 @@ Result exposeFx(MediaTrack* track, const std::string& fxId,
   const exporter::ValidationTarget target = exporter::currentValidationTarget();
   if (!exporter::providerSupported(target, *provider)) {
     return {false, "Sprout: provider \"" + providerId +
-                       "\" is not in the validation target."};
+                       "\" is not in the runtime profile."};
   }
 
   providers::Parameter providerParameter;

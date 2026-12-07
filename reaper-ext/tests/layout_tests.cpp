@@ -717,6 +717,80 @@ void testLayerSourceValidation() {
   CHECK(shared.errors.empty());
 }
 
+void testRuntimeParameters() {
+  std::vector<TrackSnapshot> tracks = {
+      {"Core", 1, "bank_core", "Core", "", "", 0, 0, 0},
+      {"Event", 1, "", "", "evt_params", "action", 0, 0, 0},
+      {"Group", 1, "", "", "", "", 0, 0, 0},
+      {"lyr", -3, "", "", "", "", 1, 0, 0},
+  };
+  tracks[0].paramsSpec =
+      "id=par_reverb,name=reverbSend,min=0,max=1,default=0.2,"
+      "scope=bank,property=reverbSend";
+  tracks[1].eventSlug = "params";
+  tracks[1].paramsSpec =
+      "id=par_gain,name=event_gain,min=-24,max=6,default=0,"
+      "scope=event,property=gainDb;"
+      "id=par_drive,name=tape_drive,min=0,max=1,default=0.4,"
+      "scope=fx,groupId=master,fxId=fx_tape,providerParam=drive";
+  tracks[1].extFxSpec = "fx_tape|cabbage|cabbage.sprout-tape|0|drive=0.4";
+  tracks[2].groupId = "grp_far";
+  tracks[2].paramsSpec =
+      "id=par_layer,name=layer_gain,min=-12,max=3,default=0,"
+      "scope=layer,layerId=lyr_layer,property=gainDb";
+  tracks[3].layerId = "lyr_layer";
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(layout.errors.empty());
+  const auto& bank = layout.banks[0];
+  CHECK(bank.parameterSpecs.size() == 1);
+  CHECK(bank.parameterSpecs[0].name == "reverbSend");
+  CHECK(bank.parameterSpecs[0].target.scope == "bank");
+
+  const auto& event = bank.events[0];
+  CHECK(event.parameters.size() == 2);
+  CHECK(event.parameters[0].name == "event_gain");
+  CHECK(event.parameters[0].target.property == "gainDb");
+  CHECK(event.parameters[1].name == "tape_drive");
+  CHECK(event.parameters[1].target.providerParam == "drive");
+  CHECK(event.parameters[1].target.fxId == "fx_tape");
+  CHECK(event.groups.size() == 1);
+  CHECK(event.groups[0].parameters.size() == 1);
+  CHECK(event.groups[0].parameters[0].target.layerId == "lyr_layer");
+
+  // Duplicate names and bindings are event-scoped even when split across the
+  // event folder and a group folder (PAR-3, PAR-7).
+  std::vector<TrackSnapshot> duplicate = tracks;
+  duplicate[1].paramsSpec +=
+      ";id=par_shared,name=shared_target,min=0,max=1,default=0.5,"
+      "scope=group,groupId=grp_far,property=gainDb";
+  duplicate[2].paramsSpec +=
+      ";id=par_other,name=event_gain,min=0,max=1,default=0.5,"
+      "scope=group,groupId=grp_far,property=gainDb";
+  const ProjectLayout duplicateLayout = sprout::layout::detectLayout(duplicate);
+  CHECK(contains(duplicateLayout.errors,
+                 "name is used more than once in event \"Event\""));
+  CHECK(contains(duplicateLayout.errors,
+                 "target is driven by more than one parameter in event \"Event\""));
+
+  // A target that names a missing owner blocks export.
+  std::vector<TrackSnapshot> missing = tracks;
+  missing[1].paramsSpec +=
+      ";id=par_missing,name=missing_fx,min=0,max=1,default=0.5,"
+      "scope=fx,groupId=master,fxId=fx_missing,providerParam=amount";
+  const ProjectLayout missingLayout = sprout::layout::detectLayout(missing);
+  CHECK(contains(missingLayout.errors,
+                 "target FX \"fx_missing\" does not exist in event \"Event\""));
+
+  // Bad parameter records surface through the layout errors.
+  std::vector<TrackSnapshot> bad = tracks;
+  bad[1].paramsSpec =
+      "id=par_bad,name=bad-name,min=2,max=1,default=0.5";
+  const ProjectLayout badLayout = sprout::layout::detectLayout(bad);
+  CHECK(contains(badLayout.errors, "must match [A-Za-z_]"));
+  CHECK(contains(badLayout.errors, "is greater than max"));
+}
+
 }  // namespace
 
 int main() {
@@ -740,6 +814,7 @@ int main() {
   testLayerSources();
   testStableIdsSurviveRename();
   testLayerSourceValidation();
+  testRuntimeParameters();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d layout check(s) failed\n", g_failures);

@@ -148,6 +148,7 @@ ParameterTarget parseTarget(const Json* value) {
   target.groupId = stringValue(member(value, "groupId"));
   target.fxId = stringValue(member(value, "fxId"));
   target.property = stringValue(member(value, "property"));
+  target.providerParam = stringValue(member(value, "providerParam"));
   return target;
 }
 
@@ -155,6 +156,7 @@ Parameter parseParameter(const Json* value) {
   Parameter parameter;
   parameter.id = stringValue(member(value, "id"));
   parameter.name = stringValue(member(value, "name"));
+  parameter.label = stringValue(member(value, "label"));
   parameter.defaultValue = numberValue(member(value, "defaultValue"), 0.0);
   parameter.min = numberValue(member(value, "min"), 0.0);
   parameter.max = numberValue(member(value, "max"), 1.0);

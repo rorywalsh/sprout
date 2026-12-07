@@ -137,6 +137,7 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.groupId = extensionString(track, metadata::kGroupIdKey);
     snapshot.fxSpec = extensionString(track, metadata::kFxKey);
     snapshot.extFxSpec = extensionString(track, metadata::kExtFxKey);
+    snapshot.paramsSpec = extensionString(track, metadata::kParamsKey);
     snapshot.layerSlug = extensionString(track, metadata::kLayerSlugKey);
     snapshot.layerId = extensionString(track, metadata::kLayerIdKey);
     if (snapshot.layerId.empty()) snapshot.layerId = trackGuid(track);

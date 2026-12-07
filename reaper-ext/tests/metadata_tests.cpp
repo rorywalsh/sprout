@@ -92,9 +92,44 @@ void testBankRoundTrip() {
   CHECK(sprout::metadata::serialise(parsed) == fields);
 }
 
+void testBankParameterSpecs() {
+  using namespace sprout::metadata;
+
+  Fields fields;
+  fields[kBankIdKey] = "bank_core";
+  fields[kBankNameKey] = "Core";
+  fields[kParamsKey] =
+      "id=par_reverb,name=reverbSend,min=0,max=1,default=0.2,"
+      "scope=bank,property=reverbSend";
+
+  BankMetadata parsed;
+  std::vector<Issue> issues;
+  parseBank(fields, parsed, issues);
+
+  CHECK(issues.empty());
+  // SPROUT_PARAMS must not be mistaken for a legacy SPROUT_PARAM_<name> key.
+  CHECK(parsed.parameters.empty());
+  CHECK(parsed.parameterSpecs.size() == 1);
+  CHECK(parsed.parameterSpecs[0].name == "reverbSend");
+  CHECK(serialise(parsed).at(kParamsKey) == fields.at(kParamsKey));
+}
+
 void testEventRoundTrip() {
   EventMetadata event{"evt_footstep", "action"};
+  sprout::metadata::ParameterSpec pitch;
+  pitch.id = "par_pitch";
+  pitch.name = "pitch";
+  pitch.min = 0;
+  pitch.max = 1;
+  pitch.defaultValue = 0.5;
+  pitch.hasTarget = true;
+  pitch.target.scope = "layer";
+  pitch.target.layerId = "lyr_donkey";
+  pitch.target.providerParam = "pitch";
+  event.parameters.push_back(pitch);
+
   const Fields fields = sprout::metadata::serialise(event);
+  CHECK(fields.count(sprout::metadata::kParamsKey) == 1);
 
   EventMetadata parsed;
   std::vector<Issue> issues;
@@ -103,6 +138,8 @@ void testEventRoundTrip() {
   CHECK(issues.empty());
   CHECK(parsed.id == event.id);
   CHECK(parsed.type == event.type);
+  CHECK(parsed.parameters.size() == 1);
+  CHECK(parsed.parameters[0].target.providerParam == "pitch");
   CHECK(sprout::metadata::serialise(parsed) == fields);
 }
 
@@ -238,6 +275,236 @@ void testFxChainRoundTrip() {
   CHECK(contains(issues, "is not a number"));
 }
 
+void testParameterRoundTrip() {
+  using namespace sprout::metadata;
+
+  std::vector<ParameterSpec> parameters;
+
+  ParameterSpec drive;
+  drive.id = "par_tape_drive";
+  drive.name = "tape_drive";
+  drive.label = "Tape Drive";
+  drive.min = 0;
+  drive.max = 1;
+  drive.defaultValue = 0.4;
+  drive.hasTarget = true;
+  drive.target.scope = "fx";
+  drive.target.groupId = "grp_master";
+  drive.target.fxId = "fx_tape";
+  drive.target.providerParam = "drive";
+  parameters.push_back(drive);
+
+  ParameterSpec pitch;
+  pitch.id = "par_donkey_pitch";
+  pitch.name = "donkey_pitch";
+  pitch.min = 0.1;
+  pitch.max = 0.9;
+  pitch.defaultValue = 0.5;
+  pitch.hasTarget = true;
+  pitch.target.scope = "layer";
+  pitch.target.layerId = "lyr_donkey";
+  pitch.target.providerParam = "pitch";
+  parameters.push_back(pitch);
+
+  ParameterSpec gain;
+  gain.id = "par_event_gain";
+  gain.name = "event_gain";
+  gain.min = -24;
+  gain.max = 6;
+  gain.defaultValue = 0;
+  gain.hasTarget = true;
+  gain.target.scope = "event";
+  gain.target.property = "gainDb";
+  parameters.push_back(gain);
+
+  ParameterSpec spare;
+  spare.id = "par_spare";
+  spare.name = "spare";
+  spare.min = 0;
+  spare.max = 1;
+  spare.defaultValue = 0.5;
+  parameters.push_back(spare);
+
+  const std::string spec = serialiseParameters(parameters);
+  CHECK(spec.find("id=par_tape_drive,name=tape_drive,min=0,max=1,default=0.4") !=
+        std::string::npos);
+  CHECK(spec.find("label=Tape Drive") != std::string::npos);
+  CHECK(spec.find("scope=fx,groupId=grp_master,fxId=fx_tape") !=
+        std::string::npos);
+  CHECK(spec.find("providerParam=drive") != std::string::npos);
+  CHECK(spec.find("property=gainDb") != std::string::npos);
+
+  std::vector<ParameterSpec> parsed;
+  std::vector<Issue> issues;
+  CHECK(parseParameters(spec, parsed, issues));
+  CHECK(issues.empty());
+  CHECK(parsed.size() == 4);
+  CHECK(serialiseParameters(parsed) == spec);
+  CHECK(parsed[0].label == "Tape Drive");
+  CHECK(parsed[0].hasTarget);
+  CHECK(parsed[0].target.providerParam == "drive");
+  CHECK(parsed[0].target.fxId == "fx_tape");
+  CHECK(parsed[1].target.layerId == "lyr_donkey");
+  CHECK(parsed[2].target.property == "gainDb");
+  CHECK(!parsed[3].hasTarget);
+  CHECK(parameterTargetKey(parsed[0]) ==
+        "fx||grp_master|fx_tape|providerParam:drive");
+}
+
+void testParameterValidation() {
+  using namespace sprout::metadata;
+
+  const auto parse = [](const std::string& spec, std::vector<ParameterSpec>& out,
+                        std::vector<Issue>& issues) {
+    return parseParameters(spec, out, issues);
+  };
+  std::vector<ParameterSpec> parsed;
+  std::vector<Issue> issues;
+
+  CHECK(!parse("id=a,name=foo,min=0,max=1,default=0.5;"
+               "id=b,name=foo,min=0,max=1,default=0.5",
+               parsed, issues));
+  CHECK(contains(issues, "name is used by more than one parameter"));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=0,max=1,default=0.5,"
+               "scope=event,property=gainDb;"
+               "id=b,name=bar,min=0,max=1,default=0.5,"
+               "scope=event,property=gainDb",
+               parsed, issues));
+  CHECK(contains(issues, "target is driven by more than one parameter"));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=2,max=1,default=1", parsed, issues));
+  CHECK(contains(issues, "is greater than max"));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=0,max=1,default=2", parsed, issues));
+  CHECK(contains(issues, "must lie between min and max"));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=2foo,min=0,max=1,default=0.5", parsed, issues));
+  CHECK(contains(issues, "must match [A-Za-z_]"));
+
+  issues.clear();
+  CHECK(!parse("name=foo,min=0,max=1,default=0.5", parsed, issues));
+  CHECK(contains(issues, "missing \"id\""));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=0,max=1,default=0.5,scope=event,"
+               "property=gainDb,providerParam=drive",
+               parsed, issues));
+  CHECK(contains(issues, "exactly one of \"property\" and \"providerParam\""));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=0,max=1,default=0.5,scope=event,"
+               "providerParam=drive",
+               parsed, issues));
+  CHECK(contains(issues, "providerParam is only valid for layer or fx"));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=0,max=2,default=1,scope=layer,"
+               "layerId=lyr,providerParam=drive",
+               parsed, issues));
+  CHECK(contains(issues, "providerParam range must stay within 0..1"));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=0,max=1,default=0.5,scope=event,"
+               "property=spawnRate",
+               parsed, issues));
+  CHECK(contains(issues, "is not valid for scope"));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=-200,max=0,default=0,scope=event,"
+               "property=gainDb",
+               parsed, issues));
+  CHECK(contains(issues, "exceeds the legal range"));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=0,max=1,default=0.5,scope=layer,"
+               "property=gainDb",
+               parsed, issues));
+  CHECK(contains(issues, "layer target needs \"layerId\""));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=0,max=1,default=0.5,scope=fx,"
+               "fxId=fx1,providerParam=drive",
+               parsed, issues));
+  CHECK(contains(issues, "fx target needs \"groupId\""));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=0,max=1,default=0.5,scope=bank,"
+               "groupId=grp,property=reverbSend",
+               parsed, issues));
+  CHECK(contains(issues, "does not accept an owner id"));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=0,max=1,default=0.5,colour=red", parsed,
+               issues));
+  CHECK(contains(issues, "unknown field"));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=abc,max=1,default=0.5", parsed, issues));
+  CHECK(contains(issues, "is not a number"));
+
+  issues.clear();
+  CHECK(!parse("id=a,name=foo,min=0,max=1,default=0.5,scope=fx,fxId=fx1,"
+               "providerParam=drive,label=",
+               parsed, issues));
+  CHECK(contains(issues, "empty value"));
+}
+
+void testProviderParameterValidation() {
+  using namespace sprout::metadata;
+
+  std::vector<ParameterSpec> parameters;
+  const auto add = [&parameters](const char* name, const char* scope,
+                                 const char* owner, const char* providerParam) {
+    ParameterSpec parameter;
+    parameter.id = std::string("par_") + name;
+    parameter.name = name;
+    parameter.min = 0;
+    parameter.max = 1;
+    parameter.defaultValue = 0.5;
+    parameter.hasTarget = true;
+    parameter.target.scope = scope;
+    parameter.target.providerParam = providerParam;
+    if (std::string(scope) == "fx") {
+      parameter.target.groupId = "grp_master";
+      parameter.target.fxId = owner;
+    } else {
+      parameter.target.layerId = owner;
+    }
+    parameters.push_back(parameter);
+  };
+
+  add("drive", "fx", "fx_tape", "drive");
+  add("wobble", "fx", "fx_tape", "wobble");
+  add("ghost", "fx", "fx_ghost", "amount");
+  add("pitch", "layer", "lyr_donkey", "pitch");
+  add("unresolved", "fx", "fx_missing", "amount");
+
+  ProviderCatalog catalog;
+  catalog.parameters["acme.tape"] = {"drive", "tone"};
+  catalog.parameters["cats.donkey"] = {"pitch", "rasp"};
+
+  ParameterProviderMapping mapping;
+  mapping.fxProviders["fx_tape"] = "acme.tape";
+  mapping.fxProviders["fx_ghost"] = "ghost.effect";
+  mapping.layerProviders["lyr_donkey"] = "cats.donkey";
+
+  std::vector<Issue> issues;
+  validateParameterProviders(parameters, mapping, catalog, issues);
+
+  CHECK(issues.size() == 3);
+  CHECK(contains(issues, "does not declare parameter \"wobble\""));
+  CHECK(contains(issues, "provider \"ghost.effect\" is not in the provider registry"));
+  CHECK(contains(issues, "no provider is registered for fx \"fx_missing\""));
+  CHECK(!contains(issues, "parameter \"drive\""));
+  CHECK(!contains(issues, "parameter \"pitch\""));
+  for (const auto& issue : issues) CHECK(issue.key == kParamsKey);
+}
+
 void testExtFxChainRoundTrip() {
   using namespace sprout::metadata;
 
@@ -287,6 +554,7 @@ void testExtFxChainRoundTrip() {
 int main() {
   testIdRules();
   testBankRoundTrip();
+  testBankParameterSpecs();
   testEventRoundTrip();
   testEventValidation();
   testSegmentRoundTrip();
@@ -294,6 +562,9 @@ int main() {
   testBankValidation();
   testFxChainRoundTrip();
   testExtFxChainRoundTrip();
+  testParameterRoundTrip();
+  testParameterValidation();
+  testProviderParameterValidation();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d metadata check(s) failed\n", g_failures);

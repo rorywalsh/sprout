@@ -142,6 +142,7 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Group | `SPROUT_GROUP_ID` | Stable generated id for a group folder, unique within the event |
 | Event/Group | `SPROUT_FX` | Canonical bank FX chain: `id\|type\|bypass\|k=v,k=v` per processor, `;` between processors |
 | Event/Group | `SPROUT_EXT_FX` | Custom extension FX: `id\|vendor\|provider\|bypass\|k=v,k=v` per processor, `;` between processors |
+| Bank/Event/Group | `SPROUT_PARAMS` | Typed runtime parameters: `key=value` fields separated by `,`, records by `;` (PAR-1…PAR-11) |
 | Layer | `SPROUT_LAYER_ID` | Stable generated id, unique within the event |
 | Layer | `SPROUT_LAYER_SLUG` | Stable export slug, unique within the event |
 | Layer | `SPROUT_PLAYLIST_MODE` | `random`, `shuffle`, `round_robin` or `concurrent` |
@@ -160,6 +161,19 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Variation (item) | `SPROUT_VARIATION_SLUG` | Stable export slug, unique within the layer |
 | Variation (item) | `SPROUT_VARIATION_WEIGHT` | Playlist weight, greater than zero |
 | Variation (item) | `SPROUT_VARIATION_COOLDOWN` | Per-variation cooldown override |
+
+`SPROUT_PARAMS` records carry `id`, `name`, `min`, `max`, `default`, an optional `label`, and an
+optional target: `scope` (`bank`, `event`, `layer`, `group` or `fx`), the owner ids for that scope,
+and exactly one of `property` or `providerParam`. For example:
+
+```text
+id=par_drive,name=tape_drive,min=0,max=1,default=0.4,label=Tape Drive,scope=fx,groupId=master,fxId=fx_tape,providerParam=drive
+```
+
+Event and group records share event scope, so names and `(scope, owner, binding)` targets must be
+unique across both. `validateParameterProviders()` checks a provider-FX or generator target against
+the local provider catalog and reports unknown providers or undeclared provider parameters; the
+authoring UI surfaces those diagnostics when it lands (T106).
 
 Values are validated on load and reported against the named track or region; nothing is repaired
 silently. Invalid ids, an unknown event type, and duplicate bank/event ids are **errors** that block

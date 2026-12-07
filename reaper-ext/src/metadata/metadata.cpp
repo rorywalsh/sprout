@@ -1,9 +1,11 @@
 #include "metadata/metadata.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <iomanip>
+#include <set>
 #include <sstream>
 #include <utility>
 
@@ -335,6 +337,491 @@ std::string serialiseExtFxChain(const std::vector<ExtFxSpec>& fx) {
   return text;
 }
 
+bool isValidPropertyName(const std::string& value) {
+  return isValidParameterName(value);
+}
+
+bool propertyRange(const std::string& scope, const std::string& property,
+                   double& min, double& max) {
+  if (scope == "event") {
+    if (property == "gainDb") {
+      min = -96;
+      max = 24;
+      return true;
+    }
+    if (property == "pan") {
+      min = -1;
+      max = 1;
+      return true;
+    }
+    if (property == "pitchSemitones") {
+      min = -48;
+      max = 48;
+      return true;
+    }
+    return false;
+  }
+  if (scope == "layer") {
+    if (property == "gainDb") {
+      min = -96;
+      max = 24;
+      return true;
+    }
+    if (property == "pan") {
+      min = -1;
+      max = 1;
+      return true;
+    }
+    if (property == "pitchSemitones") {
+      min = -48;
+      max = 48;
+      return true;
+    }
+    if (property == "spawnRate") {
+      min = 0;
+      max = 50;
+      return true;
+    }
+    return false;
+  }
+  if (scope == "group") {
+    if (property == "gainDb") {
+      min = -96;
+      max = 24;
+      return true;
+    }
+    if (property == "pan") {
+      min = -1;
+      max = 1;
+      return true;
+    }
+    return false;
+  }
+  if (scope == "bank" && property == "reverbSend") {
+    min = 0;
+    max = 1;
+    return true;
+  }
+  return false;
+}
+
+std::string parameterTargetKey(const ParameterSpec& parameter) {
+  if (!parameter.hasTarget) return {};
+  const ParameterTarget& target = parameter.target;
+  const std::string binding =
+      target.property.empty() ? "providerParam:" + target.providerParam
+                              : "property:" + target.property;
+  return target.scope + "|" + target.layerId + "|" + target.groupId + "|" +
+         target.fxId + "|" + binding;
+}
+
+namespace {
+
+std::string trim(const std::string& value) {
+  const auto first = value.find_first_not_of(" \t\r\n");
+  if (first == std::string::npos) return {};
+  const auto last = value.find_last_not_of(" \t\r\n");
+  return value.substr(first, last - first + 1);
+}
+
+bool parseNumber(const std::string& text, double& value) {
+  char* end = nullptr;
+  value = std::strtod(text.c_str(), &end);
+  return end != text.c_str() && *end == '\0' && std::isfinite(value);
+}
+
+std::string parameterLabel(const ParameterSpec& parameter, std::size_t index) {
+  const std::string rendered =
+      parameter.name.empty() ? parameter.id : parameter.name;
+  return "parameter #" + std::to_string(index) +
+         (rendered.empty() ? std::string() : " \"" + rendered + "\"");
+}
+
+}  // namespace
+
+bool parseParameters(const std::string& spec, std::vector<ParameterSpec>& parameters,
+                     std::vector<Issue>& issues) {
+  parameters.clear();
+  if (spec.empty()) return true;
+
+  bool ok = true;
+  std::set<std::string> names;
+  std::set<std::string> targets;
+  std::size_t index = 0;
+
+  for (const std::string& rawToken : splitPreserve(spec, ';')) {
+    index += 1;
+    const std::string token = trim(rawToken);
+    if (token.empty()) continue;
+
+    std::map<std::string, std::string> fields;
+    bool recordOk = true;
+
+    for (const std::string& rawPair : splitPreserve(token, ',')) {
+      const std::string pair = trim(rawPair);
+      if (pair.empty()) continue;
+      const std::size_t equals = pair.find('=');
+      if (equals == std::string::npos || equals == 0) {
+        report(issues, Severity::Error, kParamsKey,
+               "parameter #" + std::to_string(index) + " field \"" + pair +
+                   "\" must be key=value");
+        recordOk = false;
+        continue;
+      }
+      const std::string key = trim(pair.substr(0, equals));
+      const std::string value = trim(pair.substr(equals + 1));
+      if (key.empty() || value.empty()) {
+        report(issues, Severity::Error, kParamsKey,
+               "parameter #" + std::to_string(index) + " has an empty " +
+                   (key.empty() ? std::string("field name") : "value for \"" + key + "\""));
+        recordOk = false;
+        continue;
+      }
+      if (!fields.emplace(key, value).second) {
+        report(issues, Severity::Error, kParamsKey,
+               "parameter #" + std::to_string(index) + " repeats field \"" +
+                   key + "\"");
+        recordOk = false;
+      }
+    }
+
+    ParameterSpec parameter;
+    const auto field = [&fields](const char* key) -> const std::string* {
+      const auto entry = fields.find(key);
+      return entry == fields.end() ? nullptr : &entry->second;
+    };
+    const auto required = [&fields, &issues, &recordOk, &index](const char* key,
+                                                                std::string& out) {
+      const auto entry = fields.find(key);
+      if (entry == fields.end()) {
+        report(issues, Severity::Error, kParamsKey,
+               "parameter #" + std::to_string(index) + " is missing \"" + key +
+                   "\"");
+        recordOk = false;
+        return false;
+      }
+      out = entry->second;
+      return true;
+    };
+
+    required("id", parameter.id);
+    required("name", parameter.name);
+
+    std::string minText;
+    std::string maxText;
+    std::string defaultText;
+    const bool haveMin = required("min", minText);
+    const bool haveMax = required("max", maxText);
+    const bool haveDefault = required("default", defaultText);
+
+    if (const std::string* label = field("label")) parameter.label = *label;
+
+    if (haveMin && !parseNumber(minText, parameter.min)) {
+      report(issues, Severity::Error, kParamsKey,
+             parameterLabel(parameter, index) + " min \"" + minText +
+                 "\" is not a number");
+      recordOk = false;
+    }
+    if (haveMax && !parseNumber(maxText, parameter.max)) {
+      report(issues, Severity::Error, kParamsKey,
+             parameterLabel(parameter, index) + " max \"" + maxText +
+                 "\" is not a number");
+      recordOk = false;
+    }
+    if (haveDefault && !parseNumber(defaultText, parameter.defaultValue)) {
+      report(issues, Severity::Error, kParamsKey,
+             parameterLabel(parameter, index) + " default \"" + defaultText +
+                 "\" is not a number");
+      recordOk = false;
+    }
+
+    static const std::set<std::string> kKnownFields = {
+        "id",   "name",   "label",   "min",     "max",
+        "default", "scope", "layerId", "groupId", "fxId",
+        "property", "providerParam"};
+    for (const auto& entry : fields) {
+      if (kKnownFields.count(entry.first) == 0) {
+        report(issues, Severity::Error, kParamsKey,
+               parameterLabel(parameter, index) + " has unknown field \"" +
+                   entry.first + "\"");
+        recordOk = false;
+      }
+    }
+
+    if (!parameter.id.empty() && !isValidId(parameter.id)) {
+      report(issues, Severity::Error, kParamsKey,
+             "parameter id \"" + parameter.id + "\" is not a valid id");
+      recordOk = false;
+    }
+    if (!parameter.name.empty() && !isValidParameterName(parameter.name)) {
+      report(issues, Severity::Error, kParamsKey,
+             "parameter name \"" + parameter.name +
+                 "\" must match [A-Za-z_][A-Za-z0-9_]{0,63}");
+      recordOk = false;
+    }
+
+    if (haveMin && haveMax && parameter.min > parameter.max) {
+      report(issues, Severity::Error, kParamsKey,
+             parameterLabel(parameter, index) + " min " +
+                 numberText(parameter.min) + " is greater than max " +
+                 numberText(parameter.max));
+      recordOk = false;
+    }
+    if (haveMin && haveMax && haveDefault &&
+        (parameter.defaultValue < parameter.min ||
+         parameter.defaultValue > parameter.max)) {
+      report(issues, Severity::Error, kParamsKey,
+             parameterLabel(parameter, index) + " default " +
+                 numberText(parameter.defaultValue) +
+                 " must lie between min and max");
+      recordOk = false;
+    }
+
+    const std::string* scope = field("scope");
+    const std::string* layerId = field("layerId");
+    const std::string* groupId = field("groupId");
+    const std::string* fxId = field("fxId");
+    const std::string* property = field("property");
+    const std::string* providerParam = field("providerParam");
+
+    const bool hasTargetField = scope != nullptr || layerId != nullptr ||
+                                groupId != nullptr || fxId != nullptr ||
+                                property != nullptr || providerParam != nullptr;
+    if (hasTargetField) {
+      parameter.hasTarget = true;
+      if (scope == nullptr) {
+        report(issues, Severity::Error, kParamsKey,
+               parameterLabel(parameter, index) +
+                   " has target fields but no \"scope\"");
+        recordOk = false;
+      } else {
+        parameter.target.scope = *scope;
+        if (*scope != "bank" && *scope != "event" && *scope != "layer" &&
+            *scope != "group" && *scope != "fx") {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) + " scope \"" + *scope +
+                     "\" must be bank, event, layer, group or fx");
+          recordOk = false;
+        }
+      }
+
+      if ((property == nullptr) == (providerParam == nullptr)) {
+        report(issues, Severity::Error, kParamsKey,
+               parameterLabel(parameter, index) +
+                   " must have exactly one of \"property\" and "
+                   "\"providerParam\"");
+        recordOk = false;
+      }
+
+      if (property != nullptr) {
+        parameter.target.property = *property;
+        if (!isValidPropertyName(*property)) {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) + " property \"" + *property +
+                     "\" is not a valid property name");
+          recordOk = false;
+        }
+        double rangeMin = 0;
+        double rangeMax = 0;
+        if (scope != nullptr &&
+            propertyRange(*scope, *property, rangeMin, rangeMax)) {
+          if ((haveMin && parameter.min < rangeMin) ||
+              (haveMax && parameter.max > rangeMax)) {
+            report(issues, Severity::Error, kParamsKey,
+                   parameterLabel(parameter, index) + " range " +
+                       numberText(parameter.min) + ".." +
+                       numberText(parameter.max) +
+                       " exceeds the legal range " + numberText(rangeMin) +
+                       ".." + numberText(rangeMax) + " for " + *scope + "." +
+                       *property);
+            recordOk = false;
+          }
+        } else if (scope != nullptr && *scope != "fx") {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) + " property \"" + *property +
+                     "\" is not valid for scope \"" + *scope + "\"");
+          recordOk = false;
+        }
+      }
+
+      if (providerParam != nullptr) {
+        parameter.target.providerParam = *providerParam;
+        if (!isValidPropertyName(*providerParam)) {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) + " providerParam \"" +
+                     *providerParam + "\" is not a valid parameter name");
+          recordOk = false;
+        }
+        if (scope != nullptr && *scope != "layer" && *scope != "fx") {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) +
+                     " providerParam is only valid for layer or fx targets");
+          recordOk = false;
+        }
+        if ((haveMin && parameter.min < 0) || (haveMax && parameter.max > 1)) {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) +
+                     " providerParam range must stay within 0..1");
+          recordOk = false;
+        }
+      }
+
+      if (scope != nullptr && *scope == "layer") {
+        if (layerId == nullptr) {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) +
+                     " layer target needs \"layerId\"");
+          recordOk = false;
+        }
+        if (groupId != nullptr || fxId != nullptr) {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) +
+                     " layer target only accepts \"layerId\"");
+          recordOk = false;
+        }
+      } else if (scope != nullptr && *scope == "group") {
+        if (groupId == nullptr) {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) +
+                     " group target needs \"groupId\"");
+          recordOk = false;
+        }
+        if (layerId != nullptr || fxId != nullptr) {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) +
+                     " group target only accepts \"groupId\"");
+          recordOk = false;
+        }
+      } else if (scope != nullptr && *scope == "fx") {
+        if (fxId == nullptr) {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) +
+                     " fx target needs \"fxId\"");
+          recordOk = false;
+        }
+        if (groupId == nullptr) {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) +
+                     " fx target needs \"groupId\" (or \"master\")");
+          recordOk = false;
+        }
+        if (layerId != nullptr) {
+          report(issues, Severity::Error, kParamsKey,
+                 parameterLabel(parameter, index) +
+                     " fx target does not accept \"layerId\"");
+          recordOk = false;
+        }
+      } else if (scope != nullptr &&
+                 (layerId != nullptr || groupId != nullptr || fxId != nullptr)) {
+        report(issues, Severity::Error, kParamsKey,
+               parameterLabel(parameter, index) + " scope \"" + *scope +
+                   "\" does not accept an owner id");
+        recordOk = false;
+      }
+
+      if (layerId != nullptr) parameter.target.layerId = *layerId;
+      if (groupId != nullptr) parameter.target.groupId = *groupId;
+      if (fxId != nullptr) parameter.target.fxId = *fxId;
+    }
+
+    if (!parameter.name.empty() && !names.insert(parameter.name).second) {
+      report(issues, Severity::Error, kParamsKey,
+             parameterLabel(parameter, index) +
+                 " name is used by more than one parameter");
+      recordOk = false;
+    }
+    if (parameter.hasTarget) {
+      const std::string targetKey = parameterTargetKey(parameter);
+      if (!targetKey.empty() && !targets.insert(targetKey).second) {
+        report(issues, Severity::Error, kParamsKey,
+               parameterLabel(parameter, index) +
+                   " target is driven by more than one parameter");
+        recordOk = false;
+      }
+    }
+
+    parameters.push_back(std::move(parameter));
+    if (!recordOk) ok = false;
+  }
+
+  return ok;
+}
+
+std::string serialiseParameters(const std::vector<ParameterSpec>& parameters) {
+  std::string text;
+  for (const ParameterSpec& parameter : parameters) {
+    if (!text.empty()) text.push_back(';');
+    text += "id=" + parameter.id;
+    text += ",name=" + parameter.name;
+    text += ",min=" + numberText(parameter.min);
+    text += ",max=" + numberText(parameter.max);
+    text += ",default=" + numberText(parameter.defaultValue);
+    if (!parameter.label.empty()) text += ",label=" + parameter.label;
+    if (parameter.hasTarget) {
+      const ParameterTarget& target = parameter.target;
+      if (!target.scope.empty()) text += ",scope=" + target.scope;
+      if (!target.layerId.empty()) text += ",layerId=" + target.layerId;
+      if (!target.groupId.empty()) text += ",groupId=" + target.groupId;
+      if (!target.fxId.empty()) text += ",fxId=" + target.fxId;
+      if (!target.property.empty()) text += ",property=" + target.property;
+      if (!target.providerParam.empty()) {
+        text += ",providerParam=" + target.providerParam;
+      }
+    }
+  }
+  return text;
+}
+
+void validateParameterProviders(const std::vector<ParameterSpec>& parameters,
+                                const ParameterProviderMapping& mapping,
+                                const ProviderCatalog& catalog,
+                                std::vector<Issue>& issues) {
+  for (const ParameterSpec& parameter : parameters) {
+    if (!parameter.hasTarget || parameter.target.providerParam.empty()) continue;
+
+    const std::string label =
+        "parameter \"" + (parameter.name.empty() ? parameter.id : parameter.name) +
+        "\" (id \"" + parameter.id + "\")";
+    std::string provider;
+    std::string owner;
+    if (parameter.target.scope == "fx") {
+      owner = parameter.target.fxId;
+      const auto entry = mapping.fxProviders.find(owner);
+      if (entry != mapping.fxProviders.end()) provider = entry->second;
+    } else if (parameter.target.scope == "layer") {
+      owner = parameter.target.layerId;
+      const auto entry = mapping.layerProviders.find(owner);
+      if (entry != mapping.layerProviders.end()) provider = entry->second;
+    } else {
+      continue;
+    }
+
+    if (provider.empty()) {
+      report(issues, Severity::Warning, kParamsKey,
+             label + ": no provider is registered for " +
+                 parameter.target.scope + " \"" + owner + "\"");
+      continue;
+    }
+
+    const auto providerEntry = catalog.parameters.find(provider);
+    if (providerEntry == catalog.parameters.end()) {
+      report(issues, Severity::Error, kParamsKey,
+             label + ": provider \"" + provider +
+                 "\" is not in the provider registry");
+      continue;
+    }
+
+    const auto& declared = providerEntry->second;
+    if (std::find(declared.begin(), declared.end(),
+                  parameter.target.providerParam) == declared.end()) {
+      report(issues, Severity::Error, kParamsKey,
+             label + ": provider \"" + provider +
+                 "\" does not declare parameter \"" +
+                 parameter.target.providerParam + "\"");
+    }
+  }
+}
+
 void parseBank(const Fields& fields, BankMetadata& bank, std::vector<Issue>& issues) {
   bank = BankMetadata{};
 
@@ -360,7 +847,12 @@ void parseBank(const Fields& fields, BankMetadata& bank, std::vector<Issue>& iss
     bank.name = *name;
   }
 
+  if (const std::string* params = find(fields, kParamsKey)) {
+    parseParameters(*params, bank.parameterSpecs, issues);
+  }
+
   for (const auto& entry : fields) {
+    if (entry.first == kParamsKey) continue;
     if (!startsWith(entry.first, kBankParameterPrefix)) continue;
 
     const std::string parameterName =
@@ -408,6 +900,10 @@ void parseEvent(const Fields& fields, EventMetadata& event,
                  "\" must be action or timeline");
     }
   }
+
+  if (const std::string* params = find(fields, kParamsKey)) {
+    parseParameters(*params, event.parameters, issues);
+  }
 }
 
 void parseSegment(const Fields& fields, SegmentMetadata& segment,
@@ -447,6 +943,9 @@ Fields serialise(const BankMetadata& bank) {
   for (const auto& parameter : bank.parameters) {
     fields[std::string(kBankParameterPrefix) + parameter.first] = parameter.second;
   }
+  if (!bank.parameterSpecs.empty()) {
+    fields[kParamsKey] = serialiseParameters(bank.parameterSpecs);
+  }
   return fields;
 }
 
@@ -454,6 +953,9 @@ Fields serialise(const EventMetadata& event) {
   Fields fields;
   fields[kEventIdKey] = event.id;
   fields[kEventTypeKey] = event.type;
+  if (!event.parameters.empty()) {
+    fields[kParamsKey] = serialiseParameters(event.parameters);
+  }
   return fields;
 }
 

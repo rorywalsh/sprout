@@ -91,11 +91,13 @@ struct ParameterTarget {
   std::string groupId;
   std::string fxId;
   std::string property;
+  std::string providerParam;
 };
 
 struct Parameter {
   std::string id;
   std::string name;
+  std::string label;
   double defaultValue = 0;
   double min = 0;
   double max = 1;

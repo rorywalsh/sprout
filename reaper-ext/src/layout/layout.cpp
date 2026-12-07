@@ -257,6 +257,75 @@ void addExtFx(ProjectLayout& layout, const std::string& context, const std::stri
   }
 }
 
+/**
+ * Event parameters can be authored on the event folder or on group folders but
+ * share event scope (PAR-3, PAR-4). Check names, target bindings and owner
+ * existence after every folder in the event has been parsed.
+ */
+void finalizeEventParameters(LayoutEvent& event, ProjectLayout& layout) {
+  std::set<std::string> layerIds;
+  std::set<std::string> groupIds;
+  std::set<std::string> fxIds;
+
+  for (const auto& layer : event.layers) {
+    if (layer.id != "(no id)") layerIds.insert(layer.id);
+  }
+  for (const auto& processor : event.fx) fxIds.insert(processor.id);
+  for (const auto& processor : event.extFx) fxIds.insert(processor.id);
+  for (const auto& group : event.groups) {
+    if (group.id != "(no id)") groupIds.insert(group.id);
+    for (const auto& layer : group.layers) {
+      if (layer.id != "(no id)") layerIds.insert(layer.id);
+    }
+    for (const auto& processor : group.fx) fxIds.insert(processor.id);
+    for (const auto& processor : group.extFx) fxIds.insert(processor.id);
+  }
+
+  std::set<std::string> names;
+  std::set<std::string> targets;
+  const auto visit = [&](const LayoutParameter& parameter,
+                         const std::string& context) {
+    const std::string label =
+        context + " parameter \"" +
+        (parameter.name.empty() ? parameter.id : parameter.name) + "\"";
+    if (!parameter.name.empty() && !names.insert(parameter.name).second) {
+      layout.errors.push_back(label + ": name is used more than once in event \"" +
+                              event.name + "\"");
+    }
+    if (!parameter.hasTarget) return;
+
+    const std::string targetKey = metadata::parameterTargetKey(parameter);
+    if (!targetKey.empty() && !targets.insert(targetKey).second) {
+      layout.errors.push_back(label +
+                              ": target is driven by more than one parameter in "
+                              "event \"" +
+                              event.name + "\"");
+    }
+
+    const metadata::ParameterTarget& target = parameter.target;
+    if (target.scope == "layer" && layerIds.count(target.layerId) == 0) {
+      layout.errors.push_back(label + ": target layer \"" + target.layerId +
+                              "\" does not exist in event \"" + event.name + "\"");
+    } else if (target.scope == "group" &&
+               groupIds.count(target.groupId) == 0) {
+      layout.errors.push_back(label + ": target group \"" + target.groupId +
+                              "\" does not exist in event \"" + event.name + "\"");
+    } else if (target.scope == "fx" && fxIds.count(target.fxId) == 0) {
+      layout.errors.push_back(label + ": target FX \"" + target.fxId +
+                              "\" does not exist in event \"" + event.name + "\"");
+    }
+  };
+
+  for (const auto& parameter : event.parameters) {
+    visit(parameter, "event \"" + event.name + "\"");
+  }
+  for (const auto& group : event.groups) {
+    for (const auto& parameter : group.parameters) {
+      visit(parameter, "group \"" + group.name + "\"");
+    }
+  }
+}
+
 }  // namespace
 
 ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks) {
@@ -299,6 +368,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
       bankFields[std::string(metadata::kBankParameterPrefix) + "reverbSend"] =
           track.bankReverbSend;
     }
+    if (!track.paramsSpec.empty()) bankFields[metadata::kParamsKey] = track.paramsSpec;
 
     metadata::BankMetadata bankMetadata;
     std::vector<metadata::Issue> bankIssues;
@@ -314,6 +384,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
     bank.id = bankMetadata.id.empty() ? "(no id)" : bankMetadata.id;
     bank.name = bankMetadata.name.empty() ? track.name : bankMetadata.name;
     bank.slug = slugify(bank.name);
+    bank.parameterSpecs = bankMetadata.parameterSpecs;
     for (const auto& parameter : bankMetadata.parameters) {
       if (parameter.first != "reverbSend") {
         layout.warnings.push_back("bank folder \"" + track.name + "\": parameter \"" +
@@ -360,6 +431,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
       consumed[child] = true;
 
       if (depths[child] == 1 && (isFolder(entry) || !entry.eventId.empty())) {
+        if (event != nullptr) finalizeEventParameters(*event, layout);
         event = nullptr;
         group = nullptr;
         warnedNestedGroup = false;
@@ -371,6 +443,9 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         if (!entry.eventId.empty()) eventFields[metadata::kEventIdKey] = entry.eventId;
         if (!entry.eventType.empty()) {
           eventFields[metadata::kEventTypeKey] = entry.eventType;
+        }
+        if (!entry.paramsSpec.empty()) {
+          eventFields[metadata::kParamsKey] = entry.paramsSpec;
         }
 
         metadata::EventMetadata eventMetadata;
@@ -391,6 +466,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         parsed.startSegmentId = entry.startSegmentId;
         parsed.defaultCrossfadeSec = entry.defaultCrossfadeSec;
         parsed.edgeFadeSec = entry.edgeFadeSec;
+        parsed.parameters = eventMetadata.parameters;
         parsed.trackIndex = static_cast<int>(child);
         if (parsed.defaultCrossfadeSec < 0) {
           layout.warnings.push_back("event \"" + entry.name +
@@ -552,6 +628,11 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
               parsed.fx);
         addExtFx(layout, "group \"" + entry.name + "\"", entry.extFxSpec, fxIds,
                  parsed.extFx);
+        if (!entry.paramsSpec.empty()) {
+          std::vector<metadata::Issue> groupIssues;
+          metadata::parseParameters(entry.paramsSpec, parsed.parameters, groupIssues);
+          addIssues(layout, "group \"" + entry.name + "\": ", groupIssues);
+        }
         event->groups.push_back(parsed);
         group = &event->groups.back();
         warnedNestedGroup = false;
@@ -573,6 +654,8 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
       if (group != nullptr) addLayer(layout, entry, group->layers, layerSlugs);
       else addLayer(layout, entry, event->layers, layerSlugs);
     }
+
+    if (event != nullptr) finalizeEventParameters(*event, layout);
 
     if (bank.events.empty()) {
       layout.warnings.push_back("bank \"" + bank.name + "\" contains no event folders");

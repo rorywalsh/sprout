@@ -68,6 +68,8 @@ struct TrackSnapshot {
   std::string fxSpec;
   /** Custom extension FX chain (`SPROUT_EXT_FX`) authored on an event/group folder. */
   std::string extFxSpec;
+  /** Typed runtime parameters (`SPROUT_PARAMS`) on a bank/event/group folder. */
+  std::string paramsSpec;
   /** Stable event slug, or empty when the project has not been prepared yet. */
   std::string eventSlug;
   /** Stable layer id/slug, or empty when the project has not been prepared yet. */
@@ -139,11 +141,15 @@ using LayoutFx = metadata::FxSpec;
 /** One custom extension FX on an event or group (EXP-33). */
 using LayoutExtFx = metadata::ExtFxSpec;
 
+/** One typed runtime parameter from SPROUT_PARAMS (PAR-1…PAR-11). */
+using LayoutParameter = metadata::ParameterSpec;
+
 struct LayoutGroup {
   std::string id;
   std::string name;
   std::vector<LayoutFx> fx;
   std::vector<LayoutExtFx> extFx;
+  std::vector<LayoutParameter> parameters;
   std::vector<LayoutLayer> layers;
   /** Project track index of the group folder; -1 when unavailable. */
   int trackIndex = -1;
@@ -172,6 +178,7 @@ struct LayoutEvent {
   std::vector<LayoutGroup> groups;
   std::vector<LayoutFx> fx;
   std::vector<LayoutExtFx> extFx;
+  std::vector<LayoutParameter> parameters;
   /** Project track index of the event folder; -1 when unavailable. */
   int trackIndex = -1;
 };
@@ -182,6 +189,8 @@ struct LayoutBank {
   std::string name;
   /** Bank-scoped parameters that have a v1 property target. */
   std::map<std::string, double> parameters;
+  /** Typed bank parameters from SPROUT_PARAMS. */
+  std::vector<LayoutParameter> parameterSpecs;
   std::vector<LayoutEvent> events;
 };
 

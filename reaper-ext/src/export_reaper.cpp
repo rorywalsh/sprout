@@ -178,6 +178,47 @@ std::filesystem::path targetCapabilitiesConfigPath() {
   return {};
 }
 
+std::string stripQuotes(std::string value) {
+  value = trimText(value);
+  if (value.size() >= 2 &&
+      ((value.front() == '"' && value.back() == '"') ||
+       (value.front() == '\'' && value.back() == '\''))) {
+    value = value.substr(1, value.size() - 2);
+  }
+  return trimText(value);
+}
+
+std::filesystem::path resolveUserPath(const std::string& text,
+                                      std::vector<std::string>* tried = nullptr) {
+  std::string expanded = text;
+  if (!expanded.empty() && expanded.front() == '~') {
+    const char* home = std::getenv("HOME");
+    if (home != nullptr && home[0] != '\0') {
+      expanded = std::string(home) + expanded.substr(1);
+    }
+  }
+
+  const std::filesystem::path input(expanded);
+  if (input.is_absolute()) return input;
+
+  std::vector<std::filesystem::path> candidates;
+  candidates.push_back(std::filesystem::current_path() / input);
+  candidates.push_back(defaultExportRoot() / input);
+  const std::filesystem::path sproutDirectory =
+      targetCapabilitiesConfigPath().parent_path();
+  if (!sproutDirectory.empty()) candidates.push_back(sproutDirectory / input);
+
+  for (const auto& candidate : candidates) {
+    std::error_code code;
+    if (std::filesystem::is_regular_file(candidate, code)) {
+      return std::filesystem::absolute(candidate, code);
+    }
+    if (tried != nullptr) tried->push_back(candidate.string());
+  }
+  return sproutDirectory.empty() ? candidates.front()
+                                 : sproutDirectory / input;
+}
+
 #ifdef _WIN32
 /** Native Windows folder picker, used when REAPER has no GetUserFileName. */
 std::string chooseFolderNative(const std::string& title) {
@@ -501,16 +542,21 @@ bool stageFxVariation(const layout::LayoutVariation& variation,
 }  // namespace
 
 std::string targetCapabilitiesPath() {
+  std::string stored;
   if (const char* environment = std::getenv("SPROUT_TARGET_CAPABILITIES")) {
-    if (environment[0] != '\0') return environment;
+    if (environment[0] != '\0') stored = environment;
   }
-  const std::filesystem::path config = targetCapabilitiesConfigPath();
-  if (config.empty()) return {};
-  std::ifstream stream(config);
-  if (!stream) return {};
-  std::string line;
-  std::getline(stream, line);
-  return trimText(line);
+  if (stored.empty()) {
+    const std::filesystem::path config = targetCapabilitiesConfigPath();
+    if (config.empty()) return {};
+    std::ifstream stream(config);
+    if (!stream) return {};
+    std::string line;
+    std::getline(stream, line);
+    stored = trimText(line);
+  }
+  if (stored.empty()) return {};
+  return resolveUserPath(stored).string();
 }
 
 ExportResult setTargetCapabilitiesInteractive() {
@@ -527,9 +573,9 @@ ExportResult setTargetCapabilitiesInteractive() {
     return {true, "Sprout: target capabilities unchanged."};
   }
 
-  const std::string path = trimText(buffer);
+  const std::string input = stripQuotes(buffer);
   const std::filesystem::path config = targetCapabilitiesConfigPath();
-  if (path.empty()) {
+  if (input.empty()) {
     if (!config.empty()) {
       std::error_code code;
       std::filesystem::remove(config, code);
@@ -537,9 +583,21 @@ ExportResult setTargetCapabilitiesInteractive() {
     return {true, "Sprout: target capabilities cleared."};
   }
 
+  std::vector<std::string> tried;
+  const std::filesystem::path resolved = resolveUserPath(input, &tried);
   std::error_code code;
-  if (!std::filesystem::is_regular_file(path, code)) {
-    return {false, "Sprout: target capabilities file not found: " + path};
+  if (!std::filesystem::is_regular_file(resolved, code)) {
+    std::string message =
+        "Sprout: target capabilities file not found: " + resolved.string();
+    if (!tried.empty()) {
+      message += " (tried ";
+      for (std::size_t index = 0; index < tried.size(); index += 1) {
+        if (index > 0) message += ", ";
+        message += tried[index];
+      }
+      message += ")";
+    }
+    return {false, message};
   }
   if (config.empty()) {
     return {false, "Sprout: no per-user Sprout directory for the target setting."};
@@ -549,11 +607,11 @@ ExportResult setTargetCapabilitiesInteractive() {
   if (!stream) {
     return {false, "Sprout: could not write " + config.string()};
   }
-  stream << path << '\n';
+  stream << resolved.string() << '\n';
   if (!stream) {
     return {false, "Sprout: failed while writing " + config.string()};
   }
-  return {true, "Sprout: target capabilities set to " + path + "."};
+  return {true, "Sprout: target capabilities set to " + resolved.string() + "."};
 }
 
 StagingResult stageBank(const layout::ProjectLayout& projectLayout, int bankOrdinal,

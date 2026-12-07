@@ -6,6 +6,7 @@
 
 #include "Engine.h"
 #include "lattice/LatticeProcessor.h"
+#include "provider/ProviderRegistry.h"
 
 class SproutPreviewProcessor : public lattice::Processor {
  public:
@@ -29,7 +30,13 @@ class SproutPreviewProcessor : public lattice::Processor {
   void watchSession(std::stop_token token);
   std::string sessionPath() const;
   void sendStatus(const std::string& log = {});
+  void checkProviderRequirements(const std::string& path);
 
+  // Scanned once when the plugin instance is created: no hot reload (PRV-3).
+  // The registry is not internally synchronised; the webview and session
+  // watcher both use it, so calls are serialised here.
+  sprout::preview::ProviderRegistry providerRegistry_;
+  std::mutex providerMutex_;
   sprout::preview::PreviewEngine engine_;
   std::mutex stateMutex_;
   std::string bundlePath_;

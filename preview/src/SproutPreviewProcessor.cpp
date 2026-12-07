@@ -103,8 +103,27 @@ void SproutPreviewProcessor::loadBundle(const std::string& path) {
     std::lock_guard<std::mutex> lock(stateMutex_);
     bundlePath_ = path;
   }
+  checkProviderRequirements(path);
   trace("loadBundle ok: " + path);
   sendStatus("Loaded " + path);
+}
+
+void SproutPreviewProcessor::checkProviderRequirements(const std::string& path) {
+  std::vector<sprout::preview::ProviderRequirement> requirements;
+  std::string error;
+  if (!sprout::preview::collectProviderRequirements(path, requirements, error)) {
+    trace("provider requirements unavailable: " + error);
+    return;
+  }
+
+  std::lock_guard<std::mutex> lock(providerMutex_);
+  for (const auto& requirement : requirements) {
+    std::string providerError;
+    if (!providerRegistry_.resolve(requirement.id, providerError)) {
+      trace("provider unavailable (" + requirement.context + "): " +
+            providerError);
+    }
+  }
 }
 
 std::string SproutPreviewProcessor::sessionPath() const {
@@ -161,6 +180,7 @@ bool SproutPreviewProcessor::loadSessionIfPresent(std::string* log,
     std::lock_guard<std::mutex> lock(stateMutex_);
     bundlePath_ = bankPath;
   }
+  checkProviderRequirements(bankPath);
 
   const auto foundPlaying = session.find("startPlaying");
   const bool startPlaying = foundPlaying != session.end() &&
@@ -215,6 +235,14 @@ void SproutPreviewProcessor::sendStatus(const std::string& log) {
   message["data"] = status;
   message["data"]["bundle"] =
       currentBundle.empty() ? message["data"].value("bundle", "") : currentBundle;
+  {
+    std::lock_guard<std::mutex> lock(providerMutex_);
+    message["data"]["providers"] = providerRegistry_.capabilitiesJson();
+    message["data"]["providerIssues"] = providerRegistry_.issuesJson();
+    message["data"]["providerRegistry"] = {
+        {"version", providerRegistry_.snapshotVersion()},
+        {"hash", providerRegistry_.snapshotHash()}};
+  }
   message["log"] = log;
   sendWebViewMessage(std::move(message));
 }

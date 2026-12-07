@@ -183,6 +183,11 @@ version, content hash, channels and public parameters (`PRV-1`, `PRV-2`). The ba
 provider id and declared values. Load only providers from the explicit local registry, verify the
 hash and ABI, and report missing/mismatched providers as diagnostics (`PRV-3`).
 
+Scan the registry once when the runtime instance is created and verify each manifest's platform
+binary hash without executing it. Open a library only when a bank actually references that provider,
+then probe `sprout_provider_abi_version` before the first `create`. Never load or unload a provider
+from the audio thread, and never hot-reload in v1: adding a package requires reinstantiation.
+
 The manifest formats are vendored as
 [`schema/provider.schema.json`](../schema/provider.schema.json) and
 [`schema/capabilities.schema.json`](../schema/capabilities.schema.json), with examples under

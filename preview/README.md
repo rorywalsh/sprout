@@ -18,9 +18,11 @@ the UI; all audio is rendered natively by the plugin.
 - Applies layer and group gain, layer pan and source offset/playrate.
 - Segment loop and crossfade playback; the session can select the start segment.
 - Webview event list, segment jump buttons and a log.
+- Provider registry: scans local packages at instantiation, verifies hashes,
+  lazily loads referenced libraries and probes the native ABI.
 
 Not yet: MP3 decoding, layer/group FX, playlists, scatter, parameters, envelopes,
-host transport sync, ARA, and a native file picker.
+generator playback, host transport sync, ARA, and a native file picker.
 
 Ogg Vorbis decoding uses the public-domain `stb_vorbis` library.
 
@@ -54,6 +56,32 @@ The preview bank references the original media, so it normalises segment times t
 the first audio file the runtime reads (including the item's source offset). Item
 gain/pan, playrate and additional layers are not applied yet; those remain part of
 the full runtime work.
+
+## Providers
+
+Native effect and source packages are read from an explicit local registry; the
+bank only carries stable provider ids and public parameter values. At plugin
+instantiation the registry scans:
+
+1. each directory in `SPROUT_PROVIDER_PATH` (path-separated with `:` on macOS
+   and Linux, `;` on Windows);
+2. the per-user directory: `~/Library/Application Support/Sprout/providers` on
+   macOS, `%APPDATA%\Sprout\providers` on Windows, and
+   `$XDG_DATA_HOME/sprout/providers` (or `~/.local/share/sprout/providers`) on
+   Linux.
+
+Each package directory contains a `provider.json` and the binaries it declares.
+Scanning reads manifests and verifies the current platform binary's SHA-256; it
+never executes provider code. Only providers referenced by a loaded bank are
+lazily opened, then the ABI is probed before use. Missing, unsupported,
+hash-mismatched and version-mismatched providers are reported in the status
+payload (`providerIssues`) and never crash audio.
+
+There is no hot reload in v1: add a package, then reinstantiate the plugin (or
+reopen the host project) to pick it up. `ProviderRegistry::rescan()` exists for
+UI-only callers and drops cached library handles. Provider directories and
+manifests are documented in [`sdk/README.md`](../sdk/README.md) and
+[`docs/implementer-guide.md`](../docs/implementer-guide.md).
 
 ## Build
 
@@ -110,7 +138,10 @@ empty track, put a silent item on the track or enable input monitoring.
 | `src/Engine.*` | Bank loading, segment transport and multi-layer crossfade mixer |
 | `src/AudioFile.*` | WAV/Vorbis decoder dispatch |
 | `src/Wav.*` | Minimal PCM/float WAV reader |
+| `src/provider/ProviderRegistry.*` | Manifest scan, hash/ABI checks and lazy loading |
+| `src/provider/Sha256.*` | SHA-256 for provider content hashes |
+| `src/provider/SharedLibrary.*` | Platform dynamic-library wrapper |
 | `src/third_party/stb_vorbis.c` | Public-domain Ogg Vorbis decoder |
 | `src/SproutPreviewProcessor.*` | Lattice processor, webview messages and state |
 | `src/html/` | Webview UI |
-| `tests/` | Headless runtime checks against the `segment-jump` fixture |
+| `tests/` | Headless runtime checks and provider registry tests |

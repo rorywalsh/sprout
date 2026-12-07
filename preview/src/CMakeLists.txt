@@ -9,12 +9,22 @@ add_library(sprout_preview_core STATIC
   Engine.h
   Wav.cpp
   Wav.h
+  provider/ProviderRegistry.cpp
+  provider/ProviderRegistry.h
+  provider/Sha256.cpp
+  provider/Sha256.h
+  provider/SharedLibrary.cpp
+  provider/SharedLibrary.h
   third_party/stb_vorbis.c
 )
 target_include_directories(sprout_preview_core PUBLIC
   ${LATTICE_INCLUDE_DIRS}
   ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../sdk/include
 )
+if(NOT WIN32)
+  target_link_libraries(sprout_preview_core PUBLIC ${CMAKE_DL_LIBS})
+endif()
 target_compile_features(sprout_preview_core PUBLIC cxx_std_20)
 if(TARGET nlohmann_json::nlohmann_json)
   target_link_libraries(sprout_preview_core PUBLIC nlohmann_json::nlohmann_json)

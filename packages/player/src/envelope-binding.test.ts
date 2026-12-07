@@ -15,11 +15,11 @@ const loader: AudioLoader = {
 const target = { scope: 'layer' as const, layerId: 'lyr', property: 'gainDb' as const }
 
 describe('envelope bindings', () => {
-  it('applies a parameter-domain envelope to the layer gain (AC-26)', async () => {
+  it('applies a direct parameter value to the layer gain (AC-26)', async () => {
     const bank: Bank = {
       schemaVersion: '1.0.0',
-      bankId: 'bank_param_envelope',
-      name: 'Parameter envelope',
+      bankId: 'bank_param_direct',
+      name: 'Direct parameter',
       events: [
         {
           id: 'evt',
@@ -30,18 +30,10 @@ describe('envelope bindings', () => {
             {
               id: 'p',
               name: 'throttle',
-              defaultValue: 0.5,
-              min: 0,
-              max: 1,
+              defaultValue: -36,
+              min: -36,
+              max: 0,
               target,
-              envelope: {
-                enabled: true,
-                domain: 'parameter',
-                points: [
-                  { x: 0, value: -36 },
-                  { x: 1, value: 0, curve: 'smooth' },
-                ],
-              },
             },
           ],
         },
@@ -51,8 +43,8 @@ describe('envelope bindings', () => {
     const fake = new FakeAudioContext()
     const runtime = await createRuntime(asAudioContext(fake), bank, { loader })
     runtime.trigger('evt', 0)
-    runtime.setParameter('throttle', 0.5)
-    runtime.setParameter('throttle', 1)
+    runtime.setParameter('throttle', -18)
+    runtime.setParameter('throttle', 0)
 
     const gains = fake.gains.flatMap((node) => node.gain.events)
     expect(

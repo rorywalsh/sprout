@@ -6,7 +6,7 @@
 export type EventType = 'action' | 'timeline'
 export type StealPolicy = 'oldest' | 'newest' | 'quietest' | 'reject'
 export type PlaylistMode = 'random' | 'shuffle' | 'round_robin' | 'concurrent'
-export type EnvelopeDomain = 'parameter' | 'timeline_seconds' | 'timeline_normalized'
+export type EnvelopeDomain = 'timeline_seconds' | 'timeline_normalized'
 export type EnvelopeCurve = 'linear' | 'step' | 'smooth' | 'exp'
 export type TargetScope = 'bank' | 'event' | 'layer' | 'group' | 'fx'
 export type FxType =
@@ -54,7 +54,10 @@ export interface Envelope {
 
 export interface ParameterTarget {
   scope: TargetScope
-  property: PropertyName
+  /** Core property from `schema/properties.json`; mutually exclusive with providerParam. */
+  property?: PropertyName
+  /** Provider-owned parameter id, normalized 0..1; mutually exclusive with property. */
+  providerParam?: string
   layerId?: string
   groupId?: string
   fxId?: string
@@ -67,7 +70,6 @@ export interface Parameter {
   defaultValue: number
   min: number
   max: number
-  unit?: string
   target?: ParameterTarget
   envelope?: Envelope
   extensions?: Extensions
@@ -111,6 +113,13 @@ export interface Scatter {
   pitchRandomSemitones?: number
 }
 
+/** Provider-backed procedural source (SRC-1…SRC-6). */
+export interface Generator {
+  provider: string
+  /** Declared public provider parameters, normalized 0..1. */
+  params?: Record<string, number>
+}
+
 export interface FxProcessor {
   id: string
   type: FxType
@@ -128,7 +137,7 @@ export interface Group {
   extensions?: Extensions
 }
 
-/** Exactly one of `audio`, `playlist` or `scatter` is present (LAY-2). */
+/** Exactly one of `audio`, `playlist`, `scatter` or `generator` is present (LAY-2). */
 export interface Layer {
   id: string
   name?: string
@@ -143,6 +152,7 @@ export interface Layer {
   audio?: string
   playlist?: Playlist
   scatter?: Scatter
+  generator?: Generator
   extensions?: Extensions
 }
 

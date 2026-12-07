@@ -99,7 +99,7 @@ const timelineBank = {
           target: { scope: 'layer', layerId: 'lyr_rain', property: 'spawnRate' },
           envelope: {
             enabled: true,
-            domain: 'parameter',
+            domain: 'timeline_seconds',
             points: [
               { x: 0, value: 0 },
               { x: 1, value: 12, curve: 'smooth' },
@@ -128,6 +128,95 @@ describe('audio-bank.schema.json', () => {
     const ok = validate(timelineBank)
     expect(validate.errors ?? []).toEqual([])
     expect(ok).toBe(true)
+  })
+
+  it('accepts a provider parameter target and an action generator layer', () => {
+    const validate = createValidator()
+    const bank = {
+      schemaVersion: '1.0.0',
+      bankId: 'bank_provider',
+      name: 'Provider bank',
+      events: [
+        {
+          id: 'evt_donkey',
+          name: 'Donkey',
+          type: 'action',
+          layers: [
+            {
+              id: 'lyr_donkey',
+              generator: { provider: 'cats.donkey', params: { pitch: 0.5 } },
+            },
+          ],
+          extensions: {
+            cats: {
+              fx: [{ id: 'fx_tape', provider: 'cats.tape', params: { drive: 0.4 } }],
+            },
+          },
+          parameters: [
+            {
+              id: 'par_pitch',
+              name: 'pitch',
+              defaultValue: 0.5,
+              min: 0,
+              max: 1,
+              target: { scope: 'layer', layerId: 'lyr_donkey', providerParam: 'pitch' },
+            },
+            {
+              id: 'par_drive',
+              name: 'drive',
+              defaultValue: 0.4,
+              min: 0,
+              max: 1,
+              target: { scope: 'fx', groupId: 'master', fxId: 'fx_tape', providerParam: 'drive' },
+            },
+          ],
+        },
+      ],
+    }
+
+    const ok = validate(bank)
+    expect(validate.errors ?? []).toEqual([])
+    expect(ok).toBe(true)
+  })
+
+  it('rejects parameter-domain envelopes and property/providerParam together', () => {
+    const validate = createValidator()
+    const bank = {
+      schemaVersion: '1.0.0',
+      bankId: 'bank_bad_parameter',
+      name: 'Bad parameter bank',
+      events: [
+        {
+          id: 'evt',
+          name: 'Event',
+          type: 'action',
+          layers: [{ id: 'lyr', audio: 'audio/a.wav' }],
+          parameters: [
+            {
+              id: 'p',
+              name: 'level',
+              defaultValue: 0,
+              min: -96,
+              max: 24,
+              target: {
+                scope: 'layer',
+                layerId: 'lyr',
+                property: 'gainDb',
+                providerParam: 'level',
+              },
+              envelope: {
+                enabled: true,
+                domain: 'parameter',
+                points: [{ x: 0, value: 0 }],
+              },
+            },
+          ],
+        },
+      ],
+    }
+
+    expect(validate(bank)).toBe(false)
+    expect(validate.errors?.length ?? 0).toBeGreaterThan(0)
   })
 
   it('rejects unknown properties (BANK-7)', () => {

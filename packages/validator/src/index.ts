@@ -66,6 +66,13 @@ export {
   validateSemantics,
 } from './semantic.js'
 export { validateWarnings } from './warnings.js'
-export { createBankValidator, loadBankSchema } from './schema.js'
+export {
+  createBankValidator,
+  createCapabilitiesValidator,
+  createProviderValidator,
+  loadBankSchema,
+  loadCapabilitiesSchema,
+  loadProviderSchema,
+} from './schema.js'
 export { validateStructure } from './structural.js'
 export type { StructuralOptions } from './structural.js'

@@ -5,7 +5,7 @@ import { evaluateEnvelope } from './envelope.js'
 
 const envelope = (
   points: Envelope['points'],
-  domain: Envelope['domain'] = 'parameter',
+  domain: Envelope['domain'] = 'timeline_seconds',
 ): Envelope => ({
   enabled: true,
   domain,

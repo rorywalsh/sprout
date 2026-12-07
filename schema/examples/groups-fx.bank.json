@@ -42,7 +42,6 @@
           "defaultValue": 800,
           "min": 120,
           "max": 12000,
-          "unit": "hz",
           "target": {
             "scope": "fx",
             "groupId": "grp_body",
@@ -56,7 +55,6 @@
           "defaultValue": -2,
           "min": -24,
           "max": 6,
-          "unit": "dB",
           "target": { "scope": "group", "groupId": "grp_body", "property": "gainDb" }
         }
       ]

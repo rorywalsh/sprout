@@ -54,6 +54,13 @@ window.SPROUT_SCHEMA = {
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
       "description": "Stable identifier, preserved across renames (BANK-9)."
     },
+    "ProviderId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_.-]*$",
+      "description": "Stable provider identifier from the local provider registry; never a path or binary name (EXP-33, PRV-1)."
+    },
     "ParameterName": {
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
@@ -76,7 +83,7 @@ window.SPROUT_SCHEMA = {
     "Parameter": {
       "type": "object",
       "additionalProperties": false,
-      "$comment": "defaultValue must lie inside [min, max] and names must be unique per scope; both are semantic rules (PAR-1, PAR-3).",
+      "$comment": "defaultValue must lie inside [min, max] and names must be unique per scope; both are semantic rules (PAR-1, PAR-3). Core-property targets use the property's unit from properties.json; providerParam targets are normalized 0..1 (PAR-15, PAR-16).",
       "required": ["id", "name", "defaultValue", "min", "max"],
       "properties": {
         "id": {
@@ -98,10 +105,6 @@ window.SPROUT_SCHEMA = {
         "max": {
           "type": "number"
         },
-        "unit": {
-          "type": "string",
-          "minLength": 1
-        },
         "target": {
           "$ref": "#/$defs/ParameterTarget"
         },
@@ -116,8 +119,8 @@ window.SPROUT_SCHEMA = {
     "ParameterTarget": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Audio property driven by this parameter (PAR-6, PROP-2).",
-      "required": ["scope", "property"],
+      "description": "Audio property or provider parameter driven by this parameter (PAR-6, PAR-15).",
+      "required": ["scope"],
       "properties": {
         "scope": {
           "enum": ["bank", "event", "layer", "group", "fx"],
@@ -141,7 +144,11 @@ window.SPROUT_SCHEMA = {
             "feedback",
             "mix"
           ],
-          "description": "Property from the normative vocabulary in schema/properties.json (PROP-1)."
+          "description": "Core property from the normative vocabulary in schema/properties.json (PROP-1). Mutually exclusive with providerParam."
+        },
+        "providerParam": {
+          "$ref": "#/$defs/ParameterName",
+          "description": "Provider-owned parameter id declared by the provider manifest (PRV-2). Mutually exclusive with property and normalized 0..1."
         },
         "layerId": {
           "$ref": "#/$defs/Id"
@@ -153,6 +160,14 @@ window.SPROUT_SCHEMA = {
           "$ref": "#/$defs/Id"
         }
       },
+      "oneOf": [
+        {
+          "required": ["property"]
+        },
+        {
+          "required": ["providerParam"]
+        }
+      ],
       "allOf": [
         {
           "if": {
@@ -192,6 +207,18 @@ window.SPROUT_SCHEMA = {
           "then": {
             "required": ["groupId", "fxId"]
           }
+        },
+        {
+          "if": {
+            "required": ["providerParam"]
+          },
+          "then": {
+            "properties": {
+              "scope": {
+                "enum": ["layer", "fx"]
+              }
+            }
+          }
         }
       ]
     },
@@ -205,7 +232,7 @@ window.SPROUT_SCHEMA = {
           "type": "boolean"
         },
         "domain": {
-          "enum": ["parameter", "timeline_seconds", "timeline_normalized"],
+          "enum": ["timeline_seconds", "timeline_normalized"],
           "default": "timeline_normalized",
           "description": "How point x values are interpreted (ENV-1)."
         },
@@ -229,7 +256,7 @@ window.SPROUT_SCHEMA = {
         },
         "value": {
           "type": "number",
-          "description": "Output value in the target property's unit."
+          "description": "Output value in the target property's unit, or normalized 0..1 for providerParam targets (ENV-6)."
         },
         "curve": {
           "enum": ["linear", "step", "smooth", "exp"],
@@ -420,10 +447,31 @@ window.SPROUT_SCHEMA = {
         }
       }
     },
+    "Generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A provider-backed procedural source (SRC-1…SRC-6).",
+      "required": ["provider"],
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/ProviderId"
+        },
+        "params": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "description": "Declared public provider parameters, normalized 0..1 (PAR-16, PRV-2)."
+        }
+      }
+    },
     "Layer": {
       "type": "object",
       "additionalProperties": false,
-      "$comment": "Exactly one of audio, playlist or scatter must be present (LAY-2). A scatter layer additionally requires a finite duration.",
+      "$comment": "Exactly one of audio, playlist, scatter or generator must be present (LAY-2). A scatter layer additionally requires a finite duration. Generator layers are action-only in v1 (SRC-2).",
       "required": ["id"],
       "properties": {
         "id": {
@@ -488,6 +536,9 @@ window.SPROUT_SCHEMA = {
         "scatter": {
           "$ref": "#/$defs/Scatter"
         },
+        "generator": {
+          "$ref": "#/$defs/Generator"
+        },
         "extensions": {
           "$ref": "#/$defs/Extensions"
         }
@@ -501,6 +552,9 @@ window.SPROUT_SCHEMA = {
         },
         {
           "required": ["scatter"]
+        },
+        {
+          "required": ["generator"]
         }
       ],
       "allOf": [

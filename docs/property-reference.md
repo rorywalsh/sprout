@@ -2,8 +2,9 @@
 
 <!-- Generated from schema/properties.json by scripts/generate-reference.mjs. Do not edit. -->
 
-Schema version 1.0.0. A parameter may only target a scope/property pair listed here;
-the validator rejects anything else (`PROP-1`, `PROP-2`).
+Schema version 1.0.0. A parameter may target a scope/property pair listed here, or a
+`providerParam` declared by a provider manifest (PAR-15); the core validator rejects any other
+core property (`PROP-1`, `PROP-2`).
 
 ## Parameter scopes
 
@@ -68,3 +69,5 @@ the validator rejects anything else (`PROP-1`, `PROP-2`).
 | `delay` | `timeMs`, `feedback`, `mix` | `timeMs` |
 
 FX parameter units and ranges come from the `fx` scope above.
+
+The standard FX profile is optional: a runtime may declare none, some or all of these types (`FX-7`).

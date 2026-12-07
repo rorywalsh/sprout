@@ -23,6 +23,7 @@ jobs:
       - run: pnpm build
       - run: pnpm test
       - run: pnpm schema:check
+      - run: pnpm manifests:check
       - run: pnpm docs:check
       - run: pnpm fixtures:validate
       - run: pnpm conformance

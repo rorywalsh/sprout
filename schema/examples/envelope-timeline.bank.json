@@ -34,7 +34,6 @@
           "defaultValue": 450,
           "min": 120,
           "max": 16000,
-          "unit": "hz",
           "target": {
             "scope": "fx",
             "groupId": "grp_bed",

@@ -1,0 +1,5 @@
+add_library(sprout_gain_effect SHARED GainEffect.cpp)
+
+target_link_libraries(sprout_gain_effect PRIVATE sprout_provider)
+target_compile_definitions(sprout_gain_effect PRIVATE SPROUT_PROVIDER_BUILD)
+set_target_properties(sprout_gain_effect PROPERTIES OUTPUT_NAME sprout_gain_effect)

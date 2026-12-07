@@ -92,12 +92,16 @@ Explicitly out of scope. Each is either deferred or belongs to a different layer
 | **Playlist** | A layer's pool of interchangeable variations plus the rule for choosing among them. |
 | **Variation** | One audio item inside a playlist or a scatter pool. |
 | **Scatter** | A layer mode that spawns variations over time while the playhead is inside the layer's span, with per-spawn timing and pan/gain/pitch randomisation. |
+| **Generator source** | A layer mode whose audio is produced at runtime by a registered provider (for example a procedural animal call) instead of a stored file. |
 | **Segment** | A named, contiguous time span of a timeline event. The unit of looping and branching. |
 | **Jump** | A host-requested move from the current segment to another, crossfading the two voices. |
-| **Parameter** | A named scalar a host can set at runtime (e.g. `throttle`), optionally mapped onto an audio property through an envelope. |
-| **Envelope** | A piecewise curve mapping a parameter value or a time position onto a property value. |
+| **Parameter** | A named scalar a host can set at runtime (e.g. `throttle`), bound to a core audio property or to a provider-owned parameter. |
+| **Envelope** | A piecewise curve mapping a time position onto a property value. |
 | **Group** | A sub-mix bus inside an event: its own gain, pan and FX chain. |
 | **FX chain** | An ordered list of processors applied to a group or to the event master. |
+| **Standard FX profile** | The named processor types in §6.9. A runtime may implement none, some or all; support is a declared capability. |
+| **Provider** | A versioned, content-hashed local implementation of an effect or generator source. The bank stores only its stable id and declared public values. |
+| **Capability manifest** | A runtime's declaration of codecs, standard FX types and provider ids; compared against a bank's requirements when a target is selected. |
 | **Extension block** | A namespaced, runtime-specific payload that core runtimes must ignore. |
 | **Cooldown** | A minimum time during which a playlist variation will not be chosen again. |
 | **Conformance** | Passing schema validation, semantic validation and the behavioural fixtures in §8. |
@@ -177,12 +181,12 @@ Three layers, strictly separated:
 | EVT-11 | `defaultCrossfadeSec` is the crossfade used by jumps that do not pass an override (JMP-2). |
 | EVT-12 | `edgeFadeSec` (0 … 0.1 s) is a short fade applied to the start and end of every voice, so that hard switches, truncations and stops cannot click. It is suspended for the duration of a jump crossfade, where JMP-2's ramps already shape the handover. |
 
-### 6.3 Layers, playlists and scatter (`LAY-*`, `PLA-*`, `SCT-*`)
+### 6.3 Layers, playlists, scatter and generator sources (`LAY-*`, `PLA-*`, `SCT-*`, `SRC-*`)
 
 | ID | Requirement |
 | :--- | :--- |
 | LAY-1 | Layers within an event are mixed concurrently. Layer time is **absolute on the event timeline**: a layer is audible only within `[startTime, startTime + duration)` of the event timeline; absent `duration`, until its audio ends. |
-| LAY-2 | A layer has exactly one of `audio` (single file), `playlist` (one variation per trigger) or `scatter` (variations spawned over time, §6.3). None or more than one is invalid. |
+| LAY-2 | A layer has exactly one of `audio` (single file), `playlist` (one variation per trigger), `scatter` (variations spawned over time, §6.3) or `generator` (runtime-produced source, §6.3). None or more than one is invalid. |
 | LAY-3 | When a voice enters the timeline at a segment start (the initial start, or a jump), layers whose span contains that point begin **partway into their source file** by `entryTime - layer.startTime`; layers that ended before the entry point are skipped; layers starting later begin when reached. |
 | LAY-4 | Per-layer `gainDb`, `pan`, `pitchSemitones` are applied at layer level, combined with the variation's own gain/pitch and the event-level values. |
 | LAY-5 | `pitchRandomSemitones` is symmetric (`±n`), `gainRandomDb` is downward-only (`0` to `-n`). Randomisation is sampled **once per voice start**, per layer, and the sampled values are stable for that voice's lifetime. |
@@ -217,32 +221,48 @@ them. Scatter is part of v1.0.0 (Q24): it adds a layer variant rather than a new
 | SCT-7 | The bank carries no position, emitter or listener data. Each spawn is an independent, addressable source with its own lifecycle, so a runtime may attach spatialisation or a game object to it. A 3D runtime may use `panSpread` as stereo width around the emitter or ignore it; per-spawn gain and pitch remain normative. |
 | SCT-8 | `spawnRate` is a layer property (§6.7), so a game parameter can thin or thicken a scatter at runtime without editing the timeline. Driving it to 0 silences the layer: no spawn is scheduled and preview realises no items (EXP-23). Intervals that elapsed while the rate was 0 are dropped, never fired retroactively, so enabling a scatter cannot produce a burst. That is the supported way to gate a scatter on a game parameter. The schedule stays anchored to the layer's timeline start, so gating changes density without restarting the phase (Q25). |
 
+**Generator sources (`SRC-*`).** A generator layer produces its audio at runtime through a registered
+provider instead of an audio file. This is how a procedural animal call, synth or physically modelled
+source can be authored and auditioned without firing up the game engine: the designer installs the
+same provider package the game uses.
+
+| ID | Requirement |
+| :--- | :--- |
+| SRC-1 | A generator layer is `{ "provider": "<stable id>", "params": { ... } }`. `provider` names a registered source provider; every value in `params` is a declared public provider parameter, normalized 0–1. A generator layer is mutually exclusive with `audio`, `playlist` and `scatter` (LAY-2). |
+| SRC-2 | In v1.0.0 a generator layer is permitted only in an `action` event and is one-shot. Each trigger creates an independent provider instance after the layer's `startTime`; the instance renders until it reports finished or the event instance stops. |
+| SRC-3 | The provider id resolves through the runtime's versioned, hash-pinned provider registry (PRV-1…PRV-3). The bank never contains a library path, binary name or opaque provider state. A missing or mismatched provider is an unsupported diagnostic in lenient mode and a load error in strict mode; it must never crash audio. |
+| SRC-4 | The runtime supplies a deterministic seed derived from the runtime seed, event id, layer id and trigger identity. A provider that uses randomness must derive it from that seed so preview and game repeat the same result for the same call schedule. |
+| SRC-5 | Generator output is treated like any other layer source: layer gain/pan/pitch, group routing, event gain/pan, edge fades, `maxVoices` and steal policy apply unchanged (LAY-4…LAY-7, GRP-3, EVT-6). |
+| SRC-6 | v1.0.0 defines no seeking into a generator, no looping of a generator and no offline baking. Those are deferred until the action-only runtime path is proven. Export writes the generator descriptor as a runtime source and produces no audio asset for that layer. |
+
 ### 6.4 Parameters (`PAR-*`)
 
 | ID | Requirement |
 | :--- | :--- |
-| PAR-1 | A parameter has `id`, `name`, `defaultValue`, `min`, `max`; optional `label`, `unit`, `target`, `envelope`. |
+| PAR-1 | A parameter has `id`, `name`, `defaultValue`, `min`, `max`; optional `label`, `target`, `envelope`. |
 | PAR-2 | `name` is the addressable key used by host code and game logic. It must match `[A-Za-z_][A-Za-z0-9_]{0,63}` so it can be mapped onto Csound channels, Web Audio node params and Unity property names without escaping. |
 | PAR-3 | Names are unique within a scope: bank parameters across the bank; event parameters across the owning event. An event parameter shadows a bank parameter of the same name within that event. |
 | PAR-4 | Parameters exist at bank scope (one value for the bank) and event scope (one value per instance). A parameter is not owned by a layer, group or FX unit; it only *targets* one. |
 | PAR-5 | Setting a parameter clamps to `[min, max]` and ignores non-finite values. An unknown name is a no-op plus a diagnostic; it must not throw or crash audio. |
-| PAR-6 | `target` names `scope` (`bank` \| `event` \| `layer` \| `group` \| `fx`), the required IDs for that scope, and a `property` restricted to the enumerated property set in §6.7. |
-| PAR-7 | At most one parameter may target a given `(scope, ownerId, property)` triple. Two parameters driving the same property is a validation error, not a last-writer-wins race. |
-| PAR-8 | When a parameter has no envelope, its value is applied directly in the target property's unit, so `min`/`max` must be expressed in that unit. When it has an envelope, that envelope performs the conversion from parameter value to property value. |
+| PAR-6 | `target` names `scope` (`bank` \| `event` \| `layer` \| `group` \| `fx`), the required owner IDs for that scope, and either `property` (a core property from §6.7) or `providerParam` (a provider-owned parameter). Exactly one of `property` and `providerParam` is present. |
+| PAR-7 | At most one parameter may target a given `(scope, ownerId, property-or-providerParam)` binding. Two parameters driving the same binding is a validation error, not a last-writer-wins race. |
+| PAR-8 | With no envelope, a parameter's value is applied directly. `property` targets use the property's unit and legal range; `providerParam` targets are normalized 0–1. A timeline envelope outputs values in the same unit or normalized range. |
 | PAR-9 | Parameter application **replaces** the static authored value of the target property; it does not add to it. |
 | PAR-10 | Value changes take effect within one audio block (≤ 10 ms at 48 kHz) and are smoothed over 5–20 ms to avoid zipper noise, except for `step` envelope curves, which are applied sample-adjacent. |
 | PAR-11 | Parameter values persist for the lifetime of their scope: bank values until the bank unloads, event values until the instance stops. A new instance starts at `defaultValue`. |
+| PAR-15 | `providerParam` is valid only for `scope` `fx` or `layer` and must name a parameter declared by the provider manifest that owns that FX processor or generator layer. The core validator cannot resolve provider manifests; a runtime reports an unknown provider parameter as unsupported. |
+| PAR-16 | Provider parameters are normalized 0–1. A parameter targeting a `providerParam` must use `min` and `max` inside that range, and `defaultValue` must lie between them. The provider performs any mapping to its internal units. |
 
 ### 6.5 Envelopes (`ENV-*`)
 
 | ID | Requirement |
 | :--- | :--- |
-| ENV-1 | An envelope has `enabled`, `domain` and at least one point. `domain` is `parameter` (x = parameter value), `timeline_seconds` (x = elapsed seconds) or `timeline_normalized` (x = elapsed / `duration`, 0..1). |
-| ENV-2 | Points must be strictly increasing in `x`. For `timeline_normalized`, `x` must lie inside 0..1; for `parameter`, inside `[min, max]`. Violations are validation errors. |
+| ENV-1 | An envelope has `enabled`, `domain` and at least one point. `domain` is `timeline_seconds` (x = elapsed seconds) or `timeline_normalized` (x = elapsed / `duration`, 0..1). Parameter-domain envelopes are not part of v1. |
+| ENV-2 | Points must be strictly increasing in `x`. For `timeline_normalized`, `x` must lie inside 0..1; for `timeline_seconds`, `x` must be non-negative. Violations are validation errors. |
 | ENV-3 | Interpolation uses the curve of the **left** point of the interval: `linear`, `step`, `smooth` (smoothstep, `3t²-2t³`) and `exp`. `exp` requires both endpoint values > 0 and falls back to `linear` with a warning otherwise. |
 | ENV-4 | Timeline envelopes are evaluated against the instance's monotonic elapsed time, not against the wrapped playhead, so loops and backwards jumps do not rewind an envelope. The alternative — automation that repeats per segment pass — is Q5; if adopted it is an additive `scope` field, not a change to this rule. |
 | ENV-5 | Outside the point range, the envelope holds the first or last value. A disabled envelope means "no automation"; the target keeps its authored value. |
-| ENV-6 | An envelope's output is clamped to the target property's legal range (§6.7); the parameter's own `[min, max]` does not clamp the output. |
+| ENV-6 | An envelope's output is clamped to the target's legal range: the property range in §6.7 for `property` targets, or 0..1 for `providerParam` targets. The parameter's own `[min, max]` does not clamp the output. |
 
 ### 6.6 Events and parameters together
 
@@ -255,7 +275,9 @@ them. Scatter is part of v1.0.0 (Q24): it adds a layer variant rather than a new
 ### 6.7 Property vocabulary (`PROP-*`)
 
 The `property` field is not free text. This table is normative for v1 and is the single source for
-validation and for runtime binding.
+validation and for runtime binding. Units and ranges in this table are semantic for core properties;
+the `Parameter` object no longer carries a separate `unit` field. Provider-owned parameters are not
+listed here: they are declared by the provider manifest and addressed with `providerParam` (PAR-15).
 
 | Scope | Property | Unit | Legal range |
 | :--- | :--- | :--- | :--- |
@@ -273,9 +295,11 @@ validation and for runtime binding.
 
 | ID | Requirement |
 | :--- | :--- |
-| PROP-1 | A property outside this table is a validation error, not a runtime surprise. |
+| PROP-1 | A `property` outside this table is a validation error, not a runtime surprise. |
 | PROP-2 | Every scope requires the corresponding owner ID except `bank`: `layer` → `layerId`, `group` → `groupId`, `fx` → `groupId` (or the reserved master ID `master`) and `fxId`. |
 | PROP-3 | Adding a property or FX type is a **minor** schema change; removing or retyping one is major. |
+| PROP-4 | Provider parameters are not core properties. They are addressed with `providerParam`, validated against the provider manifest, and always normalized 0–1. |
+| PROP-5 | Standard FX support is optional (FX-4, FX-7). A bank using a standard property declares a capability dependency; a runtime that does not implement that type reports it unsupported. |
 
 ### 6.8 Segments, loops and jumps (`SEG-*`, `JMP-*`)
 
@@ -337,12 +361,14 @@ flowchart LR
 
 | ID | Requirement |
 | :--- | :--- |
-| FX-1 | v1 processor `type` values: `gain`, `lowpass`, `highpass`, `bandpass`, `peaking`, `lowshelf`, `highshelf`, `compressor`, `delay`. |
+| FX-1 | The v1 **standard FX vocabulary** is `gain`, `lowpass`, `highpass`, `bandpass`, `peaking`, `lowshelf`, `highshelf`, `compressor`, `delay`. These names and their parameters are standardized, but a runtime is not required to implement all of them. |
 | FX-2 | Each processor has `id` (unique within the event), `type`, optional `bypass` (default false) and a `params` object restricted to the type's parameters. |
 | FX-3 | Normative parameters per type: filters — `cutoffHz`, `q`, `gainDb` (shelves/peaking only); `gain` — `gainDb`; `compressor` — `thresholdDb`, `ratio`, `attackMs`, `releaseMs`, `kneeDb`; `delay` — `timeMs`, `feedback`, `mix`. |
-| FX-4 | A runtime must declare which processor types it supports. An unsupported type is a load error in strict mode and a bypassed processor with a warning in lenient mode. Silent ignoring is forbidden. |
-| FX-5 | Parameters targeting `fx` resolve to a specific processor instance and property; if the processor is bypassed or unsupported, the parameter write is a no-op with a diagnostic. |
+| FX-4 | A runtime must declare which standard processor types it supports. A runtime may support **none**. An unsupported type is a load error in strict mode and a bypassed processor with a warning in lenient mode. Silent ignoring is forbidden. |
+| FX-5 | Parameters targeting `fx` resolve to a specific processor instance and binding (`property` for standard FX, `providerParam` for extension FX); if the processor is bypassed or unsupported, the parameter write is a no-op with a diagnostic. |
 | FX-6 | Reverb is not a processor type in v1. `reverbSend` (bank scope) is a runtime-provided send whose implementation is runtime-defined. |
+| FX-7 | Standard FX are an **optional capability profile**. A zero-FX runtime is valid for the media/codec profile and links no standard-FX implementation. A bank that uses a standard type simply requires a target runtime that declares it. |
+| FX-8 | Custom engine effects are provider-backed extension FX (EXP-33, PRV-1…PRV-3). Their public parameters are provider-owned, normalized 0–1, and addressed with `providerParam`; they never appear in the standard property vocabulary. |
 
 ### 6.10 Authoring, banks and export (`EXP-*`)
 
@@ -353,34 +379,38 @@ flowchart LR
 | EXP-3 | Bank and event identity are generated stable IDs stored in track extension state, never derived from names. Renaming a bank, track or item never changes an exported ID. |
 | EXP-4 | REAPER regions map to segments; regions are the only source of segment times. A region's loop flag maps to `segment.loop`, and the inspector sets the start segment. v1.0.0 has no transition editor. |
 | EXP-5 | The inspector writes the same canonical values the exporter emits; there is no second, hidden representation. Hand-edited metadata is validated on load and reported, not silently repaired. |
-| EXP-6 | Export prompts for a destination root, then for each selected bank bounces every layer source and playlist variation and writes one bundle (BANK-1 … BANK-6) under `<destination>/<bank-slug>/`. The audio format is selectable: WAV 48 kHz / 24-bit by default, or a compressed codec from BANK-10. |
+| EXP-6 | Export prompts for a destination root, then for each selected bank bounces every audio layer source and playlist variation and writes one bundle (BANK-1 … BANK-6) under `<destination>/<bank-slug>/`. Generator layers are written as runtime source descriptors and produce no audio asset (SRC-6). The audio format is selectable: WAV 48 kHz / 24-bit by default, or a compressed codec from BANK-10. |
 | EXP-7 | Export is **all-or-nothing across the export set**: every selected bank is rendered and validated in staging, then all banks are swapped into place together. A failure in any bank leaves every previous bundle intact and reports which requirement failed. |
 | EXP-8 | Export output is byte-identical for identical project state and settings, including audio, for every bank in the set. |
 | EXP-9 | Within a bank, rendered file names are derived from stable slugs (`audio/<event>__<layer>__<variation>.<ext>`), collision-checked before rendering and case-insensitively unique (BANK-6). Bank slugs are unique across the destination. |
 | EXP-10 | Identical source audio reached from multiple layers **within one bank** may be rendered once and referenced twice; the exporter reports per-bank size and duplicate savings. Bundles are self-contained, so cross-bank duplicates are rendered in each bank and reported as a set-level cost. |
-| EXP-11 | FX on layer tracks, items and takes are **baked into the bounce**. FX on event and group folder tracks are declarative bank FX: they are serialised into the manifest and bypassed while rendering, so an effect is never applied twice. A folder FX must resolve to a supported core processor or a registered extension FX; otherwise export blocks with a named error. The export report lists both baked and bank FX. |
+| EXP-11 | FX on layer tracks, items and takes are **baked into the bounce**. FX on event and group folder tracks are declarative bank FX: they are serialised into the manifest and bypassed while rendering, so an effect is never applied twice. A folder FX must resolve to a supported standard processor or a registered extension FX; otherwise export blocks with a named error. The export report lists both baked and bank FX. |
 | EXP-12 | Export refuses to run when semantic validation fails, and lists every problem with track, region, marker and plain-language guidance. Structural problems must be fixable without reading JSON. |
 | EXP-13 | Export never writes into a bank directory that contains a previous Sprout bundle unless the designer confirms replacement, and never deletes unrelated files in the destination. |
 | EXP-14 | The export report records tool version, destination, audio format, per-bank event/layer/variation counts, voice budget, size, duplicate savings, every validation warning, and set totals across banks. This is the only place provenance is kept (BANK-3). |
 | EXP-15 | The extension previews events. Preview is a **tool feature only**: it adds no fields to the bank and stores no state in it. The bank never describes how a preview should look or sound. |
-| EXP-16 | Preview capability follows the event type. Action events, and timeline events without jumps or automated parameters, are previewed with REAPER's normal transport — position the cursor, loop a region for a segment, play. Timeline events with jumps or parameter automation use the extension's preview engine, which evaluates the same segment, loop and jump rules as the exported bank and exposes live parameter values. Scatter layers are realised (EXP-23), because their content is generated rather than placed. |
+| EXP-16 | Preview is delivered by the optional standalone **Sprout Preview plugin**, which owns its own audio callback and loads a bundle or a preview session written by the extension. Export, validation and bank loading must never require the plugin to be installed or running. |
 | EXP-17 | The preview engine must not introduce a second interpretation of the format. It exercises the same rules as export (segments, loops, jumps, layer timing, playlist selection) and can emit an observation log for debugging. Where preview and export disagree, the exported bundle is authoritative and the disagreement is a bug. |
-| EXP-18 | Preview covers layers, timing, segments, jumps and parameter response. Bank FX are reproduced through a versioned preview-provider registry: stock REAPER FX, bundled JSFX, or an explicitly listed and content-pinned Cabbage reference provider. The preview reports the provider, fidelity (exact, approximate or unsupported) and tolerances. Arbitrary VST/CLAP plugins are never loaded. A preview is not a substitute for conformance. |
-| EXP-19 | Preview leaves no residue: it uses temporary tracks/items or undo-isolated changes, restores transport, cursor and selection on stop, and never modifies the authored project. |
-| EXP-20 | Authoring layout: a bank is a top-level folder; an event is a folder inside exactly one bank; groups are folders between the layer tracks and the event folder, mirroring `groupId`; layers are child tracks; playlist variations are stacked lanes on their layer track (one variation per lane); scatter pools are items on their layer track and the span comes from the inspector. The exporter and preview both rely on this layout. |
-| EXP-21 | Preview isolates the selected event by muting every other event's folder, remembering prior mute state and restoring it on stop. Tracks that do not belong to any event (buses, returns, reference tracks) are left untouched, so shared reverb or monitoring is not silenced by accident. |
-| EXP-22 | Playlist preview selects the active variation lane per pass using the shared selection model — weights, cooldown and `avoidImmediateRepeat` — so what is heard matches what the bank will pick. Uniform random muting is not acceptable. |
-| EXP-23 | Scatter cannot be previewed by transport alone. Preview realises a deterministic spawn schedule from the shared model and the current seed, places one source item per spawn at its scheduled time with its pan/gain/pitch, and plays it through REAPER. Changing the seed or `spawnRate` re-realises. When the current parameter values schedule no spawns (for example `spawnRate` driven to 0), nothing is realised and the layer is silent. |
-| EXP-24 | Preview escalates only as far as the event demands: conduct (isolate, loop, switch lanes) for action events and simple timelines; realise for scatter; render for crossfaded jumps and for parameters that cannot be mapped to live REAPER controls. The preview reports which mode it used and what it approximated. |
+| EXP-18 | Preview reproduces standard FX and custom effects through a versioned, hash-pinned provider registry: built-in standard implementations, registered stock/JSFX/Cabbage mappings, and native effect providers. The preview reports the provider, fidelity (exact, approximate or unsupported) and tolerances. Arbitrary VST/CLAP plugins are never loaded. A preview is not a substitute for conformance. |
+| EXP-19 | Preview leaves no residue. It does not modify the authored project or the bank; the extension writes an atomic session file and the plugin opens it. Provider packages are loaded at plugin instantiation, not hot-reloaded. |
+| EXP-20 | Authoring layout: a bank is a top-level folder; an event is a folder inside exactly one bank; groups are folders between the layer tracks and the event folder, mirroring `groupId`; layers are child tracks; playlist variations are stacked lanes on their layer track (one variation per lane); scatter pools are items on their layer track and the span comes from the inspector. Generator layers carry a provider descriptor instead of an audio item. The exporter and preview both rely on this layout. |
+| EXP-21 | Preview isolation is internal to the plugin engine; the REAPER project's mute, solo, transport, cursor and selection state are not modified. Tracks outside the selected event are simply not loaded. |
+| EXP-22 | Playlist preview selects the active variation using the shared selection model — weights, cooldown and `avoidImmediateRepeat` — so what is heard matches what the bank will pick. Uniform random selection is not acceptable. |
+| EXP-23 | Scatter preview realises a deterministic spawn schedule from the shared model and the current seed inside the plugin engine. Changing the seed or `spawnRate` re-realises. When the current parameter values schedule no spawns (for example `spawnRate` driven to 0), the layer is silent. |
+| EXP-24 | Preview reports every approximation: a missing provider, an unsupported standard FX type, or a generator limitation such as action-only sources (SRC-2). It never silently substitutes different DSP. |
 | EXP-25 | A project may contain one or more banks. A bank is a top-level folder; every event is a descendant of exactly one bank. An event outside any bank, or one that could belong to two, blocks export. |
 | EXP-26 | Bank identity is a generated stable `bankId` plus a human name, stored on the bank folder. `bankId` is unique across the export set; event IDs remain unique within their bank. |
-| EXP-27 | Bank-scoped parameters are authored on the bank folder/inspector and exported as that bundle's `parameters`. Different banks may expose different bank parameters; events inherit their own bank only. |
+| EXP-27 | Bank-scoped parameters are authored on the bank folder/inspector and exported as that bundle's `parameters`. Event-scoped parameters are authored on the event and exported in that event's `parameters`. Different banks may expose different parameters; events inherit their own bank only. |
 | EXP-28 | The destination layout is `<root>/<bank-slug>/` per bank, each with its own `bank.json` and `audio/`. Bank slugs derive from the bank name, are collision-checked and case-insensitively unique. |
 | EXP-29 | The export set is atomic: every selected bank is staged and validated; if any fails, nothing is published and every existing bundle is untouched. On success, all banks are swapped together. |
 | EXP-30 | Export defaults to all banks and may export a subset; unselected banks are left untouched. Cross-bank audio duplication is inherent to self-contained bundles and is reported per bank and for the set. |
 | EXP-31 | FX role is determined by authoring location: layer-track, item and take FX shape the source and are baked; group-folder FX are `groups[].fx`; event-folder FX are `event.fx`. Bank FX are bypassed during bounce. FX on a bank folder have no v1 scope and block export. |
-| EXP-32 | Bank FX are authored as canonical core processors or registered extension FX. A REAPER plugin on a folder is a preview representation, not the serialised contract. Export writes processor type and declared parameters; it never writes plugin paths, VST/CLAP identifiers, raw plugin state or the plugin's full parameter set. |
-| EXP-33 | Custom engine FX live under `extensions.<vendor>.fx` on their owner. The bank stores a stable provider id and only the declared public parameter values. Provider descriptors are versioned, content-hashed and supplied by the adapter or project; adding one does not change the bank schema. Unlisted plugins are never loaded. |
+| EXP-32 | Bank FX are authored as standard processors or registered extension FX. A REAPER plugin on a folder is a preview representation, not the serialised contract. Export writes processor type and declared parameters; it never writes plugin paths, VST/CLAP identifiers, raw plugin state or the plugin's full parameter set. |
+| EXP-33 | Custom engine FX live under `extensions.<vendor>.fx` on their owner. The bank stores a stable provider id and only the declared public parameter values. Provider descriptors are versioned, content-hashed and supplied by the adapter or project; adding one does not change the bank schema. Unlisted providers are never loaded. |
+| EXP-34 | Event-scoped parameters targeting extension FX use `providerParam`; parameters targeting standard FX use `property`. Both are exported in the event's `parameters` array, and the target must resolve to a processor instance that exists in that event. |
+| EXP-35 | Export may emit a sibling `requirements.json` listing the standard FX types and provider ids/versions/hashes the banks require. A target capability manifest can be selected to validate those requirements; without a selected target, export still succeeds and reports unresolved capabilities as warnings. Export never requires the preview plugin. |
+| EXP-36 | Generator layers export their provider descriptor, parameter values and seed policy, never a library path or binary (SRC-6). A runtime without the provider reports the layer unsupported; export itself does not run the provider. |
+| EXP-37 | Standard FX are an optional profile (FX-7). Export must not assume a target runtime implements any standard type, and a bank with no FX must export and load without a standard-FX or provider dependency. |
 
 ### 6.11 Extension namespace (`EXT-*`)
 
@@ -391,6 +421,22 @@ flowchart LR
 | EXT-3 | No core behaviour may depend on an extension block. If a runtime needs a value to play correctly, it belongs in the core schema. |
 | EXT-4 | Extension payloads may reference files (for example a bundled `.csd`) using the same relative-path rules as BANK-1; those files live under `extensions/<vendor>/`. |
 | EXT-5 | An extension block may add parameters, but a parameter that changes *core* playback (variation choice, segment selection, layer timing) must be core, so that all runtimes agree. |
+
+### 6.11.1 Providers and capabilities (`PRV-*`)
+
+Providers are local runtime implementations of standard FX, custom effects or generator sources. They
+are not bank content: the bank stores only stable provider ids and declared public values.
+
+| ID | Requirement |
+| :--- | :--- |
+| PRV-1 | A provider package has a manifest declaring its stable `id`, kind (`effect` or `source`), version, ABI version, content hash, channel counts, and the public parameters it exposes (id, default and display label). The manifest and binary live outside the bank in a local provider registry. |
+| PRV-2 | Provider public parameters are normalized 0–1 and are addressed from bank parameters with `providerParam` (PAR-15). The bank never stores provider paths, binary names, raw state or undeclared parameters. |
+| PRV-3 | The registry is versioned and hash-pinned. A runtime loads only registered providers, verifies the content hash and ABI before use, and reports a missing, mismatched or unsupported provider as a diagnostic. A runtime may require reinstantiation to pick up a new provider; v1 does not require hot reload. |
+| PRV-4 | Effect providers process planar float32 audio in blocks (`in` → `out`). Source providers create one instance per trigger with a deterministic seed, render blocks and report when finished. The provider `process` path must not allocate, lock or perform file I/O. |
+| PRV-5 | A runtime publishes a capability manifest: codecs, the optional standard FX types it supports, and the provider ids it can load. The preview plugin and a game adapter publish the same shape. |
+| PRV-6 | Compatibility is `bank requirements ⊆ target capabilities`. Preview is one optional target; export and bank loading must work when no preview is present. |
+| PRV-7 | Native provider code is trusted local code in v1. It is never loaded from a bank, a network location or an arbitrary path. Arbitrary VST/CLAP plugins remain disallowed; a native provider is admitted only through the explicit provider registry. |
+| PRV-8 | Generator sources are action-only, one-shot and non-seekable in v1 (SRC-2, SRC-6). Playlist/scatter generator items, seeking, looping and offline baking are deferred. |
 
 ### 6.12 Validation and conformance (`VAL-*`, `CON-*`)
 
@@ -405,7 +451,9 @@ flowchart LR
 | CON-1 | A conformance suite ships with the format: fixture bundles plus expected observations (segment and jump sequences, variation picks, parameter effects, error diagnostics). |
 | CON-2 | Observations are compared as an ordered log of semantic events (segment entries, jumps, voice starts/stops, variation IDs, diagnostics), not as raw audio samples, so the suite is portable across runtimes and deterministic. |
 | CON-3 | The reference runtime can emit that log in a headless mode, so adapter authors can run the same suite against their own engine. |
-| CON-4 | Fixtures cover: action variation modes, cooldown, weighted selection, voice stealing, segment looping, linear progression, jump crossfades, edge fades, envelope domains, loop envelopes, group routing, FX parameter targeting, compressed and looped assets, and every validation error class. |
+| CON-4 | Fixtures cover: action variation modes, cooldown, weighted selection, voice stealing, segment looping, linear progression, jump crossfades, edge fades, timeline envelopes, loop envelopes, group routing, standard FX parameter targeting, provider FX/parameter binding, generator sources, compressed and looped assets, and every validation error class. |
+| CON-5 | Conformance has profiles: a **media profile** (codecs, layers, timing, playlists, scatter) that every runtime must pass; an optional **standard-FX profile**; and project-specific **provider profiles**. A zero-FX runtime can be conformant for the media profile without linking a standard-FX implementation. |
+| CON-6 | Unsupported standard FX or providers are always diagnosed and never silently ignored. A provider profile passes only when the declared provider set, versions and hashes match the fixture requirements. |
 
 ### 6.13 Documentation (`DOC-*`)
 
@@ -513,20 +561,20 @@ v1; §9's phase table maps them to milestones.
 
 **Parameters, envelopes and FX**
 
-- **AC-26** Given a parameter with a `parameter`-domain envelope mapping `throttle` 0→−36 dB and
-  1→0 dB, when throttle is set to 0.5, then the target layer's gain is within ±0.5 dB of the envelope's
-  midpoint value and changes are smoothed (no discontinuity in the offline render).
+- **AC-26** Given a parameter with no envelope targeting layer `gainDb` with `min -36`, `max 0`, when it is set to −18, then the target layer's gain is within ±0.5 dB of −18 dB and changes are smoothed (no discontinuity in the offline render).
 - **AC-27** Given a `timeline_seconds` envelope spanning 0–12 s on a segment that loops 0–4 s, when
   the instance plays 20 s, then the envelope keeps advancing monotonically past 4 s instead of
   restarting, and reaches its last value (ENV-4).
-- **AC-28** Given two parameters targeting the same `(scope, id, property)`, when validated, then it
-  fails with `PAR_DUPLICATE_TARGET`.
+- **AC-28** Given two parameters targeting the same `(scope, ownerId, property-or-providerParam)`, when validated, then it fails with `PAR_DUPLICATE_TARGET`.
 - **AC-29** Given a parameter targeting `fx` `cutoffHz`, when its value is swept, then the rendered
   spectral centroid rises monotonically (proves the binding reaches real DSP).
 - **AC-30** Given a layer routed to a group with a lowpass at 1 kHz, when compared with the same pack
   routed to master with the filter bypassed, then high-frequency energy is measurably lower.
 - **AC-31** Given an unsupported FX type, when loaded in strict mode, then loading fails with
   `FX_UNSUPPORTED_TYPE` naming the type; in lenient mode it loads, bypasses and warns.
+- **AC-58** Given an extension FX with a declared provider parameter and a bank parameter targeting it with `providerParam`, when previewed by a runtime that has the provider, then moving the parameter changes the provider's output; when the provider or parameter is missing, the mapping is reported unsupported and audio continues.
+- **AC-59** Given an action event whose only layer is a generator source, when triggered twice with overlapping voices, then each trigger creates an independent provider instance, both render, and the same seed reproduces the same output; no game engine is involved.
+- **AC-60** Given a bank with no FX and a runtime whose capability manifest declares no standard FX and no providers, when the bank is loaded, then it plays without errors and reports no missing FX capability.
 
 **Authoring/export**
 
@@ -542,20 +590,20 @@ v1; §9's phase table maps them to milestones.
 - **AC-36** Given an export to a directory containing unrelated files, when the designer declines to
   replace, then nothing is written or deleted and the error names the destination.
 
-**Preview (in REAPER)**
+**Preview (plugin)**
 
-- **AC-37** Given an action event, when previewed, then REAPER's normal transport plays the event's
-  layers once and no preview engine is started.
+- **AC-37** Given an action event, when previewed in the Sprout Preview plugin, then its layers play once
+  and the REAPER project's transport, mute, solo and selection state are unchanged.
 - **AC-38** Given a timeline event with segments, when previewing and the designer jumps to another
-  segment, then the preview moves to that segment and logs the same jump the exported bank would
+  segment, then the plugin moves to that segment and logs the same jump the exported bank would
   produce.
-- **AC-39** Given a bank FX processor the extension cannot reproduce in REAPER, when previewing, then
-  the preview reports that processor and still previews layers, timing and parameters.
-- **AC-40** Given a running preview, when it is stopped, then the project, cursor, selection and undo
-  state are restored and no temporary item or track remains.
-- **AC-46** Given two events in a project, when previewing event B, then every other event's tracks are
-  muted for the preview and their previous mute states are restored on stop; non-event tracks (buses,
-  returns) keep their state throughout.
+- **AC-39** Given a standard FX type or provider the preview cannot reproduce, when previewing, then
+  the preview reports that processor and still previews layers, timing and the parameters it can bind.
+- **AC-40** Given a running preview, when it is stopped, then the REAPER project, cursor, selection and
+  undo state are untouched and no temporary item or track remains.
+- **AC-46** Given two events in a project, when previewing event B, then only event B's layers are loaded
+  by the plugin; other event folders and non-event tracks (buses, returns) are neither muted nor
+  modified.
 - **AC-47** Given a playlist event with weights and a cooldown, when previewing 10 passes, then the
   audible variation on each pass equals the variation the shared selection model logs — not a uniform
   choice.
@@ -586,8 +634,8 @@ v1; §9's phase table maps them to milestones.
 - **AC-56** Given a low-pass on a group folder and a bake-only filter on a layer track, when
   exported, then the group low-pass is in `bank.json`, the layer filter is baked into the WAV, and
   the group low-pass is not.
-- **AC-57** Given a registered Cabbage custom FX on a group folder, when exported, then the manifest
-  stores its provider id and declared parameter values only; when previewed, the extension loads the
+- **AC-57** Given a registered custom FX on a group folder, when exported, then the manifest
+  stores its provider id and declared parameter values only; when previewed, the plugin loads the
   listed provider and reports its fidelity.
 
 ## 9. Milestones
@@ -600,7 +648,8 @@ v1; §9's phase table maps them to milestones.
 | P3 | Web Audio reference runtime with observation log | EVT-9, JMP-4, CON-3, SCT-*, AC-11 … AC-31, AC-41 … AC-45 |
 | P4 | Conformance fixtures + CI | CON-1 … CON-4, AC-6 |
 | P5 | Designer and implementer documentation | DOC-*, NFR-1 … NFR-8 |
-| P6 | REAPER front-end: authoring, preview and multi-bank export | EXP-*, AC-32 … AC-40, AC-46 … AC-55 |
+| P6 | REAPER front-end: authoring, multi-bank export and preview handoff | EXP-*, AC-32 … AC-40, AC-46 … AC-55 |
+| P6b | Sprout Preview plugin and provider host: FX, parameters, source providers | EXP-16 … EXP-24, PRV-*, SRC-* |
 | P7 | CsoundUnity adapter (outside this spec's v1 gate) | G2 evidence |
 
 ## 10. Decisions
@@ -651,13 +700,16 @@ predictably or explained to a designer.
 | Q18 | Does each segment need its own fade in/out? | No. Jump crossfade, an event-level default and a click-safe edge fade cover boundaries; per-segment shaping uses a gain envelope. Segments carry no fade fields (SEG-4, SEG-5, EVT-11, EVT-12). | **Resolved** | — |
 | Q19 | When every variation is cooling down, refuse or ignore? | Ignore the cooldown, play normally, log the override (PLA-9, AC-17). | **Resolved** | — |
 | Q20 | Does zip bundle packaging ship? | Not in v1. Archive packaging and audio compression are separate features; audio compression is in v1, zip is deferred. | **Resolved** | — |
-| Q21 | How does preview make sound inside REAPER, given that an extension cannot inject audio into the signal path? | **The preview engine is REAPER.** Conduct → realise → render, escalating only as the event requires. See §10.4. | **Resolved** | — |
-| Q22 | Bank FX are not in REAPER's graph, so preview cannot render them exactly. What is acceptable? | Preview layers, timing, segments, jumps, scatter and parameters faithfully; reproduce bank FX only where REAPER's stock plugins map cleanly, and report every processor it cannot reproduce (EXP-18, EXP-24). | **Resolved** | — |
+| Q21 | How does preview make sound inside REAPER, given that an extension cannot inject audio into the signal path? | **Superseded by Q28.** Preview moved out of the REAPER extension into the standalone Sprout Preview plugin, which owns its audio callback. | **Resolved** | — |
+| Q22 | Bank FX are not in REAPER's graph, so preview cannot render them exactly. What is acceptable? | **Superseded by Q28.** Preview resolves standard FX and custom effects through the provider registry and reports exact/approximate/unsupported. | **Resolved** | — |
 | Q23 | Does scatter need FMOD-style 3D position randomisation? | **No.** 3D is out of v1; engines spatialise sounds natively, and the adapter attaches spatialisation per spawn (SCT-7). The bank carries no position data. | **Resolved** | — |
 | Q24 | Is scatter a v1.0.0 layer mode or a v1.1 addition? | **v1.0.0.** A third layer variant reusing playlist items, selection state and parameters, and the case that forces preview to be more than linear playback. | **Resolved** | — |
 | Q25 | When a parameter enables a scatter, does the spawn schedule restart, or only change density? | Only density. The schedule stays anchored to the layer's timeline start, so the phase is deterministic, re-enabling cannot fire a burst (missed intervals are dropped), and preview matches the runtime (SCT-8). | **Resolved** | — |
 | Q26 | Should v1.0.0 include automatic transitions (on_exit/window triggers, parameter conditions, priorities)? | **No; deferred to v1.1** (Appendix A). Segments and loops stay; the host calls `gotoSegment`. This keeps the runtime and preview free of condition evaluation, latching and priority resolution. | **Resolved** | — |
 | Q27 | How are multiple banks authored and exported from one project? | Banks are top-level folders; an event belongs to exactly one bank; bank parameters live on the bank folder; export writes one bundle per bank under `<root>/<slug>/` and is atomic across the set; subset export is allowed. | **Resolved** | — |
+| Q28 | How does preview reproduce engine-specific DSP without making the bank engine-specific? | The bank stores only stable provider ids and declared public values. Preview and the game adapter load the same versioned, hash-pinned provider packages. Preview is optional; capabilities are compared explicitly through a requirements file and capability manifests (PRV-1…PRV-8). | **Resolved** | — |
+| Q29 | Are standard FX mandatory for every engine? | No. Standard FX are an optional capability profile; a runtime may support none. A bank using a standard type requires a target runtime that declares it, and unsupported types are diagnosed (FX-4, FX-7, CON-5). | **Resolved** | — |
+| Q30 | Where did parameter units and parameter-domain envelopes go? | Removed in v1. A parameter is `min`/`max`/`defaultValue` only. Core-property targets use the property's unit; provider parameters are normalized 0–1. Envelopes automate over time only (PAR-1, PAR-8, ENV-1). | **Resolved** | — |
 
 ### 10.3 Q11 — the front-end is a native C++ extension
 
@@ -665,8 +717,8 @@ predictably or explained to a designer.
 
 The reason is audition. A designer has to hear an event before trusting it, and ReaScript cannot reach
 the audio path: it can move the cursor, fire transport actions, create items and draw UI, but it cannot
-run DSP or feed samples into REAPER's graph. Since preview is a v1 requirement (EXP-15 … EXP-24),
-the front-end must be native.
+run DSP or feed samples into REAPER's graph. Audition remains a v1 tool feature (EXP-15 … EXP-24), so
+the front-end must be native even though playback itself lives in the separate preview plugin.
 
 **Audition does not go in the schema**, and this is a deliberate boundary:
 
@@ -679,52 +731,36 @@ the front-end must be native.
 - Preview capability is not uniform, which is another reason it cannot live in the format. It depends
   on the event's shape, not on the bank.
 
-### 10.4 Q21 — preview is REAPER, conducted
+### 10.4 Q28 — preview is the standalone plugin with provider parity
 
-The correct model is **not** "a second player inside REAPER". REAPER already has a mixer, FX, item
-playback and transport. The extension's job is to make REAPER play the *right* material, and to
-generate only the material REAPER cannot represent linearly. Three modes, escalating:
+Preview is a **separate, optional runtime** (the Sprout Preview plugin), not REAPER's transport and not
+a required part of export. The bank remains engine-agnostic; provider packages are the seam that lets
+preview and a game engine run the same DSP.
 
-| Mode | REAPER does | The extension does | Needed for |
-| :--- | :--- | :--- | :--- |
-| **Conduct** | Plays tracks | Isolates the event (mute everything outside its folder), loops the segment region, switches the active playlist lane, seeks on a jump | Action events, simple timeline loops, playlists |
-| **Realise** | Plays placed items | Writes a deterministic scatter schedule as items — one per spawn, with its pan/gain/pitch — then lets transport play it | Scatter layers (EXP-23) |
-| **Render** | Plays rendered material | Renders the active segment with parameters applied, and crossfade automation where a jump needs it | Crossfaded jumps, parameters that cannot map to live controls |
+- **Standard FX are optional.** The plugin may implement some, all or none of the standardized types.
+  A bank that uses one requires a preview/game capability that declares it.
+- **Custom effects and generator sources are providers.** The bank stores a stable provider id and
+  declared public values only. The provider manifest carries the ABI, version, hash, channels and
+  public parameter list. The plugin and the game adapter load the same package.
+- **Preview is not a gate unless a project opts in.** Export and validation work without the plugin.
+  A project may validate a bank against the preview registry, a game capability manifest, both or
+  neither. Compatibility is `bank requirements ⊆ target capabilities`.
+- **No hot reload.** New providers require plugin reinstantiation. The extension may rescan provider
+  manifests when an authoring dialog opens; the audio host does not load libraries on the audio thread.
+- **Generator sources are action-only in v1.** One provider instance per trigger, deterministic seed,
+  no seeking, no looping and no offline baking. Playlist/scatter generator items are deferred.
+- **Trusted native code in v1.** Providers are local, hash-pinned and never loaded from the bank or a
+  network path. Arbitrary VST/CLAP plugins remain disallowed.
 
-Escalation rules:
+**Approximations reported by preview** (EXP-24): a missing provider or provider parameter, an
+unsupported standard FX type, and any generator limitation. Preview never substitutes different DSP
+silently. A standard-FX provider may be exact or approximate; the report names the fidelity and
+tolerance.
 
-- Start in the cheapest mode the event can express. An action event never leaves **conduct**.
-- A jump with `crossfadeSec > 0` needs **render**, because REAPER's transport cannot crossfade two
-  playheads; a hard switch can be conducted, but its edge fade still argues for a render.
-- A scatter layer needs **realise**; transport alone cannot invent spawns. This is exactly the case
-  where "just press play" fails, and it is why scatter forces the design to be honest.
-- A scatter layer needs **realise**; transport alone cannot invent spawns. This is exactly the case
-  where "just press play" fails, and it is why scatter forces the design to be honest.
-- A parameter change escalates only if its target cannot be written to a live REAPER control:
-  `gainDb` and `pan` map to track/item volume and pan; `spawnRate`, `cutoffHz` and envelope-driven
-  values require realise or render. Debounce (~150 ms) and cache by (segment, parameter-set, seed) hash.
-- Switching down is allowed at any point; the project, cursor, selection, mute state and undo are
-  restored on stop (EXP-19).
-
-Consequences for the authoring layout (EXP-20), which exists to make conduct cheap:
-
-- ONE event = one folder. Muting outside the folder is the isolation mechanism, so event membership must
-  be unambiguous.
-- Layers are child tracks, so a layer's mute and FX are independent.
-- Playlist variations are stacked lanes on the layer track, so the active variation is one lane switch,
-  and the *choice* still comes from the shared selection model — weights, cooldown and
-  `avoidImmediateRepeat` (EXP-22). Muting at random would preview a different instrument.
-- Groups are folders between layers and the event folder, so group gain/FX match the bank.
-
-**Why this is better than bake-everything:** conduct preserves REAPER's FX, monitoring and mixer, and
-costs nothing to start. Realise needs no audio rendering at all — it only moves items — so scatter can
-be re-seeded instantly. Render is reserved for the two things REAPER genuinely cannot do: overlapping
-playheads and sample-accurate parameter automation.
-
-**Residual approximations** (reported in the preview, EXP-24): bank FX that have no stock-plugin
-equivalent (Q22); no 3D placement, because preview is stereo and spatialisation belongs to the runtime
-(SCT-7); and cooldown/shuffle state, which is simulated from a fresh seed rather than shared with a
-running game (PLA-6, PLA-8).
+The authoring layout (EXP-20) still exists: one event per folder, layers as child tracks, groups as
+folders, and playlist/scatter content visible in the project. It gives the extension enough structure
+to write a preview session and the exporter enough structure to serialize the bank. It no longer
+depends on REAPER's transport to conduct playback.
 
 **Build implications**
 

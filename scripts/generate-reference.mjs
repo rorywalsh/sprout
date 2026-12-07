@@ -25,8 +25,9 @@ const lines = [
   '',
   '<!-- Generated from schema/properties.json by scripts/generate-reference.mjs. Do not edit. -->',
   '',
-  `Schema version ${source.version}. A parameter may only target a scope/property pair listed here;`,
-  'the validator rejects anything else (`PROP-1`, `PROP-2`).',
+  `Schema version ${source.version}. A parameter may target a scope/property pair listed here, or a`,
+  '`providerParam` declared by a provider manifest (PAR-15); the core validator rejects any other',
+  'core property (`PROP-1`, `PROP-2`).',
   '',
   '## Parameter scopes',
   '',
@@ -54,6 +55,10 @@ for (const [type, data] of Object.entries(source.fxTypes)) {
 }
 lines.push('')
 lines.push('FX parameter units and ranges come from the `fx` scope above.', '')
+lines.push(
+  'The standard FX profile is optional: a runtime may declare none, some or all of these types (`FX-7`).',
+  '',
+)
 
 const rendered = lines.join('\n')
 

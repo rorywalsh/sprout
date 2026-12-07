@@ -1,0 +1,24 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_parameter_direct",
+  "name": "Parameter / direct value",
+  "events": [
+    {
+      "id": "evt_jump",
+      "name": "Jump",
+      "type": "action",
+      "layers": [{ "id": "lyr_jump", "audio": "audio/jump.wav" }],
+      "parameters": [
+        {
+          "id": "param_level",
+          "name": "level",
+          "defaultValue": -6,
+          "min": -36,
+          "max": 0,
+          "target": { "scope": "layer", "layerId": "lyr_jump", "property": "gainDb" }
+        }
+      ]
+    }
+  ]
+}

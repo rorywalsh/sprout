@@ -29,7 +29,10 @@ set(SOURCE_FILES
 )
 
 add_library(${PLUGIN_NAME}-impl STATIC ${SOURCE_FILES})
-target_link_libraries(${PLUGIN_NAME}-impl PRIVATE sprout_preview_core)
+# clap/clap-helpers are header-only interface targets. Link them on every
+# platform so the CLAP include directories propagate; Lattice's own examples
+# only inherit them from its parent-scope include_directories.
+target_link_libraries(${PLUGIN_NAME}-impl PUBLIC sprout_preview_core clap clap-helpers)
 
 set(PLUGIN_FEATURES
   CLAP_PLUGIN_FEATURE_AUDIO_EFFECT
@@ -69,7 +72,7 @@ else()
 endif()
 
 if(APPLE)
-  target_link_libraries(${PLUGIN_NAME}-impl PUBLIC clap clap-helpers ${COCOA_LIBRARY})
+  target_link_libraries(${PLUGIN_NAME}-impl PUBLIC ${COCOA_LIBRARY})
 endif()
 
 make_clapfirst_plugins(

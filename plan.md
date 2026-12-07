@@ -38,12 +38,16 @@ referenced from `tasks.md`.
 | D8 | **Strict validation by default, lenient opt-in.** | Designers should hit errors at export, not in a game build. Lenient mode exists for adapter debugging. | Easy |
 | D9 | **`extensions` for all engine-specific data**; the core schema stays neutral. | G2. Includes Csound `.csd` payloads and channel-name mappings. | Hard |
 | D10 | **Compressed audio in v1:** WAV PCM + Ogg Vorbis required, Opus/FLAC/MP3 optional, declared as a runtime capability. | Codec support is the difference between a 40 MB and a 4 MB bank, and Web Audio decodes all of these natively. Capability declaration keeps adapters honest instead of silently muting. | Easy (adds a field) |
-| D11 | **Preview is a tool feature, never a schema feature.** Conduct REAPER (isolate, loop, switch lanes), realise scatter as items, render only for overlapping playheads or non-mappable parameters. | Derived state needs no fields: the bank already carries segments, loops, jumps, layer timing, targets and envelope domains, which is exactly what a preview evaluates. Anything stored would force every runtime to parse and ignore it (EXP-15). | Medium |
+| D11 | **Preview is a tool feature, never a schema feature.** The standalone Sprout Preview plugin loads the bank and registered provider packages; the bank stores no preview state. | Derived state needs no fields: the bank already carries segments, loops, jumps, layer timing, targets and envelope domains, which is exactly what a preview evaluates. Anything stored would force every runtime to parse and ignore it (EXP-15). | Medium |
 | D12 | **Bundles are directories, chosen at export time.** | Simplest reproducible artefact; native path semantics; no zip library in the exporter. Zip packaging is additive (Q20). | Easy |
 | D13 | **Scatter is a third layer variant** (audio, playlist, scatter) in v1.0.0. | Playlists cover per-trigger choice; scatter covers generative beds (rain, crickets, chatter). It reuses `PlaylistItem`, selection state and parameter targeting, so it is a variant rather than a subsystem — and it is the case that proves preview cannot be linear playback. | Medium |
-| D14 | **Preview is REAPER conducted:** escalate conduct → realise → render, only as far as the event requires. | Uses REAPER's mixer, FX and transport instead of reimplementing them; `realise` needs no rendering (it writes items), and `render` is reserved for overlapping playheads and non-mappable parameters. | Easy |
+| D14 | **Superseded by D18/D20:** preview was REAPER conducted (conduct → realise → render). It is now the standalone Sprout Preview plugin with provider-backed parity. | The extension cannot own a reliable real-time audio callback; the plugin can, and providers let preview match a game engine's DSP. | Easy |
 | D15 | **Segments are host-driven; no automatic transitions in v1.0.0.** The bank declares segments and `loop`; the host calls `gotoSegment`. | Q26. Removes condition evaluation, windows, latching and priority resolution from the runtime, preview and fixtures, while keeping music sections and stingers. Automatic transitions are additive in v1.1 (spec Appendix A). | Easy |
 | D16 | **One project, many banks.** Banks are top-level folders; an event belongs to exactly one bank; export writes one bundle per bank under `<root>/<slug>/`, atomically across the set. | Q27. Matches the real workflow — one project per game title — and keeps the bank as a load group without forcing multiple projects. The schema is unchanged: a bank is still one bundle. | Hard (P6 structure) |
+| D17 | **Standard FX are an optional capability profile.** The type names and parameters remain standardized, but a runtime may support none, some or all. | Forces no compressor/filter implementation on bespoke engines. A bank using a standard type declares a capability dependency; unsupported types are diagnosed (FX-4, FX-7). | Medium |
+| D18 | **Native provider SDK for effects and generator sources.** C ABI, manifest, content hash, local registry, trusted in v1, no hot reload. | Gives preview/game parity for engine-specific DSP without putting code or paths in the bank. Source providers are action-only one-shots in v1 (SRC-2, SRC-6, PRV-1…PRV-8). | Medium |
+| D19 | **Runtime parameters are simple scalars.** No `unit` field and no parameter-domain envelopes. Core-property targets use the property's unit; provider parameters are normalized 0–1 and addressed with `providerParam`. No host automation registration. | Keeps the game-facing contract small and avoids dynamic host parameter lists. Providers own their 0–1 interpretation, which is where engine parity comes from. | Easy |
+| D20 | **Preview is optional; capabilities are explicit.** Export and bank loading do not require the preview plugin. A bank's requirements are compared to a chosen target capability manifest; preview is one optional target. | A designer can bypass preview, and a bespoke game engine can declare zero standard FX/providers. The bank stays engine-agnostic; playability is capability-relative (PRV-5, PRV-6, EXP-35). | Medium |
 
 ## 3. Repository layout
 
@@ -60,12 +64,18 @@ sprout/
 │  └─ validation-codes.md      # DOC-3
 ├─ schema/
 │  ├─ audio-bank.schema.json   # canonical, hand-maintained contract
+│  ├─ provider.schema.json     # native provider package manifest
+│  ├─ capabilities.schema.json # runtime/preview capability manifest
 │  ├─ properties.json          # PROP-* vocabulary, shared by validator + docs
-│  └─ examples/                # small valid banks, one per feature
+│  └─ examples/                # small valid banks, providers and capabilities
 ├─ packages/
 │  ├─ core/                    # shared TS types, diagnostics, bank loading, path rules
 │  ├─ validator/               # ajv wrapper + semantic rules + CLI
 │  └─ player/                  # Web Audio reference runtime + headless observation log
+├─ sdk/                        # native provider SDK (C ABI, C++ helper, examples)
+│  ├─ include/sprout/          # provider.h and provider.hpp
+│  ├─ examples/                # gain effect and procedural source
+│  └─ tests/                   # host harness (lifecycle, ABI, determinism)
 ├─ conformance/
 │  ├─ fixtures/<case>/         # bank.json + audio/* + script.json + expected.json
 │  └─ runner/                  # executes fixtures against any adapter via a narrow interface
@@ -256,11 +266,13 @@ sequenceDiagram
   compiled envelope (sorted points + curve functions) and the legal range.
 - Timeline envelopes are evaluated at 60 Hz on the scheduler tick, not per sample — sufficient for
   `cutoffHz` sweeps and consistent with `PAR-10`'s smoothing window.
-- `parameter`-domain envelopes are evaluated on `setParameter` only.
+- Parameter-domain envelopes were removed in v1; provider parameters carry their own normalized 0–1
+  interpretation and timeline envelopes output in the target's unit/range.
 - All writes go through `setTargetAtTime(value, now, 0.01)` except `step` curves
   (`setValueAtTime(value, now)`).
 - Parameter writes against a bypassed/unsupported FX node resolve to a no-op with one diagnostic
-  (`FX-5`), never an exception.
+  (`FX-5`), never an exception. Provider-owned parameters are ignored by the reference player until a
+  provider host is available.
 - The envelope evaluator takes a `scope` argument internally (`event` today, `segment` if Q5 adds it),
   so the time base is one function, not two code paths.
 
@@ -276,6 +288,9 @@ sequenceDiagram
 
 `FX-4` requires a declared support table; the player exposes it via `runtime.supportedFxTypes`, and
 `runtime.supportedCodecs`, so the conformance runner can skip or assert capability errors deliberately.
+The standard FX profile is optional (`FX-7`): a zero-FX runtime is valid and documented in the
+capability manifest. Custom effects and generator sources are provider-backed and are not part of the
+reference player's built-in table until a provider host exists.
 
 ### 6.7 Randomness, cooldown and determinism
 
@@ -423,15 +438,19 @@ preview audio mechanism is Q21/Q22, both proposed with defaults.
 > Extensions do not get an audio callback or a second playhead, and mutating items, tracks and
 > automation during playback was not reliable enough for sample-accurate crossfades. The REAPER
 > extension is now authoring/inspection/export only. Real-time auditioning moves to a separate Sprout
-> Preview plugin (tasks T094–T100), which owns its own audio callback and currently reads project
-> media through an atomic preview session written by the extension. Playlist, scatter and FX parity
-> with the reference runtime are the remaining milestones. The portable preview core described below
-> remains the seed for that plugin.
+> Preview plugin (tasks T094–T110), which owns its own audio callback and currently reads project
+> media through an atomic preview session written by the extension. Provider-backed FX, parameters,
+> scatter and action-only generator sources are the remaining milestones. The portable preview core
+> described below remains the seed for that plugin.
 
 
 
 Preview is REAPER's transport plus the minimum extension work an event needs (D14). It is not a
 second player, and none of it touches the bank.
+
+> **Historical:** the conduct/realise/render model below is superseded by D18/D20 and spec §10.4.
+> It is retained for context; the current preview is the standalone plugin with provider-backed FX,
+> parameters and action-only generator sources.
 
 | Mode | REAPER | Extension | Used for | Requirement |
 | :--- | :--- | :--- | :--- | :--- |
@@ -519,24 +538,38 @@ FX role is structural, not a per-plugin checkbox:
 - event-folder FX become `event.fx`;
 - bank-folder FX have no v1 scope and block export.
 
-Folder FX stay active during preview, so the designer hears the bank chain. Export bypasses the
-folder chains before rendering, then writes their canonical processors to the manifest. A folder FX
-that cannot be represented as a core processor or a registered extension FX is an export error, not a
+Folder FX are authored as standard processors or registered extension FX. Export bypasses the folder
+chains before rendering, then writes their declared processors to the manifest. A folder FX that
+cannot be represented as a standard processor or a registered extension FX is an export error, not a
 silent bake.
 
-Bank FX are authored as canonical processors. The canonical type and declared parameters live in
-Sprout metadata; the REAPER plugin is a preview representation. Stock REAPER FX may be mapped through
-an allowlist, but an unmappable plugin must block export rather than guess.
+Bank FX are authored as standard processors. The type and declared parameters live in Sprout
+metadata; a REAPER plugin on the folder is a preview representation. Stock REAPER FX may be mapped
+through the provider registry, but an unmappable plugin must block export rather than guess. Standard
+FX support is optional: a runtime may declare none, some or all types (D17, FX-7).
 
 Custom engine FX live under `extensions.<vendor>.fx` on the event or group. The bank stores a stable
 provider id and only the declared public parameter values — not a plugin path, raw state chunk or the
-plugin's full parameter set. For Cabbage/Csound providers, named Csound channels are the parameter
-contract.
+plugin's full parameter set. Provider parameters are normalized 0–1 and addressed with
+`providerParam` (D19, PAR-15).
 
-Preview providers come from a versioned, content-hashed registry. Stock REAPER FX and bundled JSFX
-are preferred; a Cabbage reference provider is allowed only when listed, hash-pinned, opt-in and
-matched to the engine's DSP source. Arbitrary VST/CLAP plugins are not loaded. Every provider reports
-its fidelity (`exact`, `approximate`, `unsupported`) and any tolerance.
+Providers come from a versioned, content-hashed local registry: built-in standard implementations,
+registered stock/JSFX/Cabbage mappings, and native effect/source packages. A provider manifest
+declares its id, kind, version, ABI, hash, channels and public parameters (D18, PRV-1…PRV-4); the
+formats are `schema/provider.schema.json` and `schema/capabilities.schema.json`. The native SDK lives
+in `sdk/` (`provider.h` C ABI, optional `provider.hpp`, examples and host harness). Only
+registered providers are loaded; arbitrary VST/CLAP plugins are not. Every provider reports fidelity
+(`exact`, `approximate`, `unsupported`) and any tolerance.
+
+Generator sources are a provider kind for procedural action-event layers (for example a donkey call).
+They are one-shot and non-seekable in v1; the bank stores the provider id, normalized values and seed
+policy, never a binary (SRC-1…SRC-6, D18). Playlist/scatter generator items, seeking and offline
+baking are deferred.
+
+Capability manifests make the target explicit (D20, PRV-5): a runtime declares codecs, optional
+standard FX and provider ids. Compatibility is `bank requirements ⊆ target capabilities`. Preview is
+one optional target; export and bank loading work without it, and export may emit a sibling
+`requirements.json` for packaging/CI (EXP-35).
 
 ### 8.7 Preview non-goals
 

@@ -6,6 +6,35 @@ on:
   pull_request:
 
 jobs:
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            configure: -DCMAKE_BUILD_TYPE=Release
+          - os: ubuntu-latest
+            configure: -DCMAKE_BUILD_TYPE=Release
+          - os: windows-latest
+            configure: -A x64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure
+        run: cmake -S sdk -B build/sdk ${{ matrix.configure }}
+
+      - name: Build
+        run: cmake --build build/sdk --config Release
+
+      - name: Host harness
+        run: ctest --test-dir build/sdk -C Release --output-on-failure
+
   build:
     strategy:
       fail-fast: false

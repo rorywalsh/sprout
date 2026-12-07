@@ -33,7 +33,7 @@ Implement these before the formatter/authoring side:
    `JMP-1…JMP-6`).
 7. Scatter scheduling from the seed, including `maxConcurrent`, rate changes and span clipping
    (`SCT-1…SCT-8`).
-8. Parameter bindings, the three envelope domains and monotonic elapsed time (`PAR-*`, `ENV-*`).
+8. Parameter bindings, the two timeline envelope domains and monotonic elapsed time (`PAR-*`, `ENV-*`).
 9. Capability declaration and the observation log (`EVT-9`, `CON-2`).
 
 Anything not in that list can be stubbed for a first fixture run, but must fail loudly rather than
@@ -131,41 +131,89 @@ A jump always lands at the destination segment's start (`JMP-5`):
 
 ## Parameters and envelopes
 
-Parameters are the runtime interface for games (`PAR-*`). Bindings target a scope (`bank`, `event`,
-`layer`, `group`, `fx`) and a property from [`schema/properties.json`](../schema/properties.json).
-Clamp values to `[min, max]` and smooth changes; the reference uses `setTargetAtTime(…, 10 ms)`
-(`PAR-9`).
+Parameters are the runtime interface for games (`PAR-*`). A parameter has `id`, `name`,
+`defaultValue`, `min` and `max`; it has no separate `unit`. Its binding targets a scope (`bank`,
+`event`, `layer`, `group`, `fx`) and exactly one of:
 
-A parameter may carry an envelope with one of three domains (`ENV-1`):
+- `property` — a core property from [`schema/properties.json`](../schema/properties.json), applied in
+  that property's unit and legal range;
+- `providerParam` — a parameter declared by the provider that owns the FX processor or generator
+  layer, normalized 0–1.
+
+Clamp values to `[min, max]` and smooth changes; the reference uses `setTargetAtTime(…, 10 ms)`
+(`PAR-9`). A provider parameter is clamped to 0–1 and the provider performs any internal mapping.
+
+A parameter may carry an envelope with one of two domains (`ENV-1`):
 
 | Domain | x means |
 | :--- | :--- |
-| `parameter` | The incoming parameter value |
 | `timeline_seconds` | Monotonic seconds since instance start |
 | `timeline_normalized` | 0…1 progress through the timeline |
 
 Outside the point range the envelope holds (`ENV-5`). Timeline envelopes must keep advancing across
-loops and backward jumps; do not reset them per pass (`ENV-4`).
+loops and backward jumps; do not reset them per pass (`ENV-4`). Parameter-domain envelopes were
+removed in v1.
 
 ## Groups, FX and the property vocabulary
 
 Layers route to their group bus or to the event master chain (`LAY-6`, `GRP-1`). Build FX in declared
-order; a bypassed processor is skipped (`FX-2`). Supported v1 types are declared per runtime:
-`gain`, `lowpass`, `highpass`, `bandpass`, `peaking`, `lowshelf`, `highshelf`, `compressor`, `delay`.
-
-Parameter targets must address a real processor and a parameter that type supports (`FX-3`, `FX-5`).
-An unsupported FX type must fail in strict mode and bypass with a warning in lenient mode; never
+order; a bypassed processor is skipped (`FX-2`). The v1 standard FX vocabulary is `gain`, `lowpass`,
+`highpass`, `bandpass`, `peaking`, `lowshelf`, `highshelf`, `compressor`, `delay`, but support is an
+optional capability profile: a runtime may implement none, some or all (`FX-4`, `FX-7`). A bank using
+an unimplemented type must fail in strict mode and bypass with a warning in lenient mode; never
 silently drop audio (`FX-4`).
 
-The bank contains canonical processors and declared parameter values, never an authoring host's
-plugin paths or opaque state (`EXP-32`). Custom engine FX live under `extensions.<vendor>.fx` with a
-stable provider id and public parameters (`EXP-33`); a provider may be previewed by a registered
-stock/JSFX/Cabbage implementation, but the runtime contract is still the extension payload.
+Parameter targets must address a real processor and a binding that type supports (`FX-3`, `FX-5`).
+Standard FX use `property`; extension FX use `providerParam`.
+
+The bank contains standard processors and declared parameter values, never an authoring host's
+plugin paths or opaque state (`EXP-32`). Custom engine effects live under `extensions.<vendor>.fx`
+with a stable provider id and public parameters (`EXP-33`); a provider may implement the effect
+directly or approximate a standard type, but the runtime contract is the extension payload.
 
 Each `extensions.<vendor>.fx` entry is `{ "id", "provider", "bypass"?, "params" }`: `provider` is a
-stable id (for example `cabbage.sprout-lowpass`) and `params` holds only declared public values. Never
-serialise a plugin path, VST/CLAP identifier or raw state chunk, and never load a provider that is not
-in the registry.
+stable id (for example `acme.tape`) and `params` holds only declared public values, normalized 0–1.
+Never serialise a plugin path, VST/CLAP identifier or raw state chunk, and never load a provider that
+is not in the registry.
+
+## Providers, capabilities and generator sources
+
+A provider package has a manifest with a stable `id`, kind (`effect` or `source`), version, ABI
+version, content hash, channels and public parameters (`PRV-1`, `PRV-2`). The bank stores only the
+provider id and declared values. Load only providers from the explicit local registry, verify the
+hash and ABI, and report missing/mismatched providers as diagnostics (`PRV-3`).
+
+The manifest formats are vendored as
+[`schema/provider.schema.json`](../schema/provider.schema.json) and
+[`schema/capabilities.schema.json`](../schema/capabilities.schema.json), with examples under
+`schema/examples/providers/` and `schema/examples/capabilities/`. The native SDK, C ABI and C++
+helper live in [`sdk/`](../sdk/README.md).
+
+`provider.json` requires:
+
+- `id`, `name`, `kind` (`effect` or `source`), `version`, `abiVersion`;
+- `binaries[]` with `platform`, package-relative `path` and a `sha256:<64 hex>` content hash;
+- `channels` (`in`, `out`; sources have `in: 0`);
+- `parameters[]` with `id`, display `label` and normalized `default` (0–1);
+- optional `description`, `latencySamples`, `tailSeconds`.
+
+`capabilities.json` requires `name`, `kind` (`runtime` or `preview`), `codecs`, `standardFx` and
+`providers`. `standardFx` may be empty for a zero-FX runtime; `providers` may be empty when none are
+installed. Provider entries carry `id`, `version` and `hash`, so a packaging check can compare the
+bank's requirements with the target's actual set (`PRV-5`, `PRV-6`).
+
+Run `pnpm manifests:check` to validate every manifest example.
+
+Effect providers process planar float32 blocks; source providers are created per trigger with a
+deterministic seed and report when finished. `process` must not allocate, lock or perform file I/O
+(`PRV-4`).
+
+A runtime publishes a capability manifest with its codecs, optional standard FX types and provider
+ids (`PRV-5`). Compatibility is `bank requirements ⊆ target capabilities`; preview is one optional
+target, and export/bank loading must work without it (`PRV-6`, `EXP-35`).
+
+In v1, generator sources are action-only, one-shot and non-seekable; playlist/scatter generator
+items, seeking, looping and offline baking are deferred (`SRC-2`, `SRC-6`, `PRV-8`).
 
 ## Codecs and audio formats
 
@@ -181,13 +229,15 @@ Expose at least:
 
 ```ts
 interface AdapterCapabilities {
-  codecs: string[]   // e.g. ['wav', 'ogg']
-  fxTypes: string[]  // e.g. ['lowpass', 'compressor']
+  codecs: string[]      // e.g. ['wav', 'ogg']
+  standardFx?: string[] // optional; e.g. [] for a zero-FX engine
+  providers?: string[]  // stable provider ids, e.g. ['acme.tape', 'cats.donkey']
 }
 ```
 
 The reference runtime exposes the same information as `runtime.supportedCodecs` and
-`runtime.supportedFxTypes`. Capabilities are declarative: the runner still runs every fixture.
+`runtime.supportedFxTypes`. Standard FX are optional: an adapter may declare none. Capabilities are
+declarative; the runner still runs every applicable conformance profile (`CON-5`).
 
 ## Observation log and fixtures
 

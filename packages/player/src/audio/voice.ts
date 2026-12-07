@@ -264,10 +264,7 @@ export function buildVoice(options: VoiceBuildOptions): BuiltVoice {
 
       const raw = options.values.get(parameter.name) ?? parameter.defaultValue
       const envelope = parameter.envelope
-      const value =
-        envelope?.enabled === true
-          ? evaluateEnvelope(envelope, envelope.domain === 'parameter' ? raw : elapsed)
-          : raw
+      const value = envelope?.enabled === true ? evaluateEnvelope(envelope, elapsed) : raw
 
       return Math.max(0, value)
     }
@@ -345,8 +342,10 @@ export function buildVoice(options: VoiceBuildOptions): BuiltVoice {
               : groups.get(target.groupId)?.chain
         const fxId = target.fxId
         if (chain === undefined || fxId === undefined) return undefined
+        const property = target.property
+        if (property === undefined) return undefined
         return (value, at) => {
-          chain.set(fxId, target.property, value, at)
+          chain.set(fxId, property, value, at)
         }
       }
       default:
@@ -361,18 +360,15 @@ export function buildVoice(options: VoiceBuildOptions): BuiltVoice {
     const current = options.values.get(parameter.name) ?? parameter.defaultValue
     const envelope = parameter.envelope
 
-    if (envelope?.enabled === true && envelope.domain !== 'parameter') {
+    if (envelope?.enabled === true) {
       timeline.push({
         parameter,
         apply: (elapsed, at) => setter(evaluateEnvelope(envelope, elapsed), at),
       })
       setter(evaluateEnvelope(envelope, options.elapsed), options.now)
     } else {
-      const apply = (value: number, at: number): void => {
-        setter(envelope?.enabled === true ? evaluateEnvelope(envelope, value) : value, at)
-      }
-      setters.set(parameter.name, apply)
-      apply(current, options.now)
+      setters.set(parameter.name, setter)
+      setter(current, options.now)
     }
   }
 

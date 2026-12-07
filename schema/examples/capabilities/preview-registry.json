@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "Sprout Preview",
+  "kind": "preview",
+  "codecs": ["wav", "ogg"],
+  "standardFx": ["gain", "lowpass"],
+  "providers": [
+    {
+      "id": "acme.tape",
+      "version": "1.2.0",
+      "hash": "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00"
+    },
+    {
+      "id": "cats.donkey",
+      "version": "1.0.0",
+      "hash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "cats.donkey",
+  "name": "Procedural Donkey",
+  "kind": "source",
+  "version": "1.0.0",
+  "abiVersion": 1,
+  "description": "Example one-shot procedural donkey-call source provider.",
+  "binaries": [
+    {
+      "platform": "win-x64",
+      "path": "lib/win-x64/cats_donkey.dll",
+      "hash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "platform": "mac-arm64",
+      "path": "lib/mac-arm64/libcats_donkey.dylib",
+      "hash": "sha256:f3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "channels": {
+    "in": 0,
+    "out": 2
+  },
+  "parameters": [
+    {
+      "id": "pitch",
+      "label": "Pitch",
+      "default": 0.5
+    },
+    {
+      "id": "rasp",
+      "label": "Rasp",
+      "default": 0.5
+    }
+  ],
+  "latencySamples": 0,
+  "tailSeconds": 2.5
+}

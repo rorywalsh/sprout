@@ -44,7 +44,7 @@ Warnings do not fail validation unless `--strict-warnings` is passed.
 | `SEG_UNORDERED` | error | Segments are not in ascending `start` order. | Reorder them (SEG-2). |
 | `SEG_OVERLAP` | error | Two segments overlap. | Segments must not overlap; use layers for concurrent content (SEG-2). |
 | `ENV_NOT_MONOTONIC` | error | Envelope x values do not increase strictly. | Sort and de-duplicate points (ENV-2). |
-| `ENV_X_RANGE` | error | An envelope point is outside its domain. | Keep parameter x within `[min, max]` and normalised x within 0…1 (ENV-2). |
+| `ENV_X_RANGE` | error | An envelope point is outside its domain. | Keep `timeline_seconds` x non-negative and `timeline_normalized` x within 0…1 (ENV-2). |
 | `PAR_UNKNOWN_LAYER` | error | A target names a layer that does not exist. | Fix `layerId` (PROP-2). |
 | `PAR_UNKNOWN_GROUP` | error | A target names a group that does not exist (or `master`). | Fix `groupId` (PROP-2). |
 | `PAR_UNKNOWN_FX` | error | A target names an FX processor that is not in that chain. | Fix `fxId` (FX-5). |

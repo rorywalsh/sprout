@@ -109,10 +109,7 @@ export function createHeadlessRuntime(bank: Bank, options: HeadlessOptions = {})
 
       const raw = values.get(parameter.name) ?? parameter.defaultValue
       const envelope = parameter.envelope
-      const value =
-        envelope?.enabled === true
-          ? evaluateEnvelope(envelope, envelope.domain === 'parameter' ? raw : elapsed)
-          : raw
+      const value = envelope?.enabled === true ? evaluateEnvelope(envelope, elapsed) : raw
 
       return Math.max(0, value)
     }

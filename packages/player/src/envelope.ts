@@ -23,7 +23,7 @@ const interpolate = (left: EnvelopePoint, right: EnvelopePoint, x: number): numb
 }
 
 /**
- * Evaluate an envelope at `x` in its domain (parameter value, seconds or 0…1).
+ * Evaluate an envelope at `x` in its domain (seconds or 0…1).
  * Values before the first point and after the last hold (spec.md ENV-5). The curve
  * of the left point shapes each interval (ENV-3). Disabled envelopes are the
  * caller's concern — it should keep the property's authored value.

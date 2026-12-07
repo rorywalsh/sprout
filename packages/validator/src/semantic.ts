@@ -193,17 +193,18 @@ export function validateIds(bank: Bank): Diagnostic[] {
 }
 
 const targetKey = (target: ParameterTarget): string => {
+  const binding = target.property ?? target.providerParam ?? ''
   switch (target.scope) {
     case 'bank':
-      return `bank::${target.property}`
+      return `bank::${binding}`
     case 'event':
-      return `event::${target.property}`
+      return `event::${binding}`
     case 'layer':
-      return `layer:${target.layerId ?? ''}:${target.property}`
+      return `layer:${target.layerId ?? ''}:${binding}`
     case 'group':
-      return `group:${target.groupId ?? ''}:${target.property}`
+      return `group:${target.groupId ?? ''}:${binding}`
     case 'fx':
-      return `fx:${target.groupId ?? ''}/${target.fxId ?? ''}:${target.property}`
+      return `fx:${target.groupId ?? ''}/${target.fxId ?? ''}:${binding}`
   }
 }
 
@@ -227,6 +228,16 @@ export function validateParameters(bank: Bank): Diagnostic[] {
           'PAR_DEFAULT_RANGE',
           pointer,
           `Parameter "${parameter.name}" defaults to ${parameter.defaultValue}, outside [${parameter.min}, ${parameter.max}].`,
+        ),
+      )
+    }
+    if (parameter.target?.providerParam !== undefined && (parameter.min < 0 || parameter.max > 1)) {
+      diagnostics.push(
+        error(
+          'PAR_RANGE',
+          pointer,
+          `Parameter "${parameter.name}" targets a provider parameter and must stay inside 0..1.`,
+          'Provider parameters are normalized 0–1 (spec.md PAR-16).',
         ),
       )
     }
@@ -376,16 +387,6 @@ export function validateEnvelopes(bank: Bank): Diagnostic[] {
         )
       }
 
-      if (domain === 'parameter' && (point.x < parameter.min || point.x > parameter.max)) {
-        diagnostics.push(
-          error(
-            'ENV_X_RANGE',
-            at,
-            `Parameter envelope x=${point.x} is outside [${parameter.min}, ${parameter.max}].`,
-          ),
-        )
-      }
-
       if (domain === 'timeline_normalized' && (point.x < 0 || point.x > 1)) {
         diagnostics.push(
           error('ENV_X_RANGE', at, `Normalised envelope x=${point.x} is outside [0, 1].`),
@@ -447,14 +448,31 @@ export function validateReferences(bank: Bank): Diagnostic[] {
       if (target === undefined) return
 
       const at = `${parameterPointer(eventIndex, index)}/target`
-      const property = propertyFor(target.scope, target.property)
+
+      // Provider-owned parameters resolve through the provider registry at load
+      // time (PRV-2, PRV-3); the core validator can only check the layer owner.
+      if (target.providerParam !== undefined) {
+        if (
+          target.scope === 'layer' &&
+          (target.layerId === undefined || !layers.has(target.layerId))
+        ) {
+          diagnostics.push(
+            error('PAR_UNKNOWN_LAYER', `${at}/layerId`, `Unknown layer "${target.layerId ?? ''}".`),
+          )
+        }
+        return
+      }
+
+      const propertyName = target.property
+      if (propertyName === undefined) return
+      const property = propertyFor(target.scope, propertyName)
 
       if (property === undefined) {
         diagnostics.push(
           error(
             'PAR_UNKNOWN_PROPERTY',
             `${at}/property`,
-            `Property "${target.property}" is not valid for scope "${target.scope}".`,
+            `Property "${propertyName}" is not valid for scope "${target.scope}".`,
             'See the property vocabulary in spec.md §6.7.',
           ),
         )
@@ -508,12 +526,12 @@ export function validateReferences(bank: Bank): Diagnostic[] {
           }
 
           const allowed = vocabulary.fxTypes[processor.type]?.params ?? []
-          if (!allowed.includes(target.property)) {
+          if (!allowed.includes(propertyName)) {
             diagnostics.push(
               error(
                 'FX_UNKNOWN_PARAM',
                 `${at}/property`,
-                `Processor type "${processor.type}" has no parameter "${target.property}".`,
+                `Processor type "${processor.type}" has no parameter "${propertyName}".`,
               ),
             )
           }
@@ -529,12 +547,12 @@ export function validateReferences(bank: Bank): Diagnostic[] {
     const target = parameter.target
     if (target === undefined || target.scope !== 'bank') return
 
-    if (propertyFor('bank', target.property) === undefined) {
+    if (target.property === undefined || propertyFor('bank', target.property) === undefined) {
       diagnostics.push(
         error(
           'PAR_UNKNOWN_PROPERTY',
           `${bankParameterPointer(index)}/target/property`,
-          `Property "${target.property}" is not valid for scope "bank".`,
+          `Property "${target.property ?? ''}" is not valid for scope "bank".`,
         ),
       )
     }

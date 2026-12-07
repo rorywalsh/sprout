@@ -12,6 +12,11 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an 
 Last reconciled 2026-12-03 against the tree: `[x]` means implemented and verified; `[~]` means the
 deliverable exists but a done-when criterion is still missing (see the task's **Done when** column).
 
+> **2026-12-07:** P6c added for the provider/parameter decisions: standard FX become an optional
+> capability profile, providers get a native ABI and manifests, runtime parameters become a first
+> class authoring workflow, and generator sources are action-only for v1. T101 (spec/schema/plan),
+> T102 (provider/capability manifests) and T103 (native provider SDK) are complete; T104 is next.
+
 ---
 
 ## P0 — Foundations
@@ -154,8 +159,22 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 | [ ] | T097 | Cross-host validation: run the VST3 and AU builds in at least one non-REAPER host, and verify state restore, sandboxed file access and host file dialogs. | T095 | EXP-24 | The same bundle loads and restores in REAPER plus one VST3 and one AU host. |
 | [ ] | T098 | Preview playlists and action triggering: one-shot action events plus variation selection, weights, avoid-repeat and cooldowns in the plugin engine; pass the P4 playlist fixtures. | T094 | PLA-* | Playlist/action fixtures match the reference observation log. |
 | [ ] | T099 | Preview scatter: spawn scheduling, concurrency/stealing, pan/gain/pitch randomisation and cooldowns; pass the P4 scatter fixtures. | T094, T098 | SCT-* | Scatter fixtures match the reference observation log. |
-| [ ] | T100 | Preview FX, parameters and envelopes: apply group/event FX descriptors, bank parameters and envelopes in the plugin engine. | T094, T096a | EXP-17, EXP-18, PROP-* | FX/parameter fixtures match the reference observation log. |
+| [ ] | T100 | Preview FX and runtime parameters: host built-in standard FX and registered effect providers, bind exposed 0–1 parameters from the bank, and show grouped sliders. No host automation; timeline envelopes follow once provider binding is stable. | T094, T096a, T104, T105, T106 | EXP-17, EXP-18, PAR-10, PROP-* | A provider effect and its exposed parameters match the reference observation log; moving a slider is audible. |
 | [ ] | T079 | Native plugin conformance: run the P4 fixtures through the plugin engine in CI and compare observation logs. | T094, T057 | CON-2, CON-3 | Plugin and reference runtime produce identical logs on every fixture. |
+
+## P6c — Provider runtime and runtime parameters
+
+| | ID | Task | Deps | Requirements | Done when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [x] | T101 | Reconcile spec/plan/schema with the provider-first decisions: standard FX are an optional capability profile (zero is valid); drop `unit` and parameter-domain envelopes from `Parameter`; add `providerParam` targeting for extension FX and generator layers; add action-only `generator` layers; define provider/capability manifests and make preview validation optional. Add the new requirement IDs for providers, sources and capability profiles. | T013 | PAR-1…PAR-14, ENV-1…ENV-6, FX-1…FX-6, EXP-18, EXP-31…EXP-33 | `spec.md`, `schema/` and `plan.md` §8.6 agree; a zero-FX bank, a `providerParam` bank and a generator bank validate; docs no longer imply standard FX are mandatory. |
+| [x] | T102 | Provider and capability manifest formats: `provider.json` for effect/source packages (ABI, stable id, version, content hash, channels, public params with labels/defaults) and `capabilities.json` for runtimes/preview (codecs, optional standard FX, provider ids). Versioned and hash-pinned; the bank never stores paths or binaries. | T101 | EXP-18, EXP-33, SD-22 | JSON schemas and examples cover an effect, a generator source, a zero-FX runtime and a preview registry; malformed or unhashed manifests are rejected. |
+| [x] | T103 | Native provider SDK v1: C ABI plus C++ helper for effect providers (in→out) and source providers (create/process/set_param/destroy). Planar float32, block-based, deterministic seed, no allocation or locks in `process`. Source providers are one-shot action-event sources: no seek, no baking. | T102 | EXP-18, EXP-33 | SDK builds on Windows and macOS; a sample gain effect and a procedural donkey-call source pass a host harness. |
+| [ ] | T104 | Provider registry loader: scan explicit project/user provider directories at plugin instantiation (no hot reload), verify hashes, lazy-load only referenced libraries, probe the ABI, and report missing, unsupported or version-mismatched providers. The extension rescans on inspector open. | T103 | EXP-18, EXP-33, SD-22 | A valid package loads; bad hash, wrong ABI and missing provider are reported without crashing; a new provider requires plugin reinstantiation. |
+| [ ] | T105 | Runtime parameter metadata: canonical `SPROUT_PARAMS` on event/group (bank where applicable), round-trip and validation of public name, `min`/`max`/`defaultValue`, `property` vs `providerParam`, duplicate targets (PAR-7), and provider/parameter existence. No host parameter registration. | T101, T068 | PAR-1…PAR-11, PROP-1…PROP-3 | A parameter targeting a provider FX or generator round-trips; duplicate names/targets, bad ranges and unknown provider params are reported with exact keys. |
+| [ ] | T106 | Runtime Parameters authoring UX: event/group/bank context menu plus manager; Add wizard selects an actual target instance, a searchable public provider parameter, then public name/min/max/default; inline “Expose” in the Bank FX and generator editors; provider availability and missing-provider badges. | T104, T105, T084b | EXP-27, AC-53 | A designer exposes a provider parameter without editing JSON; the manager lists/edits/removes mappings and blocks duplicates; 10 providers × 54 params stays instance-first and searchable. |
+| [ ] | T107 | Export runtime parameters and requirements: write event/bank `parameters` with `property` or `providerParam`; emit a sibling `requirements.json` with standard FX and provider ids/versions/hashes; optional validation against a chosen target capability manifest. Export remains independent of the preview plugin. | T102, T105 | EXP-27, EXP-33 | A bank with provider FX and parameters exports; the requirements list matches; a missing target is reported only when a target profile is selected, and export works with preview absent. |
+| [ ] | T108 | Source/generator provider (action events): add the `generator` layer, create one provider instance per trigger, expose provider parameters, pass a deterministic seed and retire finished voices. No timeline seek, playlist/scatter generator items or baking in v1. | T103, T104, T098 | LAY-2, EXP-18, EXP-24 | A procedural donkey-call fixture previews without the game engine; overlapping triggers have independent state; a missing source provider is reported, not crashed. |
+| [ ] | T109 | Capability profiles and conformance: media/codecs mandatory; optional standard-FX profile; provider profile. Update fixtures, the runner and T079. | T101, T102, T079 | CON-1…CON-4, FX-4 | CI runs zero-FX, standard-FX and provider configurations; a zero-FX adapter passes the media profile and unsupported FX is diagnosed, never silent. |
 
 ## P7 — CsoundUnity adapter (post-v1 gate)
 
@@ -171,7 +190,7 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 
 ```
 P0 ──▶ P1 ──▶ P2 ──┬──▶ P3 ──▶ P4 ──▶ P5
-                   │        └──────────▶ P6 ──▶ P7
+                   │        └──────────▶ P6 ──▶ P6b ──▶ P6c ──▶ P7
                    └──▶ (T032 CLI unblocks the exporter gate early)
 ```
 
@@ -182,6 +201,8 @@ Parallel opportunities once P2 is green:
   the transport).
 - **Native lane:** T064–T077 can start in parallel with P3, because the shared C++ model (T065) mirrors
   fixtures that already exist by then. Preview playback moved out of REAPER and is tracked in P6b.
+- **Provider lane:** T101 → T102 → T103 → T104 → T108 can run alongside the P6b playback work;
+  T105 → T106 is the authoring lane, and T107/T109 follow once manifests and parameters exist.
 - **Fixtures lane:** T051 asset synthesis can start as soon as the workspace exists; T052 protocol can
   be written against T048's design before the implementation lands.
 
@@ -201,3 +222,8 @@ Parallel opportunities once P2 is green:
 | T082 | Bank membership is structural. Reparenting an event out of a bank, or into two, must fail export rather than silently drop it. |
 | T085 | Atomic set export: a half-published set is worse than no export. Test by making one bank invalid and checking the others are untouched. |
 | T077 / T095 | Realising a dense scatter can create thousands of voices/items. Cap the window and warn before realising. |
+| T102 / T103 | A manifest can claim capabilities the binary does not have, and a native library is trusted code. Probe the ABI at load, verify hashes, and document that v1 has no sandbox. |
+| T104 | No hot reload: a new provider requires plugin reinstantiation. Never load or unload a library from the audio thread, and rescans are UI-only. |
+| T105 / T106 | Ten providers × 54 parameters must stay instance-first and searchable. Never show a flat list of every provider parameter, and do not register host automation for dynamically changing parameters. |
+| T108 | Generator sources are action-only and non-seekable in v1. Do not quietly restart timeline generators mid-span, and do not add baking until the runtime path is proven. |
+| T109 / T079 | Capability profiles must not make standard FX mandatory again. A zero-FX adapter must pass the media profile, and unsupported FX must be diagnosed rather than silently ignored. |

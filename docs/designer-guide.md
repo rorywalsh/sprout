@@ -84,31 +84,33 @@ are written to the bank and skipped during the bounce, so the game engine applie
 on the layer/take when it is part of the recorded sound; put it on the group/event folder when the
 engine should apply it.
 
-Supported v1 effects: gain, lowpass, highpass, bandpass, peaking, lowshelf, highshelf, compressor and
-delay. Effects are processed in the order you arrange them. A processor can be bypassed without
-deleting its settings. Use **Sprout: Bank FX...** on the event or group folder to add, edit, remove or
-reorder these processors without touching JSON. Custom engine FX must be registered with the
-project/provider list; arbitrary VST or CLAP plugins are not used as bank FX.
+Supported v1 **standard FX** are gain, lowpass, highpass, bandpass, peaking, lowshelf, highshelf,
+compressor and delay. They are an optional profile: a game engine may implement none, some or all,
+and the preview reports anything it cannot reproduce. Effects are processed in the order you arrange
+them. A processor can be bypassed without deleting its settings. Use **Sprout: Bank FX...** on the
+event or group folder to add, edit, remove or reorder these processors without touching JSON. Custom
+engine FX must be registered with the project/provider list; arbitrary VST or CLAP plugins are not
+used as bank FX.
 
-The canonical processor list is exported with the bank. The provider registry remains the basis for
-the future **Sprout Preview plugin**, which will map each processor to a registered stock, JSFX or
-Cabbage provider and report fidelity. The REAPER extension itself does not load or audition plugins.
-Custom engine FX must still be registered with the project/provider list; arbitrary VST or CLAP
-plugins are not used as bank FX.
+The standard processor list is exported with the bank. The **Sprout Preview plugin** hosts standard FX
+and registered provider effects from a versioned, hash-pinned registry and reports exact, approximate
+or unsupported fidelity. The REAPER extension itself does not load or audition plugins.
 
 **Parameter sliders** let the game drive a property while the sound plays. A parameter targets one
-scope — bank, event, layer, group or effect — and one property. Examples: layer gain, event pan, FX
-cutoff, scatter spawn rate. The exact properties, units and ranges are listed in the generated
-[property reference](./property-reference.md).
+scope — bank, event, layer, group or effect — and exactly one binding: a core property (for example
+layer gain, event pan, FX cutoff or scatter spawn rate) or a provider-owned parameter. Core properties
+use the units and ranges in the generated [property reference](./property-reference.md); provider
+parameters are normalized 0–1. The parameter itself stores only a name, `min`, `max` and a default —
+there is no separate unit field.
 
-Parameters can also carry an **envelope** that maps their value or time onto the property:
+Parameters can also carry an **envelope** that automates the target over time:
 
-- *parameter* — transform the slider value itself (for example throttle 0→1 becomes −36→0 dB);
 - *timeline seconds* — automate over the event's elapsed time, continuing across loops and jumps;
 - *timeline normalised* — automate over 0…1 progress through the timeline.
 
 Outside its points an envelope holds its first or last value. Envelopes never rewind when a segment
-loops, so evolving beds keep evolving.
+loops, so evolving beds keep evolving. Parameter-domain envelopes are not part of v1; a provider
+parameter already has its own 0–1 interpretation.
 
 ## Auditioning
 
@@ -119,9 +121,11 @@ and **Prepare stable IDs** while authoring, then **Export banks...** to publish 
 To audition the current event, select a track inside it and run **Sprout: Preview in Sprout
 Player**. The extension writes a preview session, opens the plugin on a dedicated **Sprout Preview**
 track and starts playback automatically. The plugin currently supports WAV and Ogg Vorbis timeline
-events with multi-layer mixing; playlists, scatter, FX and parameters are still being completed. The
-Web Audio player (`pnpm demo`) remains the reference runtime and can be used to check an exported
-bundle against it.
+events with multi-layer mixing; playlists, scatter, FX, parameters and action-only generator sources
+are still being completed. A generator source previews only when its provider package is installed;
+if it is missing, the plugin reports it unsupported instead of launching the game engine. The preview
+plugin is optional — export never requires it. The Web Audio player (`pnpm demo`) remains the
+reference runtime and can be used to check an exported bundle against it.
 
 ## Exporting
 
@@ -149,6 +153,8 @@ The exported folder plus its audio is the bank your game loads.
 - No zip packaging or Live Update between REAPER and a running game.
 - No automatic transitions, conditions or priorities between segments; the game decides jumps.
 - No per-segment envelope reset; timeline envelopes use monotonic elapsed time.
+- No parameter-domain envelopes or parameter units; parameters use `min`/`max`/default and either a core property binding or a provider parameter.
+- No generator seeking, looping or offline baking in v1; generator sources are action-only and one-shot.
 - No implicit layer looping: shorten a layer with a duration or provide looped audio for segments.
 - No trigger debounce: the game decides whether a repeated trigger should be ignored. Cooldown only
   spaces variation reuse; it never silences a trigger.
@@ -159,15 +165,16 @@ The exported folder plus its audio is the bank your game loads.
 | :--- | :--- | :--- |
 | Bank | ID, name, optional reverb send | IDs are stable across renames and exports |
 | Event | ID, name, type | Action or timeline; timeline also needs a duration |
-| Layer | ID, mode | Exactly one of file, playlist, scatter |
+| Layer | ID, mode | Exactly one of file, playlist, scatter, generator |
 | Layer timing | start time, duration | Absolute on the event timeline; duration truncates |
 | Playlist | mode, weights, cooldown | Weights must be positive |
 | Scatter | rate, jitter, concurrency, spread | Needs a finite layer duration |
+| Generator | provider, public params | Action events only in v1; provider must be installed |
 | Segment | ID, name, start, end, loop | Half-open spans; gaps are allowed |
 | Group | ID, name, FX chain | Optional routing bus |
-| Parameter | name, range, target, envelope | One parameter per target property |
+| Parameter | name, min/max/default, one binding | Core property or provider parameter; one parameter per binding |
 | Extension | vendor block | Ignored by the core format |
 
-Parameter scopes, units and ranges are generated from the schema in
-[`property-reference.md`](./property-reference.md). If this guide and the schema disagree, the schema
-wins.
+Parameter scopes and core property units/ranges are generated from the schema in
+[`property-reference.md`](./property-reference.md). Provider parameters are normalized 0–1. If this
+guide and the schema disagree, the schema wins.

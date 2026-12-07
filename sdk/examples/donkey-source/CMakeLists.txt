@@ -1,0 +1,5 @@
+add_library(sprout_donkey_source SHARED DonkeySource.cpp)
+
+target_link_libraries(sprout_donkey_source PRIVATE sprout_provider)
+target_compile_definitions(sprout_donkey_source PRIVATE SPROUT_PROVIDER_BUILD)
+set_target_properties(sprout_donkey_source PROPERTIES OUTPUT_NAME sprout_donkey_source)

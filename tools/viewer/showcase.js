@@ -13,7 +13,6 @@ window.SPROUT_BANK = {
       "defaultValue": 0.15,
       "min": 0,
       "max": 1,
-      "unit": "normalized",
       "target": {
         "scope": "bank",
         "property": "reverbSend"
@@ -204,33 +203,13 @@ window.SPROUT_BANK = {
           "id": "param_intensity",
           "name": "intensity",
           "label": "Storm Intensity",
-          "defaultValue": 0.2,
+          "defaultValue": 2.4,
           "min": 0,
-          "max": 1,
-          "unit": "normalized",
+          "max": 12,
           "target": {
             "scope": "layer",
             "layerId": "lyr_drops",
             "property": "spawnRate"
-          },
-          "envelope": {
-            "enabled": true,
-            "domain": "parameter",
-            "points": [
-              {
-                "x": 0,
-                "value": 0
-              },
-              {
-                "x": 0.5,
-                "value": 3
-              },
-              {
-                "x": 1,
-                "value": 12,
-                "curve": "smooth"
-              }
-            ]
           }
         },
         {
@@ -240,7 +219,6 @@ window.SPROUT_BANK = {
           "defaultValue": 6000,
           "min": 120,
           "max": 16000,
-          "unit": "hz",
           "target": {
             "scope": "fx",
             "groupId": "grp_bed",

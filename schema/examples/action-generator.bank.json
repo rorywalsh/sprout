@@ -1,0 +1,50 @@
+{
+  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
+  "schemaVersion": "1.0.0",
+  "bankId": "example_action_generator",
+  "name": "Action / generator source",
+  "events": [
+    {
+      "id": "evt_donkey",
+      "name": "Donkey call",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr_donkey",
+          "generator": {
+            "provider": "cats.donkey",
+            "params": { "pitch": 0.5, "rasp": 0.6 }
+          }
+        }
+      ],
+      "extensions": {
+        "cats": {
+          "fx": [{ "id": "fx_tape", "provider": "cats.tape", "params": { "drive": 0.4 } }]
+        }
+      },
+      "parameters": [
+        {
+          "id": "param_pitch",
+          "name": "donkey_pitch",
+          "defaultValue": 0.5,
+          "min": 0,
+          "max": 1,
+          "target": { "scope": "layer", "layerId": "lyr_donkey", "providerParam": "pitch" }
+        },
+        {
+          "id": "param_drive",
+          "name": "tape_drive",
+          "defaultValue": 0.4,
+          "min": 0,
+          "max": 1,
+          "target": {
+            "scope": "fx",
+            "groupId": "master",
+            "fxId": "fx_tape",
+            "providerParam": "drive"
+          }
+        }
+      ]
+    }
+  ]
+}

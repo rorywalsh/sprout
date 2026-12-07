@@ -27,7 +27,7 @@
           },
           "envelope": {
             "enabled": true,
-            "domain": "parameter",
+            "domain": "timeline_seconds",
             "points": [
               {
                 "x": 0,

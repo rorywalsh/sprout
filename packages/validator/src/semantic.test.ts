@@ -112,6 +112,17 @@ describe('parameters', () => {
 
     expect(codes(validateSemantics(value))).toContain('PAR_DUPLICATE_TARGET')
   })
+
+  it('reports provider parameter ranges outside 0..1', () => {
+    const target = { scope: 'layer' as const, layerId: 'lyr_a', providerParam: 'pitch' }
+    const value = bank([
+      timeline({
+        parameters: [parameter({ min: -1, max: 2, target })],
+      }),
+    ])
+
+    expect(codes(validateSemantics(value))).toContain('PAR_RANGE')
+  })
 })
 
 describe('segments', () => {
@@ -170,14 +181,14 @@ describe('envelopes', () => {
     expect(codes(validateSemantics(value))).toContain('ENV_NOT_MONOTONIC')
   })
 
-  it('reports parameter-domain x outside the parameter range', () => {
+  it('reports timeline_normalized x outside 0..1', () => {
     const value = bank([
       timeline({
         parameters: [
           parameter({
             envelope: {
               enabled: true,
-              domain: 'parameter',
+              domain: 'timeline_normalized',
               points: [{ x: 0 }, { x: 2, value: 1 }],
             },
           }),
@@ -300,7 +311,7 @@ describe('warnings', () => {
           parameter({
             envelope: {
               enabled: true,
-              domain: 'parameter',
+              domain: 'timeline_seconds',
               points: [
                 { x: 0, value: 0, curve: 'exp' },
                 { x: 1, value: 10 },

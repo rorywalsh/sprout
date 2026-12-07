@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sprout.example/schema/v1/provider.schema.json",
+  "title": "Sprout provider manifest",
+  "description": "A local effect or source provider package. The bank never embeds this document, its paths or its binaries; only the stable provider id and public parameter values cross into the bank (PRV-1…PRV-4).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "kind",
+    "version",
+    "abiVersion",
+    "binaries",
+    "channels",
+    "parameters"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "id": {
+      "$ref": "#/$defs/ProviderId"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "enum": ["effect", "source"],
+      "description": "Effect providers process input audio; source providers generate audio from a trigger."
+    },
+    "version": {
+      "$ref": "#/$defs/Version"
+    },
+    "abiVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Native provider ABI version. The host must support this exact version."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "binaries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Binary"
+      }
+    },
+    "channels": {
+      "$ref": "#/$defs/Channels"
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Parameter"
+      },
+      "description": "Only declared public parameters are addressable from the bank. Values are normalized 0–1 (PRV-2)."
+    },
+    "latencySamples": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
+    "tailSeconds": {
+      "type": "number",
+      "minimum": 0,
+      "default": 0
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "source"
+          }
+        },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "channels": {
+            "type": "object",
+            "properties": {
+              "in": {
+                "type": "integer",
+                "const": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "effect"
+          }
+        },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "channels": {
+            "type": "object",
+            "properties": {
+              "in": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "ProviderId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_.-]*$",
+      "description": "Stable provider id from the local registry (PRV-1)."
+    },
+    "Version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$",
+      "description": "Semantic provider version."
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$",
+      "description": "Content hash of the binary, prefixed with sha256: (PRV-3)."
+    },
+    "RelativePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+      "description": "Package-relative binary path; no absolute paths, drive letters or traversal."
+    },
+    "Parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "default"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ParameterName"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "default": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ParameterName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+      "description": "Addressable provider parameter id (PAR-2, PAR-15)."
+    },
+    "Channels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["in", "out"],
+      "properties": {
+        "in": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "out": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      }
+    },
+    "Binary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "path", "hash"],
+      "properties": {
+        "platform": {
+          "enum": ["win-x64", "win-arm64", "mac-x64", "mac-arm64", "linux-x64", "linux-arm64"]
+        },
+        "path": {
+          "$ref": "#/$defs/RelativePath"
+        },
+        "hash": {
+          "$ref": "#/$defs/Sha256"
+        }
+      }
+    }
+  }
+}

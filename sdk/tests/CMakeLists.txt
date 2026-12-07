@@ -1,0 +1,9 @@
+add_executable(sprout_gain_effect_harness host_harness.cpp)
+target_link_libraries(sprout_gain_effect_harness PRIVATE sprout_gain_effect sprout_provider)
+target_compile_definitions(sprout_gain_effect_harness PRIVATE SPROUT_HARNESS_EFFECT=1)
+add_test(NAME sprout_gain_effect_harness COMMAND sprout_gain_effect_harness)
+
+add_executable(sprout_donkey_source_harness host_harness.cpp)
+target_link_libraries(sprout_donkey_source_harness PRIVATE sprout_donkey_source sprout_provider)
+target_compile_definitions(sprout_donkey_source_harness PRIVATE SPROUT_HARNESS_SOURCE=1)
+add_test(NAME sprout_donkey_source_harness COMMAND sprout_donkey_source_harness)

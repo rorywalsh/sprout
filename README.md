@@ -19,13 +19,14 @@ adapter.
 ## Status
 
 Working: the v1.0.0 schema (tag `schema-v1.0.0`), the validator, the Web Audio reference runtime,
-the player demo, the conformance runner with its adapter protocol, and the native REAPER extension
-with authoring, inspection and multi-bank export. The Sprout Preview plugin in `plugins/preview/`
-(CLAP/VST3/AU via Lattice) is now the audition runtime: **Sprout: Preview in Sprout Player** writes
+the player demo, the conformance runner with its adapter protocol, the native REAPER extension
+with authoring, inspection and multi-bank export, and the native provider SDK under `sdk/`. The
+Sprout Preview plugin in `plugins/preview/` (CLAP/VST3/AU via Lattice) is now the audition runtime: **Sprout: Preview in Sprout Player** writes
 an atomic session, opens the plugin and auditions the selected event without manual path entry. It
 currently supports WAV and Ogg Vorbis timeline events with multi-layer mixing; playlists, scatter,
-FX/parameters and native conformance are the next milestones (T098–T100, T079). The external
-designer trial (T081) and the CsoundUnity adapter (P7) remain outstanding.
+provider-backed FX, runtime parameters and action-only generator sources are the next milestones
+(T098–T110, T079). The external designer trial (T081) and the CsoundUnity adapter (P7) remain
+outstanding.
 `tasks.md` is the source of truth for what exists **and what is next** (follow the first unchecked
 task); `plan.md` §10 gives the milestone exit criteria.
 
@@ -127,6 +128,7 @@ document is stale.
 | `tools/make-fixtures/`   | Deterministic test-audio synthesis                             |
 | `reaper-ext/`            | Native C++ REAPER extension (authoring, inspection, export)    |
 | `plugins/preview/`       | Sprout Preview plugin (Lattice: CLAP/VST3/AU + webview UI)     |
+| `sdk/`                   | Native provider SDK (C ABI, C++ helper, examples and harness)  |
 | `docs/`                  | Designer guide, implementer guide, property reference and codes |
 
 ## Licence

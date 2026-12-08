@@ -17,8 +17,10 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 > class authoring workflow, and generator sources are action-only for v1. T101 (spec/schema/plan),
 > T102 (provider/capability manifests), T103 (native provider SDK), T104 (provider registry
 > loader), T105 (runtime parameter metadata), T106 (runtime parameter authoring), T107 (export
-> parameters/requirements) and T110 (runtime profile discovery) are complete. Preview FX/parameter
-> parity follows with T100 and generator sources with T108 once their preview dependencies land.
+> parameters/requirements), T110 (runtime profile discovery), T096 (preview handoff), T096a
+> (preview-bank parity), T100 (preview FX and runtime parameter sliders), T111 (runtime-FX policy)
+> and T112 (parameter-first FX creation) are complete. T113 extracts the shared UI; T114 is in
+> progress with a Windows WebView2 workspace prototype. T108 generator sources follow once T098 lands.
 
 ---
 
@@ -131,15 +133,15 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 | [x] | T072 | Export dialog: destination root, all-or-subset bank selection, audio format (WAV default, compressed optional), overwrite policy with explicit confirmation, unrelated files never deleted (WAV only; bank.json is now published and validated). | T070 | EXP-6, EXP-30, EXP-13, AC-36 | Declining to replace writes and deletes nothing; subset selection is explicit. |
 | [~] | T073 | Export gate: run the validator on every staged bundle, then set-level checks (bank slugs, IDs, collisions); atomic swap of all selected banks, previous set preserved on failure (native manifest/WAV gate round-trips groups/scatter and the emitted manifest validates against the schema; rollback set swap; shared conformance validator wiring pending). | T071, T032 | EXP-7, EXP-12, EXP-29, AC-32 | `AC-32` and `AC-52` reproduced by hand: one bad bank blocks the set. |
 | [x] | T074 | Export report: tool version, destination, format, per-bank counts, voice budget, size, duplicate savings, warnings and set totals. | T073 | EXP-14 | Report is readable by a non-programmer. |
-| [~] | T075 | Preview conduct — isolation and looping: removed from the REAPER extension. REAPER is now authoring/export only; real-time auditioning moves to the Sprout Preview plugin (T094). | T066, T068 | EXP-21, AC-46 | Superseded by T094. |
+| [~] | T075 | Preview conduct — isolation and looping: removed from the REAPER extension. REAPER is now authoring/export only; real-time auditioning moves to the Sprout Player plugin (T094). | T066, T068 | EXP-21, AC-46 | Superseded by T094. |
 | [~] | T075a | Preview transport shortcut: removed with the REAPER preview runtime. The plugin owns playback and transport. | T075 | EXP-21, AC-46 | Superseded by T094. |
-| [~] | T076 | Preview variation switching: removed from the REAPER extension; the shared selection model will drive the Sprout Preview plugin instead. | T065, T075 | EXP-22, AC-47 | Superseded by T094. |
-| [~] | T077 | Preview realise — scatter: removed from the REAPER extension; the Sprout Preview plugin will realise the shared spawn schedule. | T065, T075 | EXP-23, SCT-8, AC-48, AC-49 | Superseded by T094. |
+| [~] | T076 | Preview variation switching: removed from the REAPER extension; the shared selection model will drive the Sprout Player plugin instead. | T065, T075 | EXP-22, AC-47 | Superseded by T094. |
+| [~] | T077 | Preview realise — scatter: removed from the REAPER extension; the Sprout Player plugin will realise the shared spawn schedule. | T065, T075 | EXP-23, SCT-8, AC-48, AC-49 | Superseded by T094. |
 | [x] | T077a | Track context menus and property dialogs: add Sprout entries to REAPER's `Track control panel context` menu, edit playlist mode/cooldown/weights and scatter rates/randomisation/counts in place. Preview restart was removed with the transport preview runtime. | T076, T077 | EXP-22, EXP-23, AC-47, AC-48 | Playlist/scatter settings are editable from a right-click without JSON. |
 | [x] | T077b | Slider property editor: native trackbar dialogs with editable numeric values, Apply/Revert/Close, and a variation selector for playlist weights and per-variation cooldowns (Windows; macOS keeps the text prompt). | T077a | EXP-22, EXP-23, AC-47, AC-48 | Playlist and scatter settings are editable with sliders; exact values can be typed. |
 | [ ] | T077c | macOS slider editor: port the Windows property window to a SWELL dialog resource so macOS gets the same sliders. | T077b | EXP-22, EXP-23 | macOS dylib shows the slider editor. |
-| [~] | T078 | Preview render — jumps and parameters: removed from the REAPER extension after the transport/deck/automation approach proved unreliable. The portable planner, equal-power crossfade, click detector and render cache remain as the seed for the Sprout Preview plugin (T094); the REAPER extension no longer drives preview playback. | T071, T075 | EXP-24, EXP-17 | Superseded by T094. |
-| [ ] | T080 | Round-trip acceptance: export twice, validate every bank, load each in the reference player and in the Sprout Preview plugin, and compare the segment and jump sequence with the expected observation log. | T074, T094, T049 | AC-33, AC-34, AC-35, AC-50 | Demonstrated on a project with two banks. |
+| [~] | T078 | Preview render — jumps and parameters: removed from the REAPER extension after the transport/deck/automation approach proved unreliable. The portable planner, equal-power crossfade, click detector and render cache remain as the seed for the Sprout Player plugin (T094); the REAPER extension no longer drives preview playback. | T071, T075 | EXP-24, EXP-17 | Superseded by T094. |
+| [ ] | T080 | Round-trip acceptance: export twice, validate every bank, load each in the reference player and in the Sprout Player plugin, and compare the segment and jump sequence with the expected observation log. | T074, T094, T049 | AC-33, AC-34, AC-35, AC-50 | Demonstrated on a project with two banks. |
 | [ ] | T081 | Designer trial: one external non-programmer authors two banks, auditions them in the preview plugin and exports a real sound set including a scatter layer; log every confusion and fix the top five. | T080, T060 | G1 | Trial notes committed; blocking confusions resolved. |
 | [x] | T082 | Bank model in the extension: detect top-level bank folders, read/write `bankId`/name, reject orphan and ambiguous events, derive bank slugs with collision checks (parameters land with T083). | T064, T066 | EXP-25, EXP-26, EXP-28 | Orphan and ambiguous events fail with a named track (`AC-51`). |
 | [x] | T083 | Bank inspector: create/rename banks and edit bank-scoped parameters. | T068, T082 | EXP-27, AC-53 | Two banks can hold different `reverbSend` values that survive export. |
@@ -151,18 +153,18 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 | [x] | T085 | Export-set atomicity: validate every staged bundle and the set as a whole (case-insensitive slug and cross-bank `bankId` uniqueness), then swap all selected banks together. | T073, T084 | EXP-29, AC-52 | A failure in one bank leaves every previous bundle unchanged. |
 | [x] | T086 | Subset export and duplication report: publish selected banks only, leave others untouched, report cross-bank duplication. | T085 | EXP-30, EXP-10, EXP-14, AC-54, AC-55 | Subset export leaves unselected banks byte-identical on disk. |
 
-## P6b — Sprout Preview plugin (supersedes REAPER transport preview)
+## P6b — Sprout Player plugin (supersedes REAPER transport preview)
 
 | | ID | Task | Deps | Requirements | Done when |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [~] | T094 | Host-neutral preview runtime: bundle/event loading, WAV/Vorbis decoding, multi-layer gain/pan mixing, segments, loops and crossfades. | T065, T078 | EXP-17, EXP-24, JMP-2, PLA-*, SCT-* | Timeline fixtures play with sample-accurate crossfades; playlists, scatter, FX and parameters remain. |
-| [~] | T095 | Sprout Preview plugin (CLAP/VST3/AU via Lattice): background loading, session watcher, native multi-layer engine and webview play/stop/jump UI. | T094 | EXP-24, AC-46, AC-47, AC-48 | WAV/Vorbis timeline events audition in REAPER without editing the project; MP3 and a native file picker remain. |
-| [~] | T096 | REAPER handoff: `Preview in Sprout Player` writes an atomic single-event preview bank and session file, then opens/reuses the plugin on a dedicated Sprout Preview track. | T095, T084 | EXP-24, AC-46 | The selected event auditions automatically with no manual path entry; the preview bank still flattens groups/FX. |
-| [ ] | T096a | Preview-bank parity: preserve groups, group gain, FX descriptors and bank/event parameters in the generated preview bank instead of flattening layers. | T096, T084d | EXP-18, EXP-31, EXP-33 | A grouped and effected event previews identically to its exported bundle. |
+| [~] | T094 | Host-neutral preview runtime: bundle/event loading, WAV/Vorbis decoding, multi-layer gain/pan mixing, segments, loops and crossfades. | T065, T078 | EXP-17, EXP-24, JMP-2, PLA-*, SCT-* | Timeline fixtures play with sample-accurate crossfades; scatter remains. |
+| [~] | T095 | Sprout Player plugin (CLAP/VST3/AU via Lattice): background loading, session watcher, native multi-layer engine and webview play/stop/jump UI. | T094 | EXP-24, AC-46, AC-47, AC-48 | WAV/Vorbis timeline events audition in REAPER without editing the project; MP3 and a native file picker remain. |
+| [x] | T096 | REAPER handoff: `Preview in Sprout Player` writes an atomic single-event preview bank and session file, then opens/reuses the plugin on a dedicated Sprout Player track. | T095, T084 | EXP-24, AC-46 | The selected event auditions automatically with no manual path entry; the preview bank preserves groups, FX descriptors and parameters (T096a). |
+| [x] | T096a | Preview-bank parity: preserve groups, group gain, FX descriptors and bank/event parameters in the generated preview bank instead of flattening layers. | T096, T084d | EXP-18, EXP-31, EXP-33 | The preview bank carries the same groups, group gain/pan, standard/extension FX and parameters as the exported event; audible FX/parameter playback follows in T100. |
 | [ ] | T097 | Cross-host validation: run the VST3 and AU builds in at least one non-REAPER host, and verify state restore, sandboxed file access and host file dialogs. | T095 | EXP-24 | The same bundle loads and restores in REAPER plus one VST3 and one AU host. |
-| [ ] | T098 | Preview playlists and action triggering: one-shot action events plus variation selection, weights, avoid-repeat and cooldowns in the plugin engine; pass the P4 playlist fixtures. | T094 | PLA-* | Playlist/action fixtures match the reference observation log. |
+| [x] | T098 | Preview variation pools and action triggering: one-shot action events plus variation selection, weights, avoid-repeat, cooldowns and concurrent mode in the plugin engine; cover the P4 playlist fixtures. | T094 | PLA-* | Action previews play once; variation selection implements random, shuffle, round-robin, concurrent and cooldown rules. |
 | [ ] | T099 | Preview scatter: spawn scheduling, concurrency/stealing, pan/gain/pitch randomisation and cooldowns; pass the P4 scatter fixtures. | T094, T098 | SCT-* | Scatter fixtures match the reference observation log. |
-| [ ] | T100 | Preview FX and runtime parameters: host built-in standard FX and registered effect providers, bind exposed 0–1 parameters from the bank, and show grouped sliders. No host automation; timeline envelopes follow once provider binding is stable. | T094, T096a, T104, T105, T106 | EXP-17, EXP-18, PAR-10, PROP-* | A provider effect and its exposed parameters match the reference observation log; moving a slider is audible. |
+| [x] | T100 | Preview FX and runtime parameters: host built-in standard FX and registered effect providers, bind exposed 0–1 parameters from the bank, and show grouped sliders. No host automation; timeline envelopes follow once provider binding is stable. | T094, T096a, T104, T105, T106 | EXP-17, EXP-18, PAR-10, PROP-* | A provider effect and its exposed parameters match the reference observation log; moving a slider is audible. |
 | [ ] | T079 | Native plugin conformance: run the P4 fixtures through the plugin engine in CI and compare observation logs. | T094, T057 | CON-2, CON-3 | Plugin and reference runtime produce identical logs on every fixture. |
 
 ## P6c — Provider runtime and runtime parameters
@@ -180,6 +182,17 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 | [ ] | T109 | Capability profiles and conformance: media/codecs mandatory; optional standard-FX profile; provider profile. Update fixtures, the runner and T079. | T101, T102, T079 | CON-1…CON-4, FX-4 | CI runs zero-FX, standard-FX and provider configurations; a zero-FX adapter passes the media profile and unsupported FX is diagnosed, never silent. |
 | [x] | T110 | Runtime profile discovery: scan `Sprout/runtime-profiles/*.json`, show a native dropdown with None, installed profiles and Choose file, persist the selection, and document the capability-manifest shape. | T107 | EXP-35 | Profiles appear in the menu by name, invalid files are marked, and export uses the selected profile. |
 
+## P6d — Shared UI and runtime-FX policy
+
+| | ID | Task | Deps | Requirements | Done when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [x] | T111 | Runtime-FX policy: fixed processing uses REAPER layer/track/item FX and bakes; standard/provider bank FX must be parameter-driven. Export warns for an event/group FX with no parameter target. Specced as EXP-38/39. | T100, T107 | EXP-31, EXP-32, EXP-38, EXP-39 | Docs state the rule; export reports an unparameterised bank FX as a warning; fixed FX can still be baked with REAPER FX. |
+| [x] | T112 | Fold FX creation into the Runtime Parameters wizard: adding a standard/provider processor prompts for at least one exposed parameter. Standalone FX editors become advanced or are removed from the default menus. | T111, T106 | EXP-38, EXP-39 | A designer cannot create a hidden fixed bank FX without an explicit advanced choice; the normal path is parameter-first. |
+| [ ] | T113 | Shared web UI package: extract the preview HTML/CSS/JS and host message protocol into a shared `ui/` package used by the plugin and extension. Include design tokens for branding. | T100 | EXP-15, EXP-17 | Preview uses the shared assets; no provider-specific names or handler coupling in the UI. |
+| [~] | T114 | Webview in the extension: host `choc::ui::WebView` (WebView2/WKWebView) in a modeless Sprout workspace/dock using the shared UI. Move bank/event/FX/parameter/profile/export editors into pages. | T113, T064 | EXP-1, EXP-15 | Windows: branded workspace; selection watcher resolves layers to their event/group and refreshes the active page; create bank/event actions moved out of the Extensions menu; Runtime Parameters, Standard FX and Variation pool pages implemented. Remaining: Provider FX, bank, profile and export pages; macOS WKWebView host. |
+| [ ] | T115 | Branding pass: shared logo, colour tokens, typography, icons and control styling across extension and preview plugin. | T113, T114 | DOC-1, DOC-4 | Extension and plugin use the same visual system and assets. |
+| [ ] | T116 | Advanced fixed bus FX: explicit, visible engine-FX mode for fixed processing that must run after summing (e.g. group compressor). Never implicit; preview and export both show it. | T111 | EXP-38, EXP-39, GRP-4 | A fixed bus processor can be authored deliberately, is visible in preview, and is documented as the exception to the baked-fixed rule. |
+
 ## P7 — CsoundUnity adapter (post-v1 gate)
 
 | | ID | Task | Deps | Requirements | Done when |
@@ -194,7 +207,7 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 
 ```
 P0 ──▶ P1 ──▶ P2 ──┬──▶ P3 ──▶ P4 ──▶ P5
-                   │        └──────────▶ P6 ──▶ P6b ──▶ P6c ──▶ P7
+                   │        └──────────▶ P6 ──▶ P6b ──▶ P6c ──▶ P6d ──▶ P7
                    └──▶ (T032 CLI unblocks the exporter gate early)
 ```
 
@@ -207,6 +220,8 @@ Parallel opportunities once P2 is green:
   fixtures that already exist by then. Preview playback moved out of REAPER and is tracked in P6b.
 - **Provider lane:** T101 → T102 → T103 → T104 → T108 can run alongside the P6b playback work;
   T105 → T106 is the authoring lane, and T107/T109 follow once manifests and parameters exist.
+- **UI lane:** T111 → T112 is the runtime-FX policy; T113 → T114 → T115 extracts the shared web UI
+  and moves the extension into the branded workspace. T114 can start on Windows once T113 lands.
 - **Fixtures lane:** T051 asset synthesis can start as soon as the workspace exists; T052 protocol can
   be written against T048's design before the implementation lands.
 
@@ -231,3 +246,5 @@ Parallel opportunities once P2 is green:
 | T105 / T106 | Ten providers × 54 parameters must stay instance-first and searchable. Never show a flat list of every provider parameter, and do not register host automation for dynamically changing parameters. |
 | T108 | Generator sources are action-only and non-seekable in v1. Do not quietly restart timeline generators mid-span, and do not add baking until the runtime path is proven. |
 | T109 / T079 | Capability profiles must not make standard FX mandatory again. A zero-FX adapter must pass the media profile, and unsupported FX must be diagnosed rather than silently ignored. |
+| T111 / T112 | Do not let a fixed bank FX remain implicit. Fixed processing must be baked with REAPER FX unless the user explicitly chooses the advanced bus mode (T116). |
+| T113 / T114 | WebView2 is a Windows runtime dependency and WKWebView inside a REAPER dylib needs focus/window-lifecycle testing. Keep assets offline and keep native menus as a fallback path. |

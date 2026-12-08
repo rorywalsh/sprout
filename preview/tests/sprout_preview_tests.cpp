@@ -109,6 +109,75 @@ int main() {
     CHECK(bestRight > 0.001f);
   }
 
+  // Variation pools: one trigger selects one variation; action events are
+  // one-shots, and concurrent mode stacks every variation.
+  std::shared_ptr<sprout::preview::BankAudio> pool;
+  error.clear();
+  CHECK(sprout::preview::loadBankAudio(SPROUT_PLAYLIST_FIXTURE_DIR, pool, error));
+  CHECK(error.empty());
+  if (pool != nullptr) {
+    CHECK(pool->layers.size() == 1);
+    CHECK(pool->layers[0].variations.size() == 3);
+    CHECK(pool->layers[0].playlistMode == "round_robin");
+    CHECK(pool->segments.size() == 1);
+    CHECK(!pool->segments[0].loop);
+  }
+
+  sprout::preview::PreviewEngine poolEngine;
+  poolEngine.prepare(48000);
+  CHECK(poolEngine.loadBundle(SPROUT_PLAYLIST_FIXTURE_DIR, error));
+  CHECK(error.empty());
+  float poolLeft[256] = {};
+  float poolRight[256] = {};
+  float* poolOutputs[2] = {poolLeft, poolRight};
+  poolEngine.start();
+  poolEngine.render(poolOutputs, 256);
+  const float poolPeak = peak(poolLeft, 256);
+  CHECK(poolPeak > 0.001f);
+
+  const auto poolStatus = poolEngine.statusJson();
+  CHECK(poolStatus.value("playing", false));
+  CHECK(poolStatus.contains("variations"));
+  if (poolStatus.contains("variations") &&
+      !poolStatus["variations"].empty()) {
+    const auto& entry = poolStatus["variations"][0];
+    CHECK(entry.value("mode", "") == "round_robin");
+    CHECK(entry.contains("items") && entry["items"].is_array() &&
+          !entry["items"].empty());
+    if (entry.contains("items") && !entry["items"].empty()) {
+      const std::string id = entry["items"][0].value("id", "");
+      CHECK(id == "a" || id == "b" || id == "c");
+    }
+  }
+
+  // One-shot action: after the variation has finished, the output is silent.
+  for (int block = 0; block < 200; block += 1) {
+    poolEngine.render(poolOutputs, 256);
+  }
+  CHECK(peak(poolLeft, 256) < 0.0001f);
+
+  std::shared_ptr<sprout::preview::BankAudio> concurrent;
+  error.clear();
+  CHECK(sprout::preview::loadBankAudio(SPROUT_CONCURRENT_FIXTURE_DIR, concurrent,
+                                      error));
+  CHECK(error.empty());
+  if (concurrent != nullptr) {
+    CHECK(concurrent->layers.size() == 1);
+    CHECK(concurrent->layers[0].variations.size() == 3);
+    CHECK(concurrent->layers[0].playlistMode == "concurrent");
+
+    sprout::preview::PreviewEngine concurrentEngine;
+    concurrentEngine.prepare(48000);
+    CHECK(concurrentEngine.loadBundle(SPROUT_CONCURRENT_FIXTURE_DIR, error));
+    CHECK(error.empty());
+    float concurrentLeft[256] = {};
+    float concurrentRight[256] = {};
+    float* concurrentOutputs[2] = {concurrentLeft, concurrentRight};
+    concurrentEngine.start();
+    concurrentEngine.render(concurrentOutputs, 256);
+    CHECK(peak(concurrentLeft, 256) > poolPeak * 1.5f);
+  }
+
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

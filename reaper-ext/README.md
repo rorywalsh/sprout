@@ -70,8 +70,10 @@ for example:
 Sprout native 0.1.0-t084b (Windows, x64): extensions menu available, dock window available, actions ...
 ```
 
-Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). The dock opens with
-the placeholder window. `DockWindowAddEx` is preferred; the older `DockWindowAdd` is used when the
+Open **Extensions → Sprout browser** (or run the `Sprout: Show browser` action). On Windows the dock
+hosts the shared web workspace. It follows the selected REAPER track: selecting a layer resolves to
+its owning event or group, the header updates, and the open Parameters or Standard FX page reloads
+for the new context. `DockWindowAddEx` is preferred; the older `DockWindowAdd` is used when the
 newer function is absent.
 
 The window is added as a tab in REAPER's **Docker**. If it is not visible, open the View menu and
@@ -105,9 +107,12 @@ Sprout layout: 1 bank(s)
 
 ## Creating banks and events
 
-- **Sprout: Create bank** appends a top-level bank folder with a generated UUIDv7 id, a name
+The create actions live in the Sprout workspace on Windows. The actions remain registered so they can
+be assigned to shortcuts or toolbars, but they are no longer in the Extensions menu.
+
+- **Create bank** appends a top-level bank folder with a generated UUIDv7 id, a name
   (`Bank 1`, …) and a neutral colour.
-- **Sprout: Create action event** / **Create timeline event** append an event folder inside the
+- **Create action event** / **Create timeline event** append an event folder inside the
   target bank. The selected bank is used when the selection is inside one, otherwise the last bank.
   Action events are amber, timeline events teal, and names start with `Action`/`Timeline`, so colour
   is not the only signal.
@@ -192,7 +197,10 @@ regions have no `P_EXT` state; region names and bounds are still read live from 
 parameter, so two banks can ship different defaults. The bank name is also written back to the track
 name for clarity; the stable `bankId` never changes.
 
-**Sprout: Standard FX...** edits the canonical FX chain on an event or group folder. Opening it on an
+**Sprout: Event/Group FX (standard)...** edits the canonical FX chain on an event or group folder. On
+Windows it opens the web-based **Standard FX** page in the Sprout workspace: add/remove/edit/bypass
+processors and edit their legal parameters in place. The native editor remains the fallback when the
+webview is not available. Opening it on
 empty chain goes straight to the native FX type menu. The chain manager is a native menu with
 **Add standard FX**, **Edit processor**, **Remove processor**, **Move up/down**, **Clear chain** and
 **Done**;
@@ -202,11 +210,11 @@ target is selected, standard FX types the target does not declare are shown disa
 `[not in target]`; the target can declare Unity's native filters just as easily as a provider.
 
 The canonical chain is exported verbatim. The provider registry and its fidelity metadata are
-retained for the Sprout Preview plugin's eventual FX parity (T100); the REAPER extension itself does
+retained for the Sprout Player plugin's eventual FX parity (T100); the REAPER extension itself does
 not load or audition plugins (EXP-18, EXP-32, EXP-33). Unknown types are reported `unsupported` and
 never guessed; arbitrary VST/CLAP plugins are never used.
 
-**Sprout: Provider FX...** edits provider-backed custom FX on an event or group folder. Opening it
+**Sprout: Event/Group FX (provider)...** edits provider-backed custom FX on an event or group folder. Opening it
 on an empty chain goes straight to the native provider menu. The chain manager is a native menu with
 **Add provider**, **Edit processor**, **Expose parameter**, **Remove processor**, **Move up/down**,
 **Clear chain** and **Done**. Adding seeds the chosen provider's declared parameters with manifest
@@ -216,16 +224,23 @@ stable provider id and normalized public values are kept. Missing or platform-un
 are shown as badges, and a provider whose version/hash is not in the selected runtime profile is
 shown disabled as `[not in target]`.
 
-**Sprout: Runtime parameters...** manages `SPROUT_PARAMS` on a bank, event or group folder. Opening
+**Sprout: Runtime parameters...** manages `SPROUT_PARAMS` on a bank, event or group folder. On
+Windows it opens the web-based **Runtime Parameters** page in the Sprout workspace: add/remove,
+double-click to edit, target/binding pickers, standard-FX creation, event/group/layer gain-pan
+validation, and direct `SPROUT_PARAMS` writes. The native manager remains the fallback when the
+webview is not available. Opening
 it on an empty scope goes straight to the Add wizard. The manager is a native menu that lists every
 record with its target and provider badge, plus **Add parameter**, **Edit parameter**, **Remove
 parameter** and **Done**. Adding is instance-first and uses native menus: choose an event, group,
 layer, standard FX or provider FX, then a core property or a provider parameter (long parameter
-lists get a Search entry). Names and targets are checked against the whole event scope, so duplicates
-are blocked before writing. When a runtime profile is selected, FX targets it does not support are
-left out of the Add wizard and existing provider targets get a `[not in target]` badge. Provider
-manifests are rescanned from `SPROUT_PROVIDER_PATH` and the per-user provider directory each time
-the manager or provider FX editor opens.
+lists get a Search entry). The wizard also offers **Add standard FX...** and **Add provider FX...**
+so creating a runtime-controlled processor and exposing its first parameter happens in one flow;
+the standalone FX editors are the advanced path. Names and targets are checked against the whole
+event scope, so duplicates are blocked before writing. A bank FX with no parameter target warns at
+export (EXP-38). When a runtime profile is selected, FX targets it does not support are left out of
+the Add wizard and existing provider targets get a `[not in target]` badge. Provider manifests are
+rescanned from `SPROUT_PROVIDER_PATH` and the per-user provider directory each time the manager or
+provider FX editor opens.
 
 **Sprout: Prepare stable IDs** also adopts hand-built projects: it assigns missing bank, event and
 group ids, writes the bank name from the track name, and defaults a missing event type to `action`
@@ -402,7 +417,7 @@ bank to staging** and **Sprout: Export banks...** to verify a project.
 
 For real-time auditioning, select a track inside an event and run **Sprout: Preview in Sprout
 Player**. The extension writes a single-event preview bank and an atomic
-`preview-session.json`, then inserts or reuses **SproutPreview** on a dedicated **Sprout Preview**
+`preview-session.json`, then inserts or reuses **SproutPreview** on a dedicated **Sprout Player**
 track and opens its window. The plugin watches the session file and reloads automatically, so the
 current event auditions with no path entry.
 
@@ -415,19 +430,19 @@ the authored project; that parity work is tracked as T096a/T100.
 Right-click a folder or layer track in the track control panel to edit it without JSON:
 
 - **Sprout: Bank properties...** on bank folders.
-- **Sprout: Standard FX...** and **Sprout: Provider FX...** on event and group folders.
+- **Sprout: Event/Group FX (standard)...** and **Sprout: Event/Group FX (provider)...** on event and group folders.
 - **Sprout: Runtime parameters...** on bank, event and group folders.
-- **Sprout: Playlist properties...** — mode (`random`, `shuffle`, `round_robin`, `concurrent`),
-  layer cooldown, avoid-repeat, and per-variation weight/cooldown. Pick a variation from the
-  selector; **Use layer cooldown** leaves that variation inheriting the layer value.
+- **Sprout: Variation pool...** — selection mode (`random`, `shuffle`, `round_robin`,
+  `concurrent`), layer cooldown, avoid-repeat, and per-variation weight/cooldown. Pick a variation
+  from the selector; **Use layer cooldown** leaves that variation inheriting the layer value.
 - **Sprout: Scatter properties...** — spawn rate, rate jitter, max count/concurrent, pan spread,
   gain/pitch randomisation, cooldown and avoid-repeat.
 
 The same dialogs are available under **Extensions > Sprout**. On Windows they are slider windows:
 drag a trackbar or type an exact value in its number field, then **Apply**. **Revert** restores the
 values from when the window opened; **Close** discards changes. Values are validated before anything
-is written and changes go straight to `P_EXT`, ready for the next export or for the Sprout Preview
-plugin once its playlist/scatter runtime lands (T098/T099).
+is written and changes go straight to `P_EXT`, ready for the next export or for the Sprout Player
+plugin once its scatter runtime lands (T099).
 
 macOS currently uses the text prompt for the same fields (slider parity is tracked as T077c).
 

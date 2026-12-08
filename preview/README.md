@@ -1,4 +1,4 @@
-# Sprout Preview plugin
+# Sprout Player plugin
 
 A real-time audition plugin for Sprout bundles, built on
 [Lattice](https://github.com/rorywalsh/lattice). It is the host-side runtime that the
@@ -15,14 +15,23 @@ the UI; all audio is rendered natively by the plugin.
 - Watches the Sprout preview session file and reloads automatically.
 - Supports one event with multiple audio layers (stems are mixed together).
 - WAV (16/24/32-bit PCM or 32-bit float) and Ogg Vorbis, mono/stereo.
-- Applies layer and group gain, layer pan and source offset/playrate.
+- Applies layer and group gain/pan, layer source offset/playrate and grouped buses.
+- Runs standard FX chains (gain, filters, compressor, delay) on event and group buses.
+- Hosts registered native effect providers from the local provider registry.
+- Runtime parameter sliders for FX targets and event/group/layer gain and pan,
+  bound to the preview bank's `parameters`.
+- Double-click a parameter in the REAPER workspace to edit it.
 - Segment loop and crossfade playback; the session can select the start segment.
-- Webview event list, segment jump buttons and a log.
+- Variation pools: one variation per trigger (`random`, `shuffle`, `round_robin`)
+  or all at once (`concurrent`), with weights, avoid-repeat and cooldowns.
+- The UI shows which variation each pool selected while auditioning.
+- Webview event list, segment jump buttons, parameter sliders and a log.
 - Provider registry: scans local packages at instantiation, verifies hashes,
   lazily loads referenced libraries and probes the native ABI.
 
-Not yet: MP3 decoding, layer/group FX, playlists, scatter, parameters, envelopes,
-generator playback, host transport sync, ARA, and a native file picker.
+Not yet: MP3 decoding, scatter, generator playback, timeline
+envelopes, parameter targets on layers/events/groups, host automation, host
+transport sync, ARA, and a native file picker.
 
 Ogg Vorbis decoding uses the public-domain `stb_vorbis` library.
 
@@ -38,7 +47,7 @@ select an event or one of its tracks and run **Sprout: Preview in Sprout Player*
    (`%APPDATA%\Sprout\preview-bank` on Windows, `~/.config/sprout/preview-bank`
    elsewhere). Audio paths point at the project media.
 3. Writes `preview-session.json` next to it using a temp file plus rename.
-4. Inserts `SproutPreview` on a **Sprout Preview** track, or reuses an existing
+4. Inserts `SproutPreview` on a **Sprout Player** track, or reuses an existing
    instance, and opens its window.
 
 The plugin polls the session file every 500 ms and reloads when its contents

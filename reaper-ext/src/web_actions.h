@@ -1,0 +1,49 @@
+#pragma once
+
+#include <choc/containers/choc_Value.h>
+
+#include "platform.h"
+
+namespace sprout::web_actions {
+
+/** Serialise the runtime-parameter editor state for the selected track. */
+choc::value::Value parametersState(MediaTrack* track);
+
+/** Selected bank/event/group context. */
+choc::value::Value contextState(MediaTrack* track);
+
+/** Add a parameter from a web payload; returns the new state or an error. */
+choc::value::Value addParameter(MediaTrack* track,
+                                const choc::value::ValueView& payload);
+
+/** Update an existing parameter by id; returns the new state or an error. */
+choc::value::Value updateParameter(MediaTrack* track,
+                                   const choc::value::ValueView& payload);
+
+/** Create a standard FX on the selected event/group; returns the new state. */
+choc::value::Value addStandardFx(MediaTrack* track,
+                                 const choc::value::ValueView& payload);
+
+/** State for the web Standard FX editor. */
+choc::value::Value standardFxState(MediaTrack* track);
+
+/** State for the web playlist editor on the selected playlist layer. */
+choc::value::Value playlistState(MediaTrack* track);
+
+/** Update playlist mode/cooldown/avoid-repeat and per-variation weights. */
+choc::value::Value updatePlaylist(MediaTrack* track,
+                                  const choc::value::ValueView& payload);
+
+/** Update a standard FX processor by id. */
+choc::value::Value updateStandardFx(MediaTrack* track,
+                                    const choc::value::ValueView& payload);
+
+/** Remove a standard FX processor by id. */
+choc::value::Value removeStandardFx(MediaTrack* track,
+                                    const choc::value::ValueView& payload);
+
+/** Remove a parameter by id; returns the new state or an error. */
+choc::value::Value removeParameter(MediaTrack* track,
+                                   const choc::value::ValueView& payload);
+
+}  // namespace sprout::web_actions

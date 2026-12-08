@@ -160,6 +160,9 @@ std::vector<PropertyOption> propertiesFor(const InstanceOption& instance) {
       return {};
     case InstanceKind::ProviderFx:
       return {};
+    case InstanceKind::AddStandardFx:
+    case InstanceKind::AddProviderFx:
+      return {};
   }
   return {};
 }
@@ -193,6 +196,10 @@ std::string suggestName(const InstanceOption& instance,
       break;
     case InstanceKind::ProviderFx:
       base = instance.providerId + "_" + binding;
+      break;
+    case InstanceKind::AddStandardFx:
+    case InstanceKind::AddProviderFx:
+      base = binding;
       break;
   }
   std::string name = sanitiseName(base);

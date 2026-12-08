@@ -19,6 +19,7 @@
     "format:check": "prettier --check .",
     "schema:check": "node packages/validator/dist/check-schema.js",
     "manifests:check": "node packages/validator/dist/check-manifests.js",
+    "providers:install": "node sdk/scripts/install-examples.mjs",
     "docs:generate": "node scripts/generate-reference.mjs",
     "docs:check": "node scripts/generate-reference.mjs --check",
     "validate": "node packages/validator/dist/cli.js",

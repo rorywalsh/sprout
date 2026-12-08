@@ -1,34 +1,552 @@
 #include "Engine.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <map>
+#include <numeric>
+#include <random>
 #include <string>
 #include <utility>
 
 #include "AudioFile.h"
+#include "audio/Fx.h"
+#include "provider/ProviderRegistry.h"
 
 namespace sprout::preview {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
-std::string findAudioPath(const nlohmann::json& layer) {
-  if (layer.contains("audio") && layer["audio"].is_string()) {
-    return layer["audio"].get<std::string>();
+double numberValue(const nlohmann::json& object, const char* key,
+                   double fallback) {
+  if (!object.contains(key) || !object[key].is_number()) return fallback;
+  return object[key].get<double>();
+}
+
+std::vector<FxSpec> parseStandardFx(const nlohmann::json& owner) {
+  std::vector<FxSpec> specs;
+  if (!owner.contains("fx") || !owner["fx"].is_array()) return specs;
+  for (const auto& entry : owner["fx"]) {
+    if (!entry.is_object()) continue;
+    FxSpec spec;
+    spec.id = entry.value("id", "");
+    spec.type = entry.value("type", "");
+    spec.bypass = entry.value("bypass", false);
+    if (entry.contains("params") && entry["params"].is_object()) {
+      for (const auto& parameter : entry["params"].items()) {
+        if (parameter.value().is_number()) {
+          spec.params[parameter.key()] = parameter.value().get<double>();
+        }
+      }
+    }
+    if (!spec.id.empty() && !spec.type.empty()) specs.push_back(std::move(spec));
   }
-  if (layer.contains("playlist") && layer["playlist"].contains("items") &&
-      layer["playlist"]["items"].is_array() &&
-      !layer["playlist"]["items"].empty()) {
-    const auto& item = layer["playlist"]["items"].front();
-    if (item.contains("audio") && item["audio"].is_string()) {
-      return item["audio"].get<std::string>();
+  return specs;
+}
+
+void appendExtensionsFx(const nlohmann::json& owner, std::vector<FxSpec>& specs) {
+  if (!owner.contains("extensions") || !owner["extensions"].is_object()) return;
+  for (const auto& vendor : owner["extensions"].items()) {
+    if (!vendor.value().is_object()) continue;
+    if (!vendor.value().contains("fx") || !vendor.value()["fx"].is_array()) {
+      continue;
+    }
+    for (const auto& entry : vendor.value()["fx"]) {
+      if (!entry.is_object()) continue;
+      FxSpec spec;
+      spec.id = entry.value("id", "");
+      spec.provider = true;
+      spec.providerId = entry.value("provider", "");
+      spec.bypass = entry.value("bypass", false);
+      if (entry.contains("params") && entry["params"].is_object()) {
+        for (const auto& parameter : entry["params"].items()) {
+          if (parameter.value().is_number()) {
+            spec.params[parameter.key()] = parameter.value().get<double>();
+          }
+        }
+      }
+      if (!spec.id.empty() && !spec.providerId.empty()) {
+        specs.push_back(std::move(spec));
+      }
     }
   }
-  return {};
+}
+
+void appendParameters(const nlohmann::json& owner,
+                      std::vector<ParameterBinding>& parameters) {
+  if (!owner.contains("parameters") || !owner["parameters"].is_array()) return;
+  for (const auto& entry : owner["parameters"]) {
+    if (!entry.is_object()) continue;
+    ParameterBinding binding;
+    binding.id = entry.value("id", "");
+    binding.name = entry.value("name", "");
+    binding.label = entry.value("label", binding.name);
+    binding.defaultValue = numberValue(entry, "defaultValue", 0);
+    binding.min = numberValue(entry, "min", 0);
+    binding.max = numberValue(entry, "max", 1);
+    if (entry.contains("target") && entry["target"].is_object()) {
+      const auto& target = entry["target"];
+      binding.scope = target.value("scope", "");
+      binding.groupId = target.value("groupId", "");
+      binding.layerId = target.value("layerId", "");
+      binding.fxId = target.value("fxId", "");
+      binding.property = target.value("property", "");
+      binding.providerParam = target.value("providerParam", "");
+    }
+    binding.value = std::make_shared<std::atomic<float>>(
+        static_cast<float>(std::clamp(binding.defaultValue, binding.min,
+                                      binding.max)));
+    if (!binding.name.empty()) parameters.push_back(std::move(binding));
+  }
+}
+
+bool loadAudioRelative(const std::filesystem::path& bankPath,
+                       const std::string& relative, DecodedAudio& audio,
+                       std::string& error) {
+  std::filesystem::path audioPath(relative);
+  if (audioPath.is_relative()) audioPath = bankPath.parent_path() / audioPath;
+  if (!loadAudioFile(audioPath.string(), audio, error)) {
+    error = audioPath.string() + ": " + error;
+    return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+namespace {
+
+struct GroupRuntime {
+  const GroupBus* definition = nullptr;
+  FxChain chain;
+  std::vector<float> left;
+  std::vector<float> right;
+};
+
+/** Per-layer variation-pool state (PLA-6). Shared by all voices. */
+struct PlaylistRuntime {
+  std::vector<int> shuffleDeck;
+  std::size_t roundRobinCursor = 0;
+  int lastPick = -1;
+  std::vector<double> lastStart;
+};
+
+}  // namespace
+
+struct BankRuntime {
+  std::shared_ptr<const BankAudio> bank;
+
+  struct ParameterRuntime {
+    enum class Kind {
+      Unsupported,
+      FxStandard,
+      FxProvider,
+      EventGain,
+      EventPan,
+      GroupGain,
+      GroupPan,
+      LayerGain,
+      LayerPan,
+    };
+
+    const ParameterBinding* binding = nullptr;
+    Kind kind = Kind::Unsupported;
+    bool master = true;
+    int groupIndex = -1;
+    int layerIndex = -1;
+    int providerIndex = -1;
+    std::string property;
+    std::string targetLabel;
+    bool supported = false;
+    float applied = 0;
+  };
+
+  std::vector<GroupRuntime> groups;
+  FxChain master;
+  std::vector<float> masterLeft;
+  std::vector<float> masterRight;
+  double eventGainDb = 0;
+  double eventPan = 0;
+  std::vector<double> groupGainDb;
+  std::vector<double> groupPan;
+  std::vector<double> layerGainDb;
+  std::vector<double> layerPan;
+  std::vector<double> layerGainLeft;
+  std::vector<double> layerGainRight;
+  std::vector<ParameterRuntime> parameters;
+  std::vector<std::string> errors;
+  /** Variation-pool selection state, one entry per bank layer. */
+  std::vector<PlaylistRuntime> playlists;
+  /** Selected variation index per layer, one vector per voice. */
+  std::array<std::vector<int>, 2> voiceSelections;
+  /** Monotonic audition clock used for cooldowns, in seconds. */
+  double clock = 0;
+  std::mt19937 rng{std::random_device{}()};
+};
+
+namespace {
+
+void computeLayerGain(const AudioLayer& layer, double gainDb, double pan,
+                      double& leftGain, double& rightGain) {
+  const double gain = std::pow(10.0, gainDb / 20.0);
+  pan = std::clamp(pan, -1.0, 1.0);
+  if (layer.channels == 1) {
+    const double angle = (pan + 1.0) * kPi * 0.25;
+    leftGain = gain * std::cos(angle);
+    rightGain = gain * std::sin(angle);
+  } else {
+    leftGain = gain * (pan > 0.0 ? 1.0 - pan : 1.0);
+    rightGain = gain * (pan < 0.0 ? 1.0 + pan : 1.0);
+  }
+}
+
+double variationCooldown(const AudioLayer& layer,
+                         const AudioVariation& variation) {
+  return variation.cooldownSec >= 0 ? variation.cooldownSec
+                                    : layer.playlistCooldownSec;
+}
+
+bool isCooling(const PlaylistRuntime& state, const AudioLayer& layer,
+               int index, double clock) {
+  if (index < 0 || index >= static_cast<int>(state.lastStart.size())) {
+    return false;
+  }
+  return clock - state.lastStart[index] <
+         variationCooldown(layer, layer.variations[index]);
+}
+
+int weightedPick(const std::vector<int>& candidates, const AudioLayer& layer,
+                 std::mt19937& rng) {
+  if (candidates.empty()) return -1;
+
+  double total = 0;
+  for (const int index : candidates) {
+    if (index >= 0 && index < static_cast<int>(layer.variations.size())) {
+      total += std::max(0.0, layer.variations[index].weight);
+    }
+  }
+  if (total <= 0) return candidates.front();
+
+  std::uniform_real_distribution<double> distribution(0.0, total);
+  double value = distribution(rng);
+  for (const int index : candidates) {
+    if (index < 0 || index >= static_cast<int>(layer.variations.size())) {
+      continue;
+    }
+    value -= std::max(0.0, layer.variations[index].weight);
+    if (value <= 0) return index;
+  }
+  return candidates.back();
+}
+
+void refillShuffle(const AudioLayer& layer, PlaylistRuntime& state,
+                   std::mt19937& rng) {
+  std::vector<int> pool(layer.variations.size());
+  std::iota(pool.begin(), pool.end(), 0);
+
+  std::vector<int> deck;
+  deck.reserve(pool.size());
+  while (!pool.empty()) {
+    const int pick = weightedPick(pool, layer, rng);
+    if (pick < 0) break;
+    deck.push_back(pick);
+    pool.erase(std::find(pool.begin(), pool.end(), pick));
+  }
+
+  if (layer.avoidImmediateRepeat && deck.size() > 1 &&
+      deck.front() == state.lastPick) {
+    std::uniform_int_distribution<std::size_t> distribution(1,
+                                                            deck.size() - 1);
+    std::swap(deck.front(), deck[distribution(rng)]);
+  }
+  state.shuffleDeck = std::move(deck);
+}
+
+int selectVariation(const AudioLayer& layer, PlaylistRuntime& state,
+                    double clock, std::mt19937& rng) {
+  const int count = static_cast<int>(layer.variations.size());
+  if (count <= 0) return -1;
+
+  // PLA-9: exclude cooling variations, but fall back to the whole pool when
+  // every candidate is still cooling.
+  std::vector<int> available;
+  for (int index = 0; index < count; index += 1) {
+    if (!isCooling(state, layer, index, clock)) available.push_back(index);
+  }
+  if (available.empty()) {
+    for (int index = 0; index < count; index += 1) available.push_back(index);
+  }
+
+  const auto isAvailable = [&available](int index) {
+    return std::find(available.begin(), available.end(), index) !=
+           available.end();
+  };
+
+  int chosen = -1;
+  if (layer.playlistMode == "round_robin") {
+    for (int step = 0; step < count; step += 1) {
+      const int index = static_cast<int>(
+          (state.roundRobinCursor + static_cast<std::size_t>(step)) % count);
+      if (isAvailable(index)) {
+        chosen = index;
+        state.roundRobinCursor = static_cast<std::size_t>((index + 1) % count);
+        break;
+      }
+    }
+    if (chosen < 0) {
+      chosen = static_cast<int>(state.roundRobinCursor % count);
+      state.roundRobinCursor = static_cast<std::size_t>((chosen + 1) % count);
+    }
+  } else if (layer.playlistMode == "shuffle") {
+    std::vector<int> deck;
+    for (const int index : state.shuffleDeck) {
+      if (isAvailable(index)) deck.push_back(index);
+    }
+    state.shuffleDeck = std::move(deck);
+
+    if (state.shuffleDeck.empty()) {
+      refillShuffle(layer, state, rng);
+      if (available.size() < layer.variations.size()) {
+        std::vector<int> filtered;
+        for (const int index : state.shuffleDeck) {
+          if (isAvailable(index)) filtered.push_back(index);
+        }
+        if (!filtered.empty()) state.shuffleDeck = std::move(filtered);
+      }
+    } else if (layer.avoidImmediateRepeat && state.shuffleDeck.size() > 1 &&
+               state.shuffleDeck.front() == state.lastPick) {
+      std::uniform_int_distribution<std::size_t> distribution(
+          1, state.shuffleDeck.size() - 1);
+      std::swap(state.shuffleDeck.front(),
+                state.shuffleDeck[distribution(rng)]);
+    }
+
+    chosen = state.shuffleDeck.front();
+    state.shuffleDeck.erase(state.shuffleDeck.begin());
+  } else {
+    // PLA-2: weighted random, with avoid-immediate-repeat when possible.
+    std::vector<int> candidates = available;
+    if (layer.avoidImmediateRepeat && candidates.size() > 1) {
+      candidates.erase(
+          std::remove(candidates.begin(), candidates.end(), state.lastPick),
+          candidates.end());
+    }
+    chosen = weightedPick(candidates, layer, rng);
+    if (chosen < 0) chosen = weightedPick(available, layer, rng);
+  }
+
+  if (chosen < 0) chosen = 0;
+  if (chosen < static_cast<int>(state.lastStart.size())) {
+    state.lastStart[chosen] = clock;
+  }
+  state.lastPick = chosen;
+  return chosen;
+}
+
+void selectVoiceVariations(const std::shared_ptr<const BankAudio>& bank,
+                           const std::shared_ptr<BankRuntime>& runtime,
+                           std::vector<int>& selection) {
+  selection.resize(bank->layers.size());
+  std::fill(selection.begin(), selection.end(), -1);
+  if (runtime == nullptr) return;
+
+  for (std::size_t index = 0; index < bank->layers.size(); index += 1) {
+    const AudioLayer& layer = bank->layers[index];
+    if (layer.variations.empty() || layer.playlistMode == "concurrent") {
+      continue;
+    }
+    if (index >= runtime->playlists.size()) continue;
+    selection[index] = selectVariation(
+        layer, runtime->playlists[index], runtime->clock, runtime->rng);
+  }
+}
+
+bool prepareRuntime(const std::shared_ptr<const BankAudio>& bank,
+                    ProviderRegistry* registry, double sampleRate,
+                    uint32_t maxBlockSize, std::shared_ptr<BankRuntime>& out) {
+  auto runtime = std::make_shared<BankRuntime>();
+  runtime->bank = bank;
+  runtime->masterLeft.assign(maxBlockSize, 0.0f);
+  runtime->masterRight.assign(maxBlockSize, 0.0f);
+
+  runtime->groups.reserve(bank->groups.size());
+  for (const GroupBus& group : bank->groups) {
+    GroupRuntime groupRuntime;
+    groupRuntime.definition = &group;
+    groupRuntime.chain.prepare(group.fx, registry, sampleRate, maxBlockSize,
+                               runtime->errors);
+    groupRuntime.left.assign(maxBlockSize, 0.0f);
+    groupRuntime.right.assign(maxBlockSize, 0.0f);
+    runtime->groups.push_back(std::move(groupRuntime));
+  }
+
+  runtime->master.prepare(bank->masterFx, registry, sampleRate, maxBlockSize,
+                          runtime->errors);
+
+  runtime->groupGainDb.resize(bank->groups.size());
+  runtime->groupPan.resize(bank->groups.size());
+  for (std::size_t index = 0; index < bank->groups.size(); index += 1) {
+    runtime->groupGainDb[index] = bank->groups[index].gainDb;
+    runtime->groupPan[index] = bank->groups[index].pan;
+  }
+
+  runtime->layerGainDb.resize(bank->layers.size());
+  runtime->layerPan.resize(bank->layers.size());
+  runtime->layerGainLeft.resize(bank->layers.size());
+  runtime->layerGainRight.resize(bank->layers.size());
+  for (std::size_t index = 0; index < bank->layers.size(); index += 1) {
+    runtime->layerGainDb[index] = bank->layers[index].gainDb;
+    runtime->layerPan[index] = bank->layers[index].pan;
+    computeLayerGain(bank->layers[index], runtime->layerGainDb[index],
+                     runtime->layerPan[index],
+                     runtime->layerGainLeft[index],
+                     runtime->layerGainRight[index]);
+  }
+
+  runtime->playlists.resize(bank->layers.size());
+  for (std::size_t index = 0; index < bank->layers.size(); index += 1) {
+    runtime->playlists[index].lastStart.assign(
+        bank->layers[index].variations.size(), -1e9);
+  }
+  for (auto& selection : runtime->voiceSelections) {
+    selection.assign(bank->layers.size(), -1);
+  }
+
+  for (const ParameterBinding& binding : bank->parameters) {
+    BankRuntime::ParameterRuntime parameter;
+    parameter.binding = &binding;
+    parameter.applied = binding.value != nullptr ? binding.value->load()
+                                                 : (float)binding.defaultValue;
+
+    FxChain* chain = nullptr;
+    std::string groupLabel = "Master";
+    if (binding.scope == "fx") {
+      const std::string groupId =
+          binding.groupId.empty() ? "master" : binding.groupId;
+      if (groupId == "master") {
+        chain = &runtime->master;
+      } else {
+        for (std::size_t index = 0; index < runtime->groups.size(); index += 1) {
+          if (runtime->groups[index].definition != nullptr &&
+              runtime->groups[index].definition->id == groupId) {
+            parameter.master = false;
+            parameter.groupIndex = static_cast<int>(index);
+            chain = &runtime->groups[index].chain;
+            groupLabel = runtime->groups[index].definition->name;
+            break;
+          }
+        }
+      }
+
+      if (chain != nullptr && chain->hasProcessor(binding.fxId)) {
+        parameter.targetLabel =
+            groupLabel + " / " + chain->processorLabel(binding.fxId) + " / " +
+            (binding.providerParam.empty() ? binding.property
+                                           : binding.providerParam);
+        if (!binding.providerParam.empty()) {
+          const ProviderManifest* manifest =
+              chain->providerManifest(binding.fxId);
+          if (manifest != nullptr) {
+            for (std::size_t index = 0; index < manifest->parameters.size();
+                 index += 1) {
+              if (manifest->parameters[index].id == binding.providerParam) {
+                parameter.kind = BankRuntime::ParameterRuntime::Kind::FxProvider;
+                parameter.providerIndex = static_cast<int>(index);
+                parameter.supported = true;
+                break;
+              }
+            }
+          }
+          if (!parameter.supported) {
+            runtime->errors.push_back("parameter \"" + binding.name +
+                                      "\" provider parameter \"" +
+                                      binding.providerParam +
+                                      "\" is unavailable");
+          }
+        } else {
+          parameter.kind = BankRuntime::ParameterRuntime::Kind::FxStandard;
+          parameter.property = binding.property;
+          parameter.supported = !binding.property.empty();
+        }
+      } else {
+        runtime->errors.push_back("parameter \"" + binding.name +
+                                  "\" FX target is unavailable");
+      }
+    } else if (binding.scope == "event") {
+      if (binding.property == "gainDb") {
+        parameter.kind = BankRuntime::ParameterRuntime::Kind::EventGain;
+        parameter.supported = true;
+        parameter.targetLabel = "Event / gainDb";
+      } else if (binding.property == "pan") {
+        parameter.kind = BankRuntime::ParameterRuntime::Kind::EventPan;
+        parameter.supported = true;
+        parameter.targetLabel = "Event / pan";
+      } else {
+        runtime->errors.push_back("parameter \"" + binding.name +
+                                  "\" event property \"" + binding.property +
+                                  "\" is not supported in preview yet");
+      }
+    } else if (binding.scope == "group") {
+      for (std::size_t index = 0; index < runtime->groups.size(); index += 1) {
+        if (runtime->groups[index].definition != nullptr &&
+            runtime->groups[index].definition->id == binding.groupId) {
+          parameter.groupIndex = static_cast<int>(index);
+          const std::string name = runtime->groups[index].definition->name;
+          if (binding.property == "gainDb") {
+            parameter.kind = BankRuntime::ParameterRuntime::Kind::GroupGain;
+            parameter.supported = true;
+            parameter.targetLabel = "Group " + name + " / gainDb";
+          } else if (binding.property == "pan") {
+            parameter.kind = BankRuntime::ParameterRuntime::Kind::GroupPan;
+            parameter.supported = true;
+            parameter.targetLabel = "Group " + name + " / pan";
+          }
+          break;
+        }
+      }
+      if (!parameter.supported) {
+        runtime->errors.push_back("parameter \"" + binding.name +
+                                  "\" group target is unavailable");
+      }
+    } else if (binding.scope == "layer") {
+      for (std::size_t index = 0; index < bank->layers.size(); index += 1) {
+        if (bank->layers[index].id != binding.layerId) continue;
+        parameter.layerIndex = static_cast<int>(index);
+        const std::string name = bank->layers[index].name.empty()
+                                     ? bank->layers[index].id
+                                     : bank->layers[index].name;
+        if (binding.property == "gainDb") {
+          parameter.kind = BankRuntime::ParameterRuntime::Kind::LayerGain;
+          parameter.supported = true;
+          parameter.targetLabel = "Layer " + name + " / gainDb";
+        } else if (binding.property == "pan") {
+          parameter.kind = BankRuntime::ParameterRuntime::Kind::LayerPan;
+          parameter.supported = true;
+          parameter.targetLabel = "Layer " + name + " / pan";
+        }
+        break;
+      }
+      if (!parameter.supported) {
+        runtime->errors.push_back("parameter \"" + binding.name +
+                                  "\" layer target is unavailable");
+      }
+    } else {
+      parameter.targetLabel =
+          binding.scope.empty() ? "Unsupported" : binding.scope;
+      runtime->errors.push_back("parameter \"" + binding.name + "\" scope \"" +
+                                binding.scope +
+                                "\" is not supported in preview yet");
+    }
+
+    runtime->parameters.push_back(std::move(parameter));
+  }
+
+  out = std::move(runtime);
+  return true;
 }
 
 }  // namespace
@@ -116,44 +634,96 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
     }
   }
 
-  std::map<std::string, double> groupGainDb;
+  bank->masterFx = parseStandardFx(*event);
+  appendExtensionsFx(*event, bank->masterFx);
+  appendParameters(root, bank->parameters);
+  appendParameters(*event, bank->parameters);
+
+  std::map<std::string, int> groupIndexById;
   if (event->contains("groups") && (*event)["groups"].is_array()) {
-    for (const auto& group : (*event)["groups"]) {
-      const std::string id = group.value("id", "");
-      if (!id.empty()) groupGainDb[id] = group.value("gainDb", 0.0);
+    for (const auto& groupJson : (*event)["groups"]) {
+      if (!groupJson.is_object()) continue;
+      GroupBus group;
+      group.id = groupJson.value("id", "");
+      if (group.id.empty()) continue;
+      group.name = groupJson.value("name", group.id);
+      group.gainDb = groupJson.value("gainDb", 0.0);
+      group.pan = std::clamp(groupJson.value("pan", 0.0), -1.0, 1.0);
+      group.fx = parseStandardFx(groupJson);
+      appendExtensionsFx(groupJson, group.fx);
+      groupIndexById[group.id] = static_cast<int>(bank->groups.size());
+      bank->groups.push_back(std::move(group));
     }
   }
 
   for (const auto& layerJson : (*event)["layers"]) {
     if (!layerJson.is_object()) continue;
-    const std::string audioRelative = findAudioPath(layerJson);
-    if (audioRelative.empty()) continue;
-
-    std::filesystem::path audioPath(audioRelative);
-    if (audioPath.is_relative()) audioPath = bankPath.parent_path() / audioPath;
-
-    DecodedAudio audio;
-    if (!loadAudioFile(audioPath.string(), audio, error)) {
-      error = audioPath.string() + ": " + error;
-      return false;
-    }
 
     AudioLayer layer;
     layer.id = layerJson.value("id", "");
     layer.name = layerJson.value("name", layer.id);
     layer.startTime = layerJson.value("startTime", 0.0);
-    layer.samples = std::move(audio.samples);
-    layer.channels = audio.channels;
-    layer.sampleRate = audio.sampleRate;
+    layer.groupId = layerJson.value("groupId", "");
+    const auto groupIndex = groupIndexById.find(layer.groupId);
+    if (groupIndex != groupIndexById.end()) layer.groupIndex = groupIndex->second;
 
-    double gainDb = layerJson.value("gainDb", 0.0);
-    const std::string groupId = layerJson.value("groupId", "");
-    const auto groupGain = groupGainDb.find(groupId);
-    if (groupGain != groupGainDb.end()) gainDb += groupGain->second;
+    const bool hasPlaylist =
+        layerJson.contains("playlist") && layerJson["playlist"].is_object();
+    if (hasPlaylist) {
+      const auto& playlist = layerJson["playlist"];
+      layer.playlistMode = playlist.value("mode", "random");
+      layer.avoidImmediateRepeat =
+          playlist.value("avoidImmediateRepeat", true);
+      layer.playlistCooldownSec = playlist.value("cooldownSec", 0.0);
 
+      if (!playlist.contains("items") || !playlist["items"].is_array()) {
+        continue;
+      }
+      for (const auto& item : playlist["items"]) {
+        if (!item.is_object()) continue;
+        const std::string relative = item.value("audio", "");
+        if (relative.empty()) continue;
+
+        DecodedAudio audio;
+        if (!loadAudioRelative(bankPath, relative, audio, error)) {
+          return false;
+        }
+
+        AudioVariation variation;
+        variation.id = item.value("id", "");
+        variation.name = item.value("name", variation.id);
+        variation.samples = std::move(audio.samples);
+        variation.channels = audio.channels;
+        variation.sampleRate = audio.sampleRate;
+        variation.weight = item.value("weight", 1.0);
+        if (!(variation.weight > 0)) variation.weight = 1.0;
+        if (item.contains("cooldownSec") && item["cooldownSec"].is_number()) {
+          variation.cooldownSec = item["cooldownSec"].get<double>();
+        }
+        layer.variations.push_back(std::move(variation));
+      }
+      if (layer.variations.empty()) continue;
+
+      // Gain/pan for the layer follows the pool's channel layout.
+      layer.channels = layer.variations.front().channels;
+      layer.sampleRate = layer.variations.front().sampleRate;
+    } else {
+      const std::string relative = layerJson.value("audio", "");
+      if (relative.empty()) continue;
+
+      DecodedAudio audio;
+      if (!loadAudioRelative(bankPath, relative, audio, error)) return false;
+      layer.samples = std::move(audio.samples);
+      layer.channels = audio.channels;
+      layer.sampleRate = audio.sampleRate;
+    }
+
+    const double gainDb = layerJson.value("gainDb", 0.0);
     const double gain = std::pow(10.0, gainDb / 20.0);
     const double pan =
         std::clamp(layerJson.value("pan", 0.0), -1.0, 1.0);
+    layer.gainDb = gainDb;
+    layer.pan = pan;
     if (layer.channels == 1) {
       const double angle = (pan + 1.0) * kPi * 0.25;
       layer.gainLeft = gain * std::cos(angle);
@@ -177,7 +747,8 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
     segment.name = bank->name;
     segment.start = 0;
     segment.end = bank->duration();
-    segment.loop = true;
+    // Action events are one-shots; timeline beds without explicit segments loop.
+    segment.loop = event->value("type", "") == "timeline";
     bank->segments.push_back(std::move(segment));
   }
 
@@ -201,8 +772,26 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
   return true;
 }
 
-void PreviewEngine::prepare(double sampleRate) {
+PreviewEngine::PreviewEngine() = default;
+PreviewEngine::~PreviewEngine() = default;
+
+void PreviewEngine::prepare(double sampleRate, uint32_t maxBlockSize) {
   hostSampleRate_ = sampleRate > 0 ? sampleRate : 48000;
+  maxBlockSize_ = maxBlockSize > 0 ? maxBlockSize : 512;
+
+  const auto bank = bankSnapshot();
+  if (bank != nullptr) {
+    std::shared_ptr<BankRuntime> runtime;
+    prepareRuntime(bank, providerRegistry_, hostSampleRate_, maxBlockSize_,
+                   runtime);
+    std::atomic_store_explicit(&runtime_, std::move(runtime),
+                               std::memory_order_release);
+    bankChanged_.store(true);
+  }
+}
+
+void PreviewEngine::setProviderRegistry(ProviderRegistry* registry) {
+  providerRegistry_ = registry;
 }
 
 bool PreviewEngine::loadBundle(const std::string& path, std::string& error) {
@@ -215,6 +804,12 @@ bool PreviewEngine::loadBundle(const std::string& path,
   std::shared_ptr<BankAudio> bank;
   if (!loadBankAudio(path, bank, error, eventId)) return false;
 
+  std::shared_ptr<BankRuntime> runtime;
+  prepareRuntime(bank, providerRegistry_, hostSampleRate_, maxBlockSize_,
+                 runtime);
+
+  std::atomic_store_explicit(&runtime_, std::move(runtime),
+                             std::memory_order_release);
   std::atomic_store_explicit(&bank_,
                              std::shared_ptr<const BankAudio>(bank),
                              std::memory_order_release);
@@ -256,6 +851,29 @@ std::shared_ptr<const BankAudio> PreviewEngine::bankSnapshot() const {
   return std::atomic_load_explicit(&bank_, std::memory_order_acquire);
 }
 
+std::shared_ptr<BankRuntime> PreviewEngine::runtimeSnapshot() const {
+  return std::atomic_load_explicit(&runtime_, std::memory_order_acquire);
+}
+
+bool PreviewEngine::setParameter(const std::string& name, float value) {
+  if (!std::isfinite(value)) return false;
+  const auto runtime = runtimeSnapshot();
+  if (runtime == nullptr) return false;
+
+  for (BankRuntime::ParameterRuntime& parameter : runtime->parameters) {
+    if (parameter.binding == nullptr || parameter.binding->name != name) {
+      continue;
+    }
+    const double clamped =
+        std::clamp((double)value, parameter.binding->min, parameter.binding->max);
+    if (parameter.binding->value != nullptr) {
+      parameter.binding->value->store(static_cast<float>(clamped));
+    }
+    return parameter.supported;
+  }
+  return false;
+}
+
 void PreviewEngine::startRequestedVoice(int segmentIndex) {
   const auto bank = bankSnapshot();
   if (!bank || segmentIndex < 0 ||
@@ -271,6 +889,13 @@ void PreviewEngine::startRequestedVoice(int segmentIndex) {
   activeVoice_ = 0;
   activeSegmentIndex_.store(segmentIndex);
   playing_.store(true);
+
+  const auto runtime = runtimeSnapshot();
+  if (runtime != nullptr) {
+    selectVoiceVariations(bank, runtime, runtime->voiceSelections[0]);
+    runtime->master.reset();
+    for (GroupRuntime& group : runtime->groups) group.chain.reset();
+  }
 }
 
 void PreviewEngine::startJump(int segmentIndex) {
@@ -305,6 +930,12 @@ void PreviewEngine::startJump(int segmentIndex) {
   incoming.fadingIn = fade > 0.0;
   incoming.fadeElapsed = 0;
   incoming.fadeTotal = fade;
+
+  const auto runtime = runtimeSnapshot();
+  if (runtime != nullptr) {
+    selectVoiceVariations(bank, runtime,
+                          runtime->voiceSelections[incomingIndex]);
+  }
 
   activeVoice_ = incomingIndex;
   activeSegmentIndex_.store(segmentIndex);
@@ -355,10 +986,119 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
     return;
   }
 
+  frames = std::min(frames, static_cast<std::size_t>(maxBlockSize_));
+
   const double step = 1.0 / hostSampleRate_;
   bool anyActive = false;
 
-  for (Voice& voice : voices_) {
+  auto runtime = runtimeSnapshot();
+  if (runtime != nullptr && runtime->bank != bank) runtime = nullptr;
+
+  if (runtime != nullptr) {
+    for (BankRuntime::ParameterRuntime& parameter : runtime->parameters) {
+      if (!parameter.supported || parameter.binding == nullptr ||
+          parameter.binding->value == nullptr) {
+        continue;
+      }
+      const float current = parameter.binding->value->load();
+      if (current == parameter.applied) continue;
+
+      bool applied = false;
+      switch (parameter.kind) {
+        case BankRuntime::ParameterRuntime::Kind::FxProvider:
+        case BankRuntime::ParameterRuntime::Kind::FxStandard: {
+          FxChain* chain =
+              parameter.master
+                  ? &runtime->master
+                  : (parameter.groupIndex >= 0 &&
+                             parameter.groupIndex <
+                                 (int)runtime->groups.size()
+                         ? &runtime->groups[parameter.groupIndex].chain
+                         : nullptr);
+          if (chain != nullptr) {
+            applied = parameter.kind ==
+                              BankRuntime::ParameterRuntime::Kind::FxProvider
+                          ? chain->setProviderParam(parameter.binding->fxId,
+                                                    parameter.binding->providerParam,
+                                                    current)
+                          : chain->setStandardParam(parameter.binding->fxId,
+                                                    parameter.property, current);
+          }
+          break;
+        }
+        case BankRuntime::ParameterRuntime::Kind::EventGain:
+          runtime->eventGainDb = current;
+          applied = true;
+          break;
+        case BankRuntime::ParameterRuntime::Kind::EventPan:
+          runtime->eventPan = std::clamp((double)current, -1.0, 1.0);
+          applied = true;
+          break;
+        case BankRuntime::ParameterRuntime::Kind::GroupGain:
+          if (parameter.groupIndex >= 0 &&
+              parameter.groupIndex < (int)runtime->groupGainDb.size()) {
+            runtime->groupGainDb[parameter.groupIndex] = current;
+            applied = true;
+          }
+          break;
+        case BankRuntime::ParameterRuntime::Kind::GroupPan:
+          if (parameter.groupIndex >= 0 &&
+              parameter.groupIndex < (int)runtime->groupPan.size()) {
+            runtime->groupPan[parameter.groupIndex] =
+                std::clamp((double)current, -1.0, 1.0);
+            applied = true;
+          }
+          break;
+        case BankRuntime::ParameterRuntime::Kind::LayerGain:
+          if (parameter.layerIndex >= 0 &&
+              parameter.layerIndex < (int)runtime->layerGainDb.size()) {
+            runtime->layerGainDb[parameter.layerIndex] = current;
+            computeLayerGain(bank->layers[parameter.layerIndex],
+                             runtime->layerGainDb[parameter.layerIndex],
+                             runtime->layerPan[parameter.layerIndex],
+                             runtime->layerGainLeft[parameter.layerIndex],
+                             runtime->layerGainRight[parameter.layerIndex]);
+            applied = true;
+          }
+          break;
+        case BankRuntime::ParameterRuntime::Kind::LayerPan:
+          if (parameter.layerIndex >= 0 &&
+              parameter.layerIndex < (int)runtime->layerPan.size()) {
+            runtime->layerPan[parameter.layerIndex] =
+                std::clamp((double)current, -1.0, 1.0);
+            computeLayerGain(bank->layers[parameter.layerIndex],
+                             runtime->layerGainDb[parameter.layerIndex],
+                             runtime->layerPan[parameter.layerIndex],
+                             runtime->layerGainLeft[parameter.layerIndex],
+                             runtime->layerGainRight[parameter.layerIndex]);
+            applied = true;
+          }
+          break;
+        default:
+          break;
+      }
+      if (applied) parameter.applied = current;
+    }
+  }
+
+  float* mixLeft = runtime != nullptr ? runtime->masterLeft.data() : outputs[0];
+  float* mixRight = runtime != nullptr
+                        ? runtime->masterRight.data()
+                        : (outputs[1] != nullptr ? outputs[1] : nullptr);
+
+  if (runtime != nullptr) {
+    for (std::size_t frame = 0; frame < frames; frame += 1) {
+      runtime->masterLeft[frame] = 0.0f;
+      runtime->masterRight[frame] = 0.0f;
+      for (GroupRuntime& group : runtime->groups) {
+        group.left[frame] = 0.0f;
+        group.right[frame] = 0.0f;
+      }
+    }
+  }
+
+  for (std::size_t voiceIndex = 0; voiceIndex < 2; voiceIndex += 1) {
+    Voice& voice = voices_[voiceIndex];
     if (!voice.active || voice.segmentIndex < 0 ||
         voice.segmentIndex >= static_cast<int>(bank->segments.size())) {
       voice.active = false;
@@ -366,6 +1106,10 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
     }
     anyActive = true;
 
+    const std::vector<int>* selection =
+        runtime != nullptr && voiceIndex < runtime->voiceSelections.size()
+            ? &runtime->voiceSelections[voiceIndex]
+            : nullptr;
     const Segment segment = bank->segments[static_cast<std::size_t>(voice.segmentIndex)];
     for (std::size_t frame = 0; frame < frames; frame += 1) {
       if (!voice.active || voice.position >= segment.end) {
@@ -385,50 +1129,95 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
                               : std::cos(progress * kPi * 0.5);
       }
 
-      double left = 0.0;
-      double right = 0.0;
-      for (const AudioLayer& layer : bank->layers) {
+      for (std::size_t layerIndex = 0; layerIndex < bank->layers.size();
+           layerIndex += 1) {
+        const AudioLayer& layer = bank->layers[layerIndex];
         const double local = voice.position - layer.startTime;
-        if (local < 0.0 || local >= layer.duration()) continue;
+        if (local < 0.0) continue;
 
-        const int totalFrames =
-            layer.channels > 0
-                ? static_cast<int>(layer.samples.size() /
-                                   static_cast<std::size_t>(layer.channels))
-                : 0;
-        if (totalFrames <= 0) continue;
+        const double layerLeft =
+            runtime != nullptr && layerIndex < runtime->layerGainLeft.size()
+                ? runtime->layerGainLeft[layerIndex]
+                : layer.gainLeft;
+        const double layerRight =
+            runtime != nullptr && layerIndex < runtime->layerGainRight.size()
+                ? runtime->layerGainRight[layerIndex]
+                : layer.gainRight;
 
-        const double sourcePosition = local * layer.sampleRate;
-        const auto frame0 =
-            static_cast<std::size_t>(std::max(0.0, sourcePosition));
-        if (frame0 >= static_cast<std::size_t>(totalFrames)) continue;
-        const auto frame1 =
-            std::min(frame0 + 1, static_cast<std::size_t>(totalFrames - 1));
-        const float fraction = static_cast<float>(sourcePosition - frame0);
+        const auto mixSource = [&](const std::vector<float>& samples,
+                                   int channels, int sampleRate,
+                                   double sourceDuration) {
+          if (channels <= 0 || sampleRate <= 0 || local >= sourceDuration) {
+            return;
+          }
+          const int totalFrames = static_cast<int>(
+              samples.size() / static_cast<std::size_t>(channels));
+          if (totalFrames <= 0) return;
 
-        if (layer.channels == 1) {
-          const float sample =
-              layer.samples[frame0] * (1.0f - fraction) +
-              layer.samples[frame1] * fraction;
-          left += layer.gainLeft * sample;
-          right += layer.gainRight * sample;
+          const double sourcePosition = local * sampleRate;
+          const auto frame0 =
+              static_cast<std::size_t>(std::max(0.0, sourcePosition));
+          if (frame0 >= static_cast<std::size_t>(totalFrames)) return;
+          const auto frame1 =
+              std::min(frame0 + 1, static_cast<std::size_t>(totalFrames - 1));
+          const float fraction = static_cast<float>(sourcePosition - frame0);
+
+          float leftSample = 0;
+          float rightSample = 0;
+          if (channels == 1) {
+            const float sample = samples[frame0] * (1.0f - fraction) +
+                                 samples[frame1] * fraction;
+            leftSample = static_cast<float>(layerLeft * sample);
+            rightSample = static_cast<float>(layerRight * sample);
+          } else {
+            const std::size_t index0 = frame0 * 2;
+            const std::size_t index1 = frame1 * 2;
+            const float sourceLeft =
+                samples[index0] * (1.0f - fraction) +
+                samples[index1] * fraction;
+            const float sourceRight =
+                samples[index0 + 1] * (1.0f - fraction) +
+                samples[index1 + 1] * fraction;
+            leftSample = static_cast<float>(layerLeft * sourceLeft);
+            rightSample = static_cast<float>(layerRight * sourceRight);
+          }
+
+          if (runtime != nullptr && layer.groupIndex >= 0 &&
+              layer.groupIndex < static_cast<int>(runtime->groups.size())) {
+            GroupRuntime& group =
+                runtime->groups[static_cast<std::size_t>(layer.groupIndex)];
+            group.left[frame] += static_cast<float>(gain * leftSample);
+            group.right[frame] += static_cast<float>(gain * rightSample);
+          } else {
+            mixLeft[frame] += static_cast<float>(gain * leftSample);
+            if (mixRight != nullptr) {
+              mixRight[frame] += static_cast<float>(gain * rightSample);
+            }
+          }
+        };
+
+        if (layer.variations.empty()) {
+          mixSource(layer.samples, layer.channels, layer.sampleRate,
+                    layer.duration());
+        } else if (layer.playlistMode == "concurrent") {
+          for (const AudioVariation& variation : layer.variations) {
+            mixSource(variation.samples, variation.channels,
+                      variation.sampleRate, variation.duration());
+          }
         } else {
-          const std::size_t index0 = frame0 * 2;
-          const std::size_t index1 = frame1 * 2;
-          const float leftSample =
-              layer.samples[index0] * (1.0f - fraction) +
-              layer.samples[index1] * fraction;
-          const float rightSample =
-              layer.samples[index0 + 1] * (1.0f - fraction) +
-              layer.samples[index1 + 1] * fraction;
-          left += layer.gainLeft * leftSample;
-          right += layer.gainRight * rightSample;
+          const int selected =
+              selection != nullptr && layerIndex < selection->size()
+                  ? (*selection)[layerIndex]
+                  : -1;
+          if (selected < 0 ||
+              selected >= static_cast<int>(layer.variations.size())) {
+            continue;
+          }
+          const AudioVariation& variation =
+              layer.variations[static_cast<std::size_t>(selected)];
+          mixSource(variation.samples, variation.channels,
+                    variation.sampleRate, variation.duration());
         }
-      }
-
-      outputs[0][frame] += static_cast<float>(gain * left);
-      if (outputs[1] != nullptr) {
-        outputs[1][frame] += static_cast<float>(gain * right);
       }
 
       voice.position += step;
@@ -441,6 +1230,53 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
           }
           voice.fadingIn = false;
         }
+      }
+    }
+  }
+
+  if (runtime != nullptr) {
+    runtime->clock +=
+        static_cast<double>(frames) / static_cast<double>(hostSampleRate_);
+    for (std::size_t groupIndex = 0; groupIndex < runtime->groups.size();
+         groupIndex += 1) {
+      GroupRuntime& group = runtime->groups[groupIndex];
+      if (group.definition == nullptr) continue;
+      const double gainDb = groupIndex < runtime->groupGainDb.size()
+                                ? runtime->groupGainDb[groupIndex]
+                                : group.definition->gainDb;
+      const double pan = groupIndex < runtime->groupPan.size()
+                             ? runtime->groupPan[groupIndex]
+                             : group.definition->pan;
+      const double gain = std::pow(10.0, gainDb / 20.0);
+      const double clampedPan = std::clamp(pan, -1.0, 1.0);
+      const double leftGain =
+          gain * (clampedPan > 0.0 ? 1.0 - clampedPan : 1.0);
+      const double rightGain =
+          gain * (clampedPan < 0.0 ? 1.0 + clampedPan : 1.0);
+      group.chain.process(group.left.data(), group.right.data(),
+                          static_cast<uint32_t>(frames));
+      for (std::size_t frame = 0; frame < frames; frame += 1) {
+        group.left[frame] = static_cast<float>(group.left[frame] * leftGain);
+        group.right[frame] = static_cast<float>(group.right[frame] * rightGain);
+        runtime->masterLeft[frame] += group.left[frame];
+        runtime->masterRight[frame] += group.right[frame];
+      }
+    }
+
+    runtime->master.process(runtime->masterLeft.data(),
+                            runtime->masterRight.data(),
+                            static_cast<uint32_t>(frames));
+    const double eventGain = std::pow(10.0, runtime->eventGainDb / 20.0);
+    const double eventPanValue = std::clamp(runtime->eventPan, -1.0, 1.0);
+    const double eventLeft =
+        eventGain * (eventPanValue > 0.0 ? 1.0 - eventPanValue : 1.0);
+    const double eventRight =
+        eventGain * (eventPanValue < 0.0 ? 1.0 + eventPanValue : 1.0);
+    for (std::size_t frame = 0; frame < frames; frame += 1) {
+      outputs[0][frame] = static_cast<float>(runtime->masterLeft[frame] * eventLeft);
+      if (outputs[1] != nullptr) {
+        outputs[1][frame] =
+            static_cast<float>(runtime->masterRight[frame] * eventRight);
       }
     }
   }
@@ -473,6 +1309,70 @@ nlohmann::json PreviewEngine::statusJson() const {
          {"start", segment.start},
          {"end", segment.end},
          {"loop", segment.loop}});
+  }
+
+  status["parameters"] = nlohmann::json::array();
+  status["fxErrors"] = nlohmann::json::array();
+  status["variations"] = nlohmann::json::array();
+  const auto runtime = runtimeSnapshot();
+  if (runtime != nullptr) {
+    for (const BankRuntime::ParameterRuntime& parameter : runtime->parameters) {
+      if (parameter.binding == nullptr) continue;
+      const float value = parameter.binding->value != nullptr
+                              ? parameter.binding->value->load()
+                              : (float)parameter.binding->defaultValue;
+      status["parameters"].push_back(
+          {{"id", parameter.binding->id},
+           {"name", parameter.binding->name},
+           {"label", parameter.binding->label},
+           {"value", value},
+           {"min", parameter.binding->min},
+           {"max", parameter.binding->max},
+           {"target", parameter.targetLabel},
+           {"provider",
+            parameter.kind ==
+                BankRuntime::ParameterRuntime::Kind::FxProvider},
+           {"supported", parameter.supported}});
+    }
+    for (const std::string& error : runtime->errors) {
+      status["fxErrors"].push_back(error);
+    }
+
+    const int voiceIndex = activeVoice_;
+    const std::vector<int>* selection =
+        voiceIndex >= 0 && voiceIndex < 2
+            ? &runtime->voiceSelections[static_cast<std::size_t>(voiceIndex)]
+            : nullptr;
+    for (std::size_t index = 0; index < bank->layers.size(); index += 1) {
+      const AudioLayer& layer = bank->layers[index];
+      if (layer.variations.empty()) continue;
+
+      nlohmann::json entry = {
+          {"layer", layer.name},
+          {"id", layer.id},
+          {"mode", layer.playlistMode},
+      };
+      entry["items"] = nlohmann::json::array();
+      const auto append = [&entry](const AudioVariation& variation) {
+        entry["items"].push_back(
+            {{"id", variation.id},
+             {"name",
+              variation.name.empty() ? variation.id : variation.name}});
+      };
+
+      if (layer.playlistMode == "concurrent") {
+        for (const AudioVariation& variation : layer.variations) {
+          append(variation);
+        }
+      } else if (selection != nullptr && index < selection->size()) {
+        const int selected = (*selection)[index];
+        if (selected >= 0 &&
+            selected < static_cast<int>(layer.variations.size())) {
+          append(layer.variations[static_cast<std::size_t>(selected)]);
+        }
+      }
+      status["variations"].push_back(std::move(entry));
+    }
   }
   return status;
 }

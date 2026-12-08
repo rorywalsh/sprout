@@ -1,6 +1,16 @@
 #include "ui.h"
 
 #include <cstdio>
+#include <memory>
+#include <string>
+
+#include "inspector.h"
+#include "web_actions.h"
+
+#ifdef _WIN32
+#include <choc/gui/choc_WebView.h>
+#include "workspace_assets.h"
+#endif
 
 #ifdef __APPLE__
 #include "swell-dlggen.h"
@@ -8,6 +18,15 @@
 
 namespace {
 HWND g_window = nullptr;
+SproutWorkspaceDispatch g_workspaceDispatch = nullptr;
+#ifdef _WIN32
+std::unique_ptr<choc::ui::WebView> g_webview;
+std::string g_pendingPage;
+constexpr UINT_PTR kSelectionTimer = 1;
+constexpr UINT_PTR kResizeTimer = 2;
+MediaTrack* g_lastTrack = nullptr;
+bool g_webviewReady = false;
+#endif
 
 #ifdef __APPLE__
 constexpr int kBrowserDialogId = 1001;
@@ -26,6 +45,135 @@ SWELL_DialogRegHelper g_browser_dialog(&SWELL_curmodule_dialogresource_head,
 #define SPROUT_WINDOW_PROC LRESULT CALLBACK
 #else
 #define SPROUT_WINDOW_PROC INT_PTR
+#endif
+
+#ifdef _WIN32
+void showPage(choc::ui::WebView& webview, const std::string& page) {
+  if (page.empty()) return;
+  // setHTML is asynchronous on some platforms; wait until the page defines
+  // sproutOpenPage before switching to the requested workspace page.
+  webview.evaluateJavascript(
+      "(function(page){let n=0;const t=setInterval(()=>{"
+      "if(window.sproutOpenPage){window.sproutOpenPage(page);clearInterval(t);}"
+      "else if(++n>40){clearInterval(t);}},100);})(" +
+      choc::json::toString(choc::value::Value(page)) + ");");
+}
+
+void resizeWorkspace(HWND window) {
+  if (!g_webview) return;
+  RECT area{};
+  GetClientRect(window, &area);
+  auto* child = static_cast<HWND>(g_webview->getViewHandle());
+  if (child != nullptr) {
+    MoveWindow(child, 0, 0, area.right - area.left, area.bottom - area.top, TRUE);
+  }
+}
+
+void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
+  g_workspaceDispatch = dispatch;
+  choc::ui::WebView::Options options;
+  options.enableDebugMode = true;
+  options.acceptsFirstMouseClick = true;
+  options.webviewIsReady = [window](choc::ui::WebView& webview) {
+    g_webviewReady = true;
+    g_lastTrack = sprout::inspector::activeTrack();
+    webview.bind(
+        "sproutCommand",
+        [](const choc::value::ValueView& args) -> choc::value::Value {
+          std::string command;
+          if (args.isArray() && args.size() > 0) {
+            command = args[0].getWithDefault<std::string>("");
+          }
+          if (!command.empty() && g_workspaceDispatch != nullptr) {
+            g_workspaceDispatch(command.c_str());
+          }
+          return choc::value::Value(true);
+        });
+    webview.bind(
+        "sproutRequest",
+        [](const choc::value::ValueView& args) -> choc::value::Value {
+          if (!args.isArray() || args.size() == 0) {
+            return choc::value::createObject({}, "ok", false, "error",
+                                             "Missing request.");
+          }
+          const std::string request =
+              args[0].getWithDefault<std::string>("");
+          MediaTrack* track = sprout::inspector::activeTrack();
+          if (request == "parametersState") {
+            return sprout::web_actions::parametersState(track);
+          }
+          if (request == "context") {
+            return sprout::web_actions::contextState(track);
+          }
+          if (request == "addParameter") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing parameter payload.");
+            }
+            return sprout::web_actions::addParameter(track, args[1]);
+          }
+          if (request == "addStandardFx") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing FX payload.");
+            }
+            return sprout::web_actions::addStandardFx(track, args[1]);
+          }
+          if (request == "updateParameter") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing parameter payload.");
+            }
+            return sprout::web_actions::updateParameter(track, args[1]);
+          }
+          if (request == "standardFxState") {
+            return sprout::web_actions::standardFxState(track);
+          }
+          if (request == "playlistState") {
+            return sprout::web_actions::playlistState(track);
+          }
+          if (request == "updatePlaylist") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing playlist payload.");
+            }
+            return sprout::web_actions::updatePlaylist(track, args[1]);
+          }
+          if (request == "updateStandardFx") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing FX payload.");
+            }
+            return sprout::web_actions::updateStandardFx(track, args[1]);
+          }
+          if (request == "removeStandardFx") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing FX payload.");
+            }
+            return sprout::web_actions::removeStandardFx(track, args[1]);
+          }
+          if (request == "removeParameter") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing parameter payload.");
+            }
+            return sprout::web_actions::removeParameter(track, args[1]);
+          }
+          return choc::value::createObject({}, "ok", false, "error",
+                                           "Unknown request.");
+        });
+    webview.setHTML(kSproutWorkspaceHtml);
+    auto* child = static_cast<HWND>(webview.getViewHandle());
+    if (child != nullptr) {
+      SetParent(child, window);
+      ShowWindow(child, SW_SHOW);
+      resizeWorkspace(window);
+    }
+    showPage(webview, g_pendingPage);
+  };
+  g_webview = std::make_unique<choc::ui::WebView>(options);
+}
 #endif
 
 void paint(HWND window) {
@@ -51,18 +199,54 @@ void paint(HWND window) {
 SPROUT_WINDOW_PROC browserProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
   switch (message) {
     case WM_PAINT:
+#ifdef _WIN32
+      if (g_webview == nullptr) paint(window);
+#else
       paint(window);
+#endif
+      return 0;
+    case WM_SIZE:
+#ifdef _WIN32
+      resizeWorkspace(window);
+#endif
+      return 0;
+    case WM_TIMER:
+#ifdef _WIN32
+      if (wParam == kSelectionTimer && g_webviewReady && g_webview) {
+        MediaTrack* track = sprout::inspector::activeTrack();
+        if (track != g_lastTrack) {
+          g_lastTrack = track;
+          g_webview->evaluateJavascript(
+              "window.sproutContextChanged && window.sproutContextChanged();");
+        }
+      } else if (wParam == kResizeTimer) {
+        KillTimer(window, kResizeTimer);
+        resizeWorkspace(window);
+      }
+#endif
       return 0;
     case WM_CLOSE:
       ShowWindow(window, SW_HIDE);
+      return 0;
+    case WM_DESTROY:
+#ifdef _WIN32
+      KillTimer(window, kSelectionTimer);
+      KillTimer(window, kResizeTimer);
+      g_webviewReady = false;
+      g_webview.reset();
+#endif
       return 0;
     default:
       return DefWindowProc(window, message, wParam, lParam);
   }
 }
 
-void ensureWindow(HWND parent, HINSTANCE instance) {
-  if (g_window != nullptr) return;
+void ensureWindow(HWND parent, HINSTANCE instance,
+                  SproutWorkspaceDispatch dispatch) {
+  if (g_window != nullptr) {
+    g_workspaceDispatch = dispatch;
+    return;
+  }
 
 #ifdef _WIN32
   (void)parent;
@@ -73,11 +257,16 @@ void ensureWindow(HWND parent, HINSTANCE instance) {
   window_class.lpszClassName = L"SproutBrowserWindow";
   RegisterClassExW(&window_class);
 
-  g_window = CreateWindowExW(0, L"SproutBrowserWindow", L"Sprout", WS_OVERLAPPEDWINDOW,
-                             CW_USEDEFAULT, CW_USEDEFAULT, 720, 480, nullptr, nullptr, instance,
-                             nullptr);
+  g_window = CreateWindowExW(0, L"SproutBrowserWindow", L"Sprout Workspace",
+                             WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+                             820, 640, nullptr, nullptr, instance, nullptr);
+  if (g_window != nullptr) {
+    createWorkspace(g_window, dispatch);
+    SetTimer(g_window, kSelectionTimer, 250, nullptr);
+  }
 #else
   (void)instance;
+  (void)dispatch;
   // REAPER dock windows are child dialogs of the main window.
   g_window = CreateDialog(nullptr, MAKEINTRESOURCE(kBrowserDialogId), parent,
                           reinterpret_cast<DLGPROC>(browserProc));
@@ -97,13 +286,23 @@ void logWindow(const SproutUiHost& host, const char* stage) {
 }
 }  // namespace
 
-SproutShowResult sproutShowBrowser(const SproutUiHost& host) {
+SproutShowResult sproutShowBrowser(const SproutUiHost& host,
+                                   SproutWorkspaceDispatch dispatch,
+                                   const char* initialPage) {
 #ifdef _WIN32
   HINSTANCE instance = GetModuleHandleW(nullptr);
+  g_pendingPage = initialPage != nullptr ? initialPage : "";
 #else
   HINSTANCE instance = nullptr;
+  (void)initialPage;
 #endif
-  ensureWindow(host.mainWindow, instance);
+  ensureWindow(host.mainWindow, instance, dispatch);
+
+#ifdef _WIN32
+  if (g_webview && g_pendingPage.empty() == false) {
+    showPage(*g_webview, g_pendingPage);
+  }
+#endif
 
   if (g_window == nullptr) return SproutShowResult::NoWindow;
 
@@ -113,6 +312,8 @@ SproutShowResult sproutShowBrowser(const SproutUiHost& host) {
     host.dockWindowAddEx(g_window, "Sprout", "sprout-browser-2", true);
     ShowWindow(g_window, SW_SHOW);
     if (host.dockWindowActivate != nullptr) host.dockWindowActivate(g_window);
+    resizeWorkspace(g_window);
+    SetTimer(g_window, kResizeTimer, 50, nullptr);
     SetFocus(g_window);
     logWindow(host, "docked (DockWindowAddEx)");
     return SproutShowResult::DockedWithEx;
@@ -122,6 +323,8 @@ SproutShowResult sproutShowBrowser(const SproutUiHost& host) {
     host.dockWindowAdd(g_window, "Sprout", 0, true);
     ShowWindow(g_window, SW_SHOW);
     if (host.dockWindowActivate != nullptr) host.dockWindowActivate(g_window);
+    resizeWorkspace(g_window);
+    SetTimer(g_window, kResizeTimer, 50, nullptr);
     SetFocus(g_window);
     logWindow(host, "docked (DockWindowAdd)");
     return SproutShowResult::DockedWithLegacy;

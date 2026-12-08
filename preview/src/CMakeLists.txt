@@ -1,4 +1,7 @@
 set(PLUGIN_NAME SproutPreview)
+# Display name only. The target, bundle and CLAP id stay stable so existing
+# projects, plugin state and installed files keep resolving.
+set(PLUGIN_DISPLAY_NAME "Sprout Player")
 set(CLAP_WRAPPER_OUTPUT_NAME ${PLUGIN_NAME})
 set(LATTICE_ROOT_DIR "${lattice_SOURCE_DIR}")
 
@@ -9,6 +12,10 @@ add_library(sprout_preview_core STATIC
   Engine.h
   Wav.cpp
   Wav.h
+  audio/Fx.cpp
+  audio/Fx.h
+  audio/StandardFx.cpp
+  audio/StandardFx.h
   provider/ProviderRegistry.cpp
   provider/ProviderRegistry.h
   provider/Sha256.cpp
@@ -53,7 +60,7 @@ set(PLUGIN_FEATURES
 generate_plugin_header(${PLUGIN_NAME}-impl
   OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
   UNIQUE_ID "com.sprout.preview"
-  NAME "${PLUGIN_NAME}"
+  NAME "${PLUGIN_DISPLAY_NAME}"
   VENDOR "Sprout"
   URL "https://github.com/rorywalsh/sprout"
   MANUAL_URL "https://github.com/rorywalsh/sprout"
@@ -70,8 +77,7 @@ target_include_directories(${PLUGIN_NAME}-impl PRIVATE
 )
 
 target_compile_definitions(${PLUGIN_NAME}-impl PRIVATE
-  PLUGIN_INFO_HEADER="${PLUGIN_NAME}Info.h"
-  PRODUCT_NAME="${PLUGIN_NAME}"
+  PRODUCT_NAME="${PLUGIN_DISPLAY_NAME}"
 )
 
 if(WIN32)

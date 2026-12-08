@@ -675,7 +675,7 @@ bool ProviderRegistry::loadPackage(
 nlohmann::json ProviderRegistry::capabilitiesJson() const {
   nlohmann::json capabilities;
   capabilities["schemaVersion"] = "1.0.0";
-  capabilities["name"] = "Sprout Preview";
+  capabilities["name"] = "Sprout Player";
   capabilities["kind"] = "preview";
   capabilities["codecs"] = nlohmann::json::array({"wav", "ogg"});
   capabilities["standardFx"] = nlohmann::json::array();

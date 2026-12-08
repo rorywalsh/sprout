@@ -84,6 +84,112 @@ void testEffect() {
   if (sprout_provider_create(&bad) != nullptr) fail("effect accepted the wrong ABI version");
 }
 
+#elif defined(SPROUT_HARNESS_MULTI_FILTER)
+
+constexpr uint32_t kMultiFilterFrames = 512;
+constexpr double kMultiFilterSampleRate = 48000.0;
+
+void* createMultiFilter() {
+  sprout_provider_config config = sprout_provider_config_default();
+  config.sample_rate = kMultiFilterSampleRate;
+  config.max_block_size = kMultiFilterFrames;
+  config.input_channels = 2;
+  config.output_channels = 2;
+  config.parameter_count = 4;
+
+  void* instance = sprout_provider_create(&config);
+  if (instance == nullptr) fail("multi-filter create failed");
+  return instance;
+}
+
+double renderTone(void* instance, double frequency, int blocks) {
+  std::vector<float> inputLeft(kMultiFilterFrames, 0.0f);
+  std::vector<float> inputRight(kMultiFilterFrames, 0.0f);
+  std::vector<float> outputLeft(kMultiFilterFrames, 0.0f);
+  std::vector<float> outputRight(kMultiFilterFrames, 0.0f);
+  const float* input[2] = {inputLeft.data(), inputRight.data()};
+  float* output[2] = {outputLeft.data(), outputRight.data()};
+
+  const double step = 2.0 * 3.14159265358979323846 * frequency / kMultiFilterSampleRate;
+  double phase = 0.0;
+  double sum = 0.0;
+
+  for (int block = 0; block < blocks; ++block) {
+    for (uint32_t frame = 0; frame < kMultiFilterFrames; ++frame) {
+      const float sample = (float)(0.5 * std::sin(phase));
+      inputLeft[frame] = sample;
+      inputRight[frame] = sample;
+      phase += step;
+    }
+
+    sprout_effect_process(instance, input, output, kMultiFilterFrames);
+
+    if (block + 1 == blocks) {
+      for (uint32_t frame = 0; frame < kMultiFilterFrames; ++frame) {
+        const double left = outputLeft[frame];
+        const double right = outputRight[frame];
+        if (!std::isfinite(left) || !std::isfinite(right)) {
+          fail("multi-filter produced non-finite audio");
+        }
+        sum += left * left + right * right;
+      }
+    }
+  }
+
+  return std::sqrt(sum / (2.0 * kMultiFilterFrames));
+}
+
+void testMultiFilter() {
+  if (sprout_provider_abi_version() != SPROUT_PROVIDER_ABI_VERSION) {
+    fail("ABI version mismatch");
+  }
+
+  const double inputRms = 0.5 / std::sqrt(2.0);
+
+  void* lowPass = createMultiFilter();
+  sprout_provider_set_param(lowPass, 0, 0.0f);  // high-pass 20 Hz
+  sprout_provider_set_param(lowPass, 1, 0.1f);
+  sprout_provider_set_param(lowPass, 2, 0.2f);  // low-pass ~500 Hz
+  sprout_provider_set_param(lowPass, 3, 0.1f);
+  const double highTone = renderTone(lowPass, 5000.0, 20);
+  sprout_provider_destroy(lowPass);
+  if (!(highTone < inputRms * 0.1)) fail("low-pass did not attenuate a high tone");
+
+  void* highPass = createMultiFilter();
+  sprout_provider_set_param(highPass, 0, 0.8f);  // high-pass ~800 Hz
+  sprout_provider_set_param(highPass, 1, 0.1f);
+  sprout_provider_set_param(highPass, 2, 1.0f);  // low-pass 20 kHz
+  sprout_provider_set_param(highPass, 3, 0.1f);
+  const double lowTone = renderTone(highPass, 50.0, 20);
+  sprout_provider_destroy(highPass);
+  if (!(lowTone < inputRms * 0.1)) fail("high-pass did not attenuate a low tone");
+
+  void* passBand = createMultiFilter();
+  sprout_provider_set_param(passBand, 0, 0.0f);
+  sprout_provider_set_param(passBand, 1, 0.1f);
+  sprout_provider_set_param(passBand, 2, 1.0f);
+  sprout_provider_set_param(passBand, 3, 0.1f);
+  const double midTone = renderTone(passBand, 1000.0, 20);
+  sprout_provider_destroy(passBand);
+  if (!(midTone > inputRms * 0.5)) fail("multi-filter rejected a pass-band tone");
+
+  sprout_provider_config bad = sprout_provider_config_default();
+  bad.sample_rate = kMultiFilterSampleRate;
+  bad.max_block_size = kMultiFilterFrames;
+  bad.input_channels = 1;
+  bad.output_channels = 2;
+  bad.parameter_count = 4;
+  if (sprout_provider_create(&bad) != nullptr) {
+    fail("multi-filter accepted the wrong channel count");
+  }
+
+  bad.input_channels = 2;
+  bad.parameter_count = 3;
+  if (sprout_provider_create(&bad) != nullptr) {
+    fail("multi-filter accepted the wrong parameter count");
+  }
+}
+
 #elif defined(SPROUT_HARNESS_SOURCE)
 
 std::vector<float> renderSource(uint64_t seed, uint32_t blockSize) {
@@ -194,6 +300,9 @@ int main() {
 #if defined(SPROUT_HARNESS_EFFECT)
   testEffect();
   std::puts("gain effect harness passed");
+#elif defined(SPROUT_HARNESS_MULTI_FILTER)
+  testMultiFilter();
+  std::puts("multi-filter harness passed");
 #else
   testSource();
   std::puts("donkey source harness passed");

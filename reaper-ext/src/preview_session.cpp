@@ -192,7 +192,10 @@ bool ensurePlugin(std::string& error) {
   const int count = CountTracks(nullptr);
   for (int index = 0; index < count; index += 1) {
     MediaTrack* candidate = GetTrack(nullptr, index);
-    if (candidate != nullptr && trackName(candidate) == "Sprout Preview") {
+    if (candidate == nullptr) continue;
+    const std::string name = trackName(candidate);
+    // Reuse tracks created by older builds that still carry the old name.
+    if (name == "Sprout Player" || name == "Sprout Preview") {
       track = candidate;
       break;
     }
@@ -201,11 +204,11 @@ bool ensurePlugin(std::string& error) {
     InsertTrackAtIndex(count, true);
     track = GetTrack(nullptr, count);
     if (track == nullptr) {
-      error = "could not create the Sprout Preview track";
+      error = "could not create the Sprout Player track";
       return false;
     }
     if (GetSetMediaTrackInfo_String != nullptr) {
-      char name[] = "Sprout Preview";
+      char name[] = "Sprout Player";
       GetSetMediaTrackInfo_String(track, "P_NAME", name, true);
     }
     SetMediaTrackInfo_Value(track, "B_MUTE", 0.0);
@@ -213,6 +216,12 @@ bool ensurePlugin(std::string& error) {
   }
 
   const char* candidates[] = {
+      "VST3: Sprout Player (Sprout)",
+      "CLAP: Sprout Player (Sprout)",
+      "Sprout Player (Sprout)",
+      "VST3: Sprout Player",
+      "Sprout Player",
+      // Older builds exposed the bundled binary name as the display name.
       "VST3: SproutPreview (Sprout)",
       "CLAP: SproutPreview (Sprout)",
       "SproutPreview (Sprout)",
@@ -228,7 +237,7 @@ bool ensurePlugin(std::string& error) {
   }
   if (fx < 0) {
     error =
-        "could not add SproutPreview. Install the CLAP/VST3/AU plugin, then run "
+        "could not add Sprout Player. Install the CLAP/VST3/AU plugin, then run "
         "Preview in Sprout Player again.";
     return false;
   }
@@ -324,7 +333,7 @@ Result previewInPlugin() {
 
   if (UpdateArrange != nullptr) UpdateArrange();
   return {true, "Sprout: previewing \"" + choice.event->name +
-                    "\" in Sprout Preview (" + choice.bank->name + ")."};
+                    "\" in Sprout Player (" + choice.bank->name + ")."};
 }
 
 }  // namespace sprout::preview_session

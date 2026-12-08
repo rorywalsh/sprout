@@ -90,6 +90,13 @@ bool parseFxChain(const std::string& spec, std::vector<FxSpec>& fx,
 /** Encode a canonical chain in the same `SPROUT_FX` format. */
 std::string serialiseFxChain(const std::vector<FxSpec>& fx);
 
+/**
+ * Repair tokens in a `SPROUT_FX` chain whose id field is empty by assigning a
+ * deterministic recovered id. Used to recover projects written by older
+ * builds; callers should persist the returned chain.
+ */
+std::string repairMissingFxIds(const std::string& spec);
+
 /** One custom extension FX descriptor (EXP-33): provider id plus public params. */
 struct ExtFxSpec {
   std::string id;

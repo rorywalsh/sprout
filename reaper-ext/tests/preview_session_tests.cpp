@@ -7,11 +7,14 @@ namespace {
 
 using sprout::layout::LayoutBank;
 using sprout::layout::LayoutEvent;
+using sprout::layout::LayoutGroup;
 using sprout::layout::LayoutLayer;
 using sprout::layout::LayoutSegment;
 using sprout::layout::LayoutVariation;
 using sprout::preview_session::buildBankJson;
 using sprout::preview_session::buildSessionJson;
+
+namespace metadata = sprout::metadata;
 
 int g_failures = 0;
 
@@ -121,6 +124,7 @@ void actionBankKeepsPlaylistItems() {
   layer.avoidImmediateRepeat = false;
   layer.playlistCooldownSec = 2.5;
   LayoutVariation first = variation("var_a", "a.wav", 0, 0, 2.5);
+  first.name = "Soft";
   first.weight = 3;
   first.cooldownSec = 0.5;
   LayoutVariation second = variation("var_b", "b.wav", 0, 0, 1);
@@ -136,9 +140,110 @@ void actionBankKeepsPlaylistItems() {
   CHECK(contains(json, "\"avoidImmediateRepeat\":false"));
   CHECK(contains(json, "\"cooldownSec\":2.5"));
   CHECK(contains(json, "\"items\":["));
-  CHECK(contains(json, "\"id\":\"var_a\",\"audio\":\"a.wav\",\"weight\":3"));
+  CHECK(contains(json, "\"id\":\"var_a\",\"name\":\"Soft\",\"audio\":\"a.wav\",\"weight\":3"));
   CHECK(contains(json, "\"cooldownSec\":0.5"));
   CHECK(contains(json, "\"id\":\"var_b\",\"audio\":\"b.wav\",\"weight\":1"));
+}
+
+void previewBankPreservesGroupsFxAndParameters() {
+  LayoutBank bank;
+  bank.id = "bank_parity";
+  bank.name = "Parity Bank";
+
+  metadata::ParameterSpec bankParameter;
+  bankParameter.id = "par_bank";
+  bankParameter.name = "bankDrive";
+  bankParameter.defaultValue = 0.5;
+  bankParameter.min = 0;
+  bankParameter.max = 1;
+  bankParameter.hasTarget = true;
+  bankParameter.target.scope = "bank";
+  bankParameter.target.property = "reverbSend";
+  bank.parameterSpecs.push_back(bankParameter);
+
+  LayoutEvent event;
+  event.id = "evt_parity";
+  event.name = "Parity";
+  event.type = "action";
+
+  metadata::FxSpec masterFx;
+  masterFx.id = "fx_master";
+  masterFx.type = "gain";
+  masterFx.params["gainDb"] = -2;
+  event.fx.push_back(masterFx);
+
+  metadata::ExtFxSpec masterExt;
+  masterExt.id = "fx_ext";
+  masterExt.vendor = "acme";
+  masterExt.provider = "acme.tape";
+  masterExt.params["drive"] = 0.4;
+  event.extFx.push_back(masterExt);
+
+  metadata::ParameterSpec eventParameter;
+  eventParameter.id = "par_drive";
+  eventParameter.name = "tapeDrive";
+  eventParameter.defaultValue = 0.4;
+  eventParameter.min = 0;
+  eventParameter.max = 1;
+  eventParameter.hasTarget = true;
+  eventParameter.target.scope = "fx";
+  eventParameter.target.groupId = "master";
+  eventParameter.target.fxId = "fx_ext";
+  eventParameter.target.providerParam = "drive";
+  event.parameters.push_back(eventParameter);
+
+  LayoutGroup group;
+  group.id = "grp_body";
+  group.name = "Body";
+  group.gainDb = -3;
+  group.pan = -0.25;
+
+  metadata::FxSpec groupFx;
+  groupFx.id = "fx_lp";
+  groupFx.type = "lowpass";
+  groupFx.params["cutoffHz"] = 800;
+  group.fx.push_back(groupFx);
+
+  metadata::ParameterSpec groupParameter;
+  groupParameter.id = "par_body";
+  groupParameter.name = "bodyGain";
+  groupParameter.defaultValue = -3;
+  groupParameter.min = -24;
+  groupParameter.max = 6;
+  groupParameter.hasTarget = true;
+  groupParameter.target.scope = "group";
+  groupParameter.target.groupId = "grp_body";
+  groupParameter.target.property = "gainDb";
+  group.parameters.push_back(groupParameter);
+
+  LayoutLayer layer;
+  layer.id = "lyr_body";
+  layer.name = "Body layer";
+  layer.mode = "audio";
+  layer.gainDb = -1;
+  layer.variations.push_back(variation("var_body", "body.wav", 0, 0, 2));
+  group.layers.push_back(layer);
+  event.groups.push_back(group);
+
+  const std::string json =
+      buildBankJson(bank, event, [](const std::string& path) { return path; });
+
+  CHECK(contains(json, "\"name\": \"bankDrive\""));
+  CHECK(contains(json, "\"fx\": ["));
+  CHECK(contains(json, "\"id\": \"fx_master\""));
+  CHECK(contains(json, "\"type\": \"gain\""));
+  CHECK(contains(json, "\"provider\": \"acme.tape\""));
+  CHECK(contains(json, "\"providerParam\": \"drive\""));
+  CHECK(contains(json, "\"name\": \"tapeDrive\""));
+  CHECK(contains(json, "\"name\": \"bodyGain\""));
+  CHECK(contains(json, "\"groups\": ["));
+  CHECK(contains(json, "\"id\":\"grp_body\""));
+  CHECK(contains(json, "\"gainDb\":-3"));
+  CHECK(contains(json, "\"pan\":-0.25"));
+  CHECK(contains(json, "\"id\": \"fx_lp\""));
+  CHECK(contains(json, "\"type\": \"lowpass\""));
+  CHECK(contains(json, "\"id\":\"lyr_body\""));
+  CHECK(contains(json, "\"groupId\":\"grp_body\""));
 }
 
 void sessionJsonEscapesWindowsPaths() {
@@ -161,6 +266,7 @@ int main() {
   timelineBankNormalisesSegmentTimes();
   timelineBankAppliesPlayrate();
   actionBankKeepsPlaylistItems();
+  previewBankPreservesGroupsFxAndParameters();
   sessionJsonEscapesWindowsPaths();
 
   if (g_failures != 0) {

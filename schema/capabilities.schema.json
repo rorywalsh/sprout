@@ -16,7 +16,7 @@
     },
     "kind": {
       "enum": ["runtime", "preview"],
-      "description": "preview is the Sprout Preview plugin's registry snapshot; runtime is a game/engine adapter."
+      "description": "preview is the Sprout Player plugin's registry snapshot; runtime is a game/engine adapter."
     },
     "codecs": {
       "type": "array",

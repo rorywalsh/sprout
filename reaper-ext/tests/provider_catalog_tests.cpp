@@ -153,7 +153,7 @@ void testCapabilities() {
   CHECK(sprout::providers::loadCapabilitiesFile(
       examples / "preview-registry.json", preview, error));
   CHECK(error.empty());
-  CHECK(preview.name == "Sprout Preview");
+  CHECK(preview.name == "Sprout Player");
   CHECK(preview.kind == "preview");
   CHECK(preview.codecs.size() == 2);
   CHECK(preview.standardFx.size() == 2);

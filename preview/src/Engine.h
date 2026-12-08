@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -10,6 +12,9 @@
 #include <nlohmann/json.hpp>
 
 namespace sprout::preview {
+
+class ProviderRegistry;
+struct BankRuntime;
 
 struct Segment {
   std::string id;
@@ -19,17 +24,86 @@ struct Segment {
   bool loop = false;
 };
 
+/** One standard or provider-backed processor from the bank. */
+struct FxSpec {
+  std::string id;
+  std::string type;
+  bool provider = false;
+  std::string providerId;
+  bool bypass = false;
+  std::map<std::string, double> params;
+};
+
+struct GroupBus {
+  std::string id;
+  std::string name;
+  double gainDb = 0;
+  double pan = 0;
+  std::vector<FxSpec> fx;
+};
+
+struct ParameterBinding {
+  std::string id;
+  std::string name;
+  std::string label;
+  double defaultValue = 0;
+  double min = 0;
+  double max = 1;
+  std::string scope;
+  std::string groupId;
+  std::string layerId;
+  std::string fxId;
+  std::string property;
+  std::string providerParam;
+  std::shared_ptr<std::atomic<float>> value;
+};
+
+/** One item in a variation pool (the bank's `playlist`). */
+struct AudioVariation {
+  std::string id;
+  std::string name;
+  std::vector<float> samples;  // interleaved
+  int channels = 0;
+  int sampleRate = 0;
+  double weight = 1;
+  /** -1 means inherit the layer's playlist cooldown. */
+  double cooldownSec = -1;
+
+  double duration() const {
+    if (channels <= 0 || sampleRate <= 0) return 0;
+    return static_cast<double>(samples.size() /
+                               static_cast<std::size_t>(channels)) /
+           static_cast<double>(sampleRate);
+  }
+};
+
 struct AudioLayer {
   std::string id;
   std::string name;
+  std::string groupId;
+  int groupIndex = -1;
   double startTime = 0;
+  double gainDb = 0;
+  double pan = 0;
   double gainLeft = 1;
   double gainRight = 1;
   std::vector<float> samples;  // interleaved
   int channels = 0;
   int sampleRate = 0;
+  /** Variation pool. Empty for a single-file layer or a scatter layer. */
+  std::string playlistMode = "random";
+  bool avoidImmediateRepeat = true;
+  double playlistCooldownSec = 0;
+  std::vector<AudioVariation> variations;
 
   double duration() const {
+    if (!variations.empty()) {
+      double longest = 0;
+      for (const auto& variation : variations) {
+        longest = std::max(longest, variation.duration());
+      }
+      return longest;
+    }
     if (channels <= 0 || sampleRate <= 0) return 0;
     return static_cast<double>(samples.size() /
                                static_cast<std::size_t>(channels)) /
@@ -44,6 +118,9 @@ struct BankAudio {
   double defaultCrossfadeSec = 0.05;
   std::vector<Segment> segments;
   std::vector<AudioLayer> layers;
+  std::vector<GroupBus> groups;
+  std::vector<FxSpec> masterFx;
+  std::vector<ParameterBinding> parameters;
 
   double duration() const {
     double longest = 0;
@@ -66,7 +143,17 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& bank,
 
 class PreviewEngine {
  public:
-  void prepare(double sampleRate);
+  PreviewEngine();
+  ~PreviewEngine();
+
+  PreviewEngine(const PreviewEngine&) = delete;
+  PreviewEngine& operator=(const PreviewEngine&) = delete;
+
+  void prepare(double sampleRate, uint32_t maxBlockSize = 512);
+
+  /** Provider registry used when loading a bank. Must outlive the engine. */
+  void setProviderRegistry(ProviderRegistry* registry);
+
   bool loadBundle(const std::string& path, std::string& error);
   bool loadBundle(const std::string& path, const std::string& eventId,
                   std::string& error);
@@ -77,6 +164,9 @@ class PreviewEngine {
   void jump(const std::string& segmentId);
 
   void render(float** outputs, std::size_t frames);
+
+  /** Apply a bank parameter by public name. Returns false when unknown. */
+  bool setParameter(const std::string& name, float value);
 
   nlohmann::json statusJson() const;
 
@@ -94,9 +184,13 @@ class PreviewEngine {
   void startRequestedVoice(int segmentIndex);
   void startJump(int segmentIndex);
   std::shared_ptr<const BankAudio> bankSnapshot() const;
+  std::shared_ptr<BankRuntime> runtimeSnapshot() const;
 
   std::shared_ptr<const BankAudio> bank_;
+  std::shared_ptr<BankRuntime> runtime_;
+  ProviderRegistry* providerRegistry_ = nullptr;
   double hostSampleRate_ = 48000;
+  uint32_t maxBlockSize_ = 512;
   Voice voices_[2];
   int activeVoice_ = -1;
 

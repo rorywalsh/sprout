@@ -1,0 +1,5 @@
+add_library(sprout_multi_filter SHARED MultiFilter.cpp)
+
+target_link_libraries(sprout_multi_filter PRIVATE sprout_provider)
+target_compile_definitions(sprout_multi_filter PRIVATE SPROUT_PROVIDER_BUILD)
+set_target_properties(sprout_multi_filter PROPERTIES OUTPUT_NAME sprout_multi_filter)

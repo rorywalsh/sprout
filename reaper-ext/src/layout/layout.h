@@ -151,6 +151,8 @@ using LayoutParameter = metadata::ParameterSpec;
 struct LayoutGroup {
   std::string id;
   std::string name;
+  double gainDb = 0;
+  double pan = 0;
   std::vector<LayoutFx> fx;
   std::vector<LayoutExtFx> extFx;
   std::vector<LayoutParameter> parameters;

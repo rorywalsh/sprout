@@ -1,0 +1,979 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sprout Workspace</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #1f2428;
+        --panel: #293036;
+        --line: #3c464e;
+        --text: #e8edf1;
+        --muted: #93a1ab;
+        --accent: #5cc8b2;
+        --accent-strong: #88e0cc;
+        --warn: #f0b36b;
+        --error: #f07c7c;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 18px;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.45 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+      }
+      h1 {
+        margin: 0 0 3px;
+        font-size: 22px;
+        letter-spacing: 0.01em;
+      }
+      h2 {
+        margin: 0 0 8px;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+      }
+      .subtitle {
+        color: var(--muted);
+        margin-bottom: 18px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px;
+        margin-bottom: 12px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+        gap: 8px;
+      }
+      button {
+        min-width: 0;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        padding: 9px 12px;
+        font: inherit;
+        font-weight: 600;
+        color: #10221f;
+        background: var(--accent);
+        cursor: pointer;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      button:hover {
+        background: var(--accent-strong);
+      }
+      button.secondary {
+        background: transparent;
+        border-color: var(--line);
+        color: var(--text);
+      }
+      button.secondary:hover {
+        border-color: var(--accent);
+        color: var(--accent-strong);
+      }
+      button.danger {
+        background: transparent;
+        border-color: var(--line);
+        color: var(--warn);
+      }
+      button.danger:hover {
+        border-color: var(--warn);
+        background: transparent;
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 10px;
+      }
+      .log {
+        height: 120px;
+        overflow: auto;
+        padding: 9px 11px;
+        background: #15191d;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        color: var(--muted);
+        font:
+          12px/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+        user-select: text;
+      }
+      .hidden {
+        display: none;
+      }
+      .page-header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: center;
+        margin-bottom: 14px;
+      }
+      .page-header h1 {
+        margin: 0;
+      }
+      .page-header .context {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .rows {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        align-items: center;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .row > * {
+        min-width: 0;
+      }
+      .row > div {
+        flex: 1 1 150px;
+      }
+      .row > span {
+        flex: 1 1 120px;
+      }
+      .row > button {
+        flex: 0 0 auto;
+      }
+      .row .actions {
+        flex: 0 0 auto;
+        margin-top: 0;
+      }
+      .row:last-child {
+        border-bottom: 0;
+      }
+      .row strong {
+        display: block;
+        font-weight: 600;
+      }
+      .row span {
+        display: block;
+        color: var(--muted);
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+        gap: 10px;
+        min-width: 0;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        color: var(--muted);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      input,
+      select {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 7px 9px;
+        background: #15191d;
+        color: var(--text);
+        font: inherit;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .error {
+        color: var(--error);
+        min-height: 18px;
+        margin-top: 8px;
+        font-size: 12px;
+      }
+      .empty {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .checkbox {
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        text-transform: none;
+        letter-spacing: 0;
+        font-size: 12px;
+        padding-bottom: 8px;
+      }
+      .checkbox input {
+        width: auto;
+      }
+      .variation-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        align-items: end;
+        padding: 9px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .variation-row:last-child {
+        border-bottom: 0;
+      }
+      .variation-name {
+        flex: 1 1 150px;
+        min-width: 0;
+        padding-bottom: 8px;
+      }
+      .variation-row > label {
+        flex: 1 1 90px;
+        min-width: 0;
+      }
+      .variation-row > label.checkbox {
+        flex: 1 1 160px;
+      }
+      .variation-name strong {
+        display: block;
+        font-weight: 600;
+      }
+      .variation-name span {
+        display: block;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      @media (max-width: 520px) {
+        body {
+          padding: 12px;
+        }
+        h1 {
+          font-size: 19px;
+        }
+        .row > div,
+        .row > span,
+        .row .actions,
+        .variation-row > label,
+        .variation-name {
+          flex-basis: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="launcher">
+      <h1>Sprout Workspace</h1>
+      <div class="subtitle">Author banks, FX, runtime parameters and export from one place.</div>
+      <div id="workspaceContext" class="context" style="margin-bottom: 14px">
+        Select a track inside a Sprout bank.
+      </div>
+
+      <div class="panel">
+        <h2>Inspect and prepare</h2>
+        <div class="grid">
+          <button data-command="inspect">Inspect layout</button>
+          <button data-command="prepareIds" class="secondary">Prepare stable IDs</button>
+          <button data-command="createBank" class="secondary">Create bank</button>
+          <button data-command="createAction" class="secondary">Create action event</button>
+          <button data-command="createTimeline" class="secondary">Create timeline event</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Edit</h2>
+        <div class="grid">
+          <button data-command="runtimeParameters">Runtime parameters...</button>
+          <button data-command="standardFx" class="secondary">Event/Group FX (standard)...</button>
+          <button data-command="providerFx" class="secondary">Event/Group FX (provider)...</button>
+          <button data-command="playlist" class="secondary">Variation pool...</button>
+          <button data-command="bankProperties" class="secondary">Bank properties...</button>
+          <button data-command="profile" class="secondary">Runtime profile...</button>
+        </div>
+        <div class="hint">Select the target track in REAPER first.</div>
+      </div>
+
+      <div class="panel">
+        <h2>Preview and export</h2>
+        <div class="grid">
+          <button data-command="preview">Preview in Sprout Player</button>
+          <button data-command="export" class="secondary">Export banks...</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Log</h2>
+        <div id="log" class="log"></div>
+      </div>
+    </div>
+
+    <div id="parametersPage" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1>Runtime Parameters</h1>
+          <div id="parametersContext" class="context">Select a bank, event or group folder.</div>
+        </div>
+        <button id="backToLauncher" class="secondary">Back</button>
+      </div>
+
+      <div class="panel">
+        <h2>Exposed parameters</h2>
+        <div id="parametersList" class="rows"></div>
+        <div id="parametersEmpty" class="empty">No runtime parameters yet.</div>
+      </div>
+
+      <div class="panel">
+        <h2>Create standard FX</h2>
+        <div class="form-grid">
+          <label
+            >Processor<select id="standardFxType">
+              <option value="gain">gain</option>
+              <option value="lowpass">lowpass</option>
+              <option value="highpass">highpass</option>
+              <option value="bandpass">bandpass</option>
+              <option value="peaking">peaking</option>
+              <option value="lowshelf">lowshelf</option>
+              <option value="highshelf">highshelf</option>
+              <option value="compressor">compressor</option>
+              <option value="delay">delay</option>
+            </select></label
+          >
+        </div>
+        <div class="actions">
+          <button id="createStandardFx" class="secondary">Create standard FX</button>
+        </div>
+        <div class="hint">
+          Fixed effects should be normal REAPER FX on the layer, item or take; they are baked into
+          that layer. Create a Sprout FX when you want to expose at least one parameter — or when
+          the effect must run on a group or event bus after the layers are summed, for example a bus
+          compressor or layers with their own runtime parameters.
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Add parameter</h2>
+        <div class="form-grid">
+          <label>Target<select id="parameterTarget"></select></label>
+          <label>Binding<select id="parameterBinding"></select></label>
+          <label>Public name<input id="parameterName" placeholder="cutoff" /></label>
+          <label>Minimum<input id="parameterMin" type="number" step="any" value="0" /></label>
+          <label>Maximum<input id="parameterMax" type="number" step="any" value="1" /></label>
+          <label>Default<input id="parameterDefault" type="number" step="any" value="0" /></label>
+        </div>
+        <div id="parametersError" class="error"></div>
+        <div class="actions">
+          <button id="addParameter">Add parameter</button>
+          <button id="cancelEdit" class="secondary hidden">Cancel edit</button>
+          <button id="refreshParameters" class="secondary">Refresh</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="standardFxPage" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1>Event/Group FX — Standard</h1>
+          <div id="standardFxContext" class="context">Select an event or group folder.</div>
+        </div>
+        <button id="backFromStandardFx" class="secondary">Back</button>
+      </div>
+
+      <div class="panel">
+        <h2>Processors</h2>
+        <div id="standardFxList" class="rows"></div>
+        <div id="standardFxEmpty" class="empty">No standard FX on this event/group.</div>
+      </div>
+
+      <div class="panel">
+        <h2>Add processor</h2>
+        <div class="form-grid">
+          <label
+            >Type<select id="standardFxAddType">
+              <option value="gain">gain</option>
+              <option value="lowpass">lowpass</option>
+              <option value="highpass">highpass</option>
+              <option value="bandpass">bandpass</option>
+              <option value="peaking">peaking</option>
+              <option value="lowshelf">lowshelf</option>
+              <option value="highshelf">highshelf</option>
+              <option value="compressor">compressor</option>
+              <option value="delay">delay</option>
+            </select></label
+          >
+        </div>
+        <div id="standardFxError" class="error"></div>
+        <div class="actions">
+          <button id="addStandardFx">Add processor</button>
+          <button id="refreshStandardFx" class="secondary">Refresh</button>
+        </div>
+        <div class="hint">
+          Standard FX are runtime-controlled. Fixed processing should be a normal REAPER FX and will
+          be baked.
+        </div>
+      </div>
+    </div>
+
+    <div id="playlistPage" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1>Variation Pool</h1>
+          <div id="playlistContext" class="context">Select a variation pool layer.</div>
+        </div>
+        <button id="backFromPlaylist" class="secondary">Back</button>
+      </div>
+
+      <div class="panel">
+        <h2>Variation pool</h2>
+        <div class="form-grid">
+          <label
+            >Mode<select id="playlistMode">
+              <option value="random">random</option>
+              <option value="shuffle">shuffle</option>
+              <option value="round_robin">round_robin</option>
+              <option value="concurrent">concurrent</option>
+            </select></label
+          >
+          <label
+            >Layer cooldown (s)<input id="playlistCooldown" type="number" min="0" step="0.01"
+          /></label>
+        </div>
+        <label class="checkbox"
+          ><input id="playlistAvoidRepeat" type="checkbox" /> Avoid immediate repeat</label
+        >
+        <div id="playlistError" class="error"></div>
+        <div class="actions">
+          <button id="savePlaylist">Save variation pool</button>
+          <button id="refreshPlaylist" class="secondary">Refresh</button>
+        </div>
+        <div class="hint">
+          A variation pool picks one variation per trigger. Weight is relative inside the layer; a
+          per-variation cooldown overrides the layer cooldown.
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Variations</h2>
+        <div id="playlistVariations"></div>
+        <div id="playlistVariationsEmpty" class="empty">No variations on this layer.</div>
+      </div>
+    </div>
+
+    <script>
+      const launcher = document.getElementById('launcher')
+      const workspaceContext = document.getElementById('workspaceContext')
+      const parametersPage = document.getElementById('parametersPage')
+      const standardFxPage = document.getElementById('standardFxPage')
+      const standardFxList = document.getElementById('standardFxList')
+      const standardFxEmpty = document.getElementById('standardFxEmpty')
+      const standardFxContext = document.getElementById('standardFxContext')
+      const standardFxError = document.getElementById('standardFxError')
+      const standardFxAddType = document.getElementById('standardFxAddType')
+      const parametersList = document.getElementById('parametersList')
+      const parametersEmpty = document.getElementById('parametersEmpty')
+      const parametersContext = document.getElementById('parametersContext')
+      const parametersError = document.getElementById('parametersError')
+      const targetSelect = document.getElementById('parameterTarget')
+      const bindingSelect = document.getElementById('parameterBinding')
+      const nameInput = document.getElementById('parameterName')
+      const minInput = document.getElementById('parameterMin')
+      const maxInput = document.getElementById('parameterMax')
+      const defaultInput = document.getElementById('parameterDefault')
+      const standardFxType = document.getElementById('standardFxType')
+      const playlistPage = document.getElementById('playlistPage')
+      const playlistContext = document.getElementById('playlistContext')
+      const playlistMode = document.getElementById('playlistMode')
+      const playlistCooldown = document.getElementById('playlistCooldown')
+      const playlistAvoidRepeat = document.getElementById('playlistAvoidRepeat')
+      const playlistVariations = document.getElementById('playlistVariations')
+      const playlistVariationsEmpty = document.getElementById('playlistVariationsEmpty')
+      const playlistError = document.getElementById('playlistError')
+      const log = document.getElementById('log')
+      let currentState = null
+      let editingId = null
+
+      function appendLog(text) {
+        if (!log) return
+        const line = document.createElement('div')
+        line.textContent = text
+        log.appendChild(line)
+        log.scrollTop = log.scrollHeight
+      }
+
+      async function request(name, payload) {
+        if (!window.sproutRequest) return { ok: false, error: 'Sprout host is not ready' }
+        let result = await window.sproutRequest(name, payload)
+        if (typeof result === 'string') {
+          try {
+            result = JSON.parse(result)
+          } catch {
+            /* leave as string */
+          }
+        }
+        return result
+      }
+
+      async function refreshContext() {
+        const state = await request('context')
+        workspaceContext.textContent =
+          state && state.ok ? state.context : 'Select a track inside a Sprout bank.'
+      }
+
+      window.sproutContextChanged = () => {
+        refreshContext()
+        if (!parametersPage.classList.contains('hidden')) openParametersPage()
+        else if (!standardFxPage.classList.contains('hidden')) openStandardFxPage()
+        else if (!playlistPage.classList.contains('hidden')) openPlaylistPage()
+      }
+
+      function showPage(page) {
+        if (page === 'parameters') {
+          openParametersPage()
+          return
+        }
+        if (page === 'standardFx') {
+          openStandardFxPage()
+          return
+        }
+        if (page === 'playlist') {
+          openPlaylistPage()
+          return
+        }
+        launcher.classList.remove('hidden')
+        parametersPage.classList.add('hidden')
+        standardFxPage.classList.add('hidden')
+        playlistPage.classList.add('hidden')
+      }
+      window.sproutOpenPage = showPage
+
+      let currentBindings = []
+
+      function applyBindingDefaults() {
+        const binding = currentBindings[Number(bindingSelect.value)]
+        if (!binding) return
+        minInput.value = String(binding.min ?? 0)
+        maxInput.value = String(binding.max ?? 1)
+        defaultInput.value = String(binding.default ?? 0)
+      }
+
+      function populateBindings() {
+        bindingSelect.replaceChildren()
+        currentBindings = []
+        const state = currentState
+        if (!state || !state.ok) return
+        const target = state.targets[Number(targetSelect.value)]
+        if (!target) return
+        currentBindings = target.bindings || []
+        for (let index = 0; index < currentBindings.length; index += 1) {
+          const binding = currentBindings[index]
+          const option = document.createElement('option')
+          option.value = String(index)
+          option.textContent = binding.label || binding.id
+          bindingSelect.appendChild(option)
+        }
+        applyBindingDefaults()
+      }
+
+      function resetForm() {
+        editingId = null
+        nameInput.value = ''
+        document.getElementById('addParameter').textContent = 'Add parameter'
+        document.getElementById('cancelEdit').classList.add('hidden')
+        if (targetSelect.options.length > 0) {
+          targetSelect.value = '0'
+          populateBindings()
+        }
+      }
+
+      function beginEdit(parameter) {
+        editingId = parameter.id
+        if (parameter.targetIndex >= 0) {
+          targetSelect.value = String(parameter.targetIndex)
+        }
+        populateBindings()
+        if (parameter.bindingIndex >= 0) {
+          bindingSelect.value = String(parameter.bindingIndex)
+        }
+        nameInput.value = parameter.name || ''
+        minInput.value = String(parameter.min ?? 0)
+        maxInput.value = String(parameter.max ?? 1)
+        defaultInput.value = String(parameter.default ?? 0)
+        document.getElementById('addParameter').textContent = 'Save changes'
+        document.getElementById('cancelEdit').classList.remove('hidden')
+        parametersError.textContent = ''
+      }
+
+      function renderParameterState(state) {
+        currentState = state
+        parametersError.textContent = ''
+        if (!state || !state.ok) {
+          parametersContext.textContent = 'No editable context.'
+          parametersList.replaceChildren()
+          parametersEmpty.style.display = ''
+          targetSelect.replaceChildren()
+          bindingSelect.replaceChildren()
+          parametersError.textContent =
+            state && state.error ? state.error : 'Could not load parameters.'
+          return
+        }
+
+        parametersContext.textContent = state.context || ''
+        parametersList.replaceChildren()
+        const parameters = state.parameters || []
+        parametersEmpty.style.display = parameters.length === 0 ? '' : 'none'
+        for (const parameter of parameters) {
+          const row = document.createElement('div')
+          row.className = 'row'
+          row.title = 'Double-click to edit'
+          const label = document.createElement('div')
+          const strong = document.createElement('strong')
+          strong.textContent = parameter.label || parameter.name
+          const sub = document.createElement('span')
+          sub.textContent = parameter.target || ''
+          label.append(strong, sub)
+          const range = document.createElement('span')
+          range.textContent = `${parameter.min}..${parameter.max} · default ${parameter.default}`
+          const remove = document.createElement('button')
+          remove.className = 'danger'
+          remove.textContent = 'Remove'
+          remove.addEventListener('click', async (event) => {
+            event.stopPropagation()
+            const next = await request('removeParameter', { id: parameter.id })
+            if (editingId === parameter.id) resetForm()
+            renderParameterState(next)
+          })
+          row.addEventListener('dblclick', () => beginEdit(parameter))
+          row.append(label, range, remove)
+          parametersList.appendChild(row)
+        }
+
+        targetSelect.replaceChildren()
+        ;(state.targets || []).forEach((target, index) => {
+          const option = document.createElement('option')
+          option.value = String(index)
+          option.textContent = target.label
+          targetSelect.appendChild(option)
+        })
+        if (editingId === null) {
+          populateBindings()
+        }
+      }
+
+      async function openParametersPage() {
+        launcher.classList.add('hidden')
+        standardFxPage.classList.add('hidden')
+        playlistPage.classList.add('hidden')
+        parametersPage.classList.remove('hidden')
+        const state = await request('parametersState')
+        renderParameterState(state)
+      }
+
+      function renderStandardFxState(state) {
+        standardFxError.textContent = ''
+        if (!state || !state.ok) {
+          standardFxContext.textContent = 'No editable context.'
+          standardFxList.replaceChildren()
+          standardFxEmpty.style.display = ''
+          standardFxError.textContent =
+            state && state.error ? state.error : 'Could not load standard FX.'
+          return
+        }
+
+        standardFxContext.textContent = state.context || ''
+        standardFxList.replaceChildren()
+        const processors = state.fx || []
+        standardFxEmpty.style.display = processors.length === 0 ? '' : 'none'
+        for (const processor of processors) {
+          const row = document.createElement('div')
+          row.className = 'row'
+          const heading = document.createElement('div')
+          const strong = document.createElement('strong')
+          strong.textContent = processor.type
+          const sub = document.createElement('span')
+          sub.textContent = processor.id
+          heading.append(strong, sub)
+
+          const fields = document.createElement('div')
+          fields.className = 'form-grid'
+          for (const parameter of processor.params || []) {
+            const label = document.createElement('label')
+            label.textContent = parameter.name
+            const input = document.createElement('input')
+            input.type = 'number'
+            input.step = 'any'
+            input.min = String(parameter.min)
+            input.max = String(parameter.max)
+            input.value = String(parameter.value)
+            input.dataset.param = parameter.name
+            label.appendChild(input)
+            fields.appendChild(label)
+          }
+
+          const actions = document.createElement('div')
+          actions.className = 'actions'
+          const bypassLabel = document.createElement('label')
+          bypassLabel.textContent = 'Bypass'
+          const bypass = document.createElement('input')
+          bypass.type = 'checkbox'
+          bypass.checked = Boolean(processor.bypass)
+          bypassLabel.appendChild(bypass)
+          actions.appendChild(bypassLabel)
+
+          const save = document.createElement('button')
+          save.className = 'secondary'
+          save.textContent = 'Save'
+          save.addEventListener('click', async () => {
+            const params = []
+            for (const input of fields.querySelectorAll('input[data-param]')) {
+              params.push({ name: input.dataset.param, value: Number(input.value) })
+            }
+            const next = await request('updateStandardFx', {
+              id: processor.id,
+              bypass: bypass.checked,
+              params,
+            })
+            if (next && next.ok) renderStandardFxState(next)
+            else {
+              standardFxError.textContent = next && next.error ? next.error : 'Could not save FX.'
+            }
+          })
+
+          const remove = document.createElement('button')
+          remove.className = 'danger'
+          remove.textContent = 'Remove'
+          remove.addEventListener('click', async () => {
+            const next = await request('removeStandardFx', { id: processor.id })
+            if (next && next.ok) renderStandardFxState(next)
+            else {
+              standardFxError.textContent = next && next.error ? next.error : 'Could not remove FX.'
+            }
+          })
+
+          actions.append(save, remove)
+          row.append(heading, fields, actions)
+          standardFxList.appendChild(row)
+        }
+      }
+
+      async function openStandardFxPage() {
+        launcher.classList.add('hidden')
+        parametersPage.classList.add('hidden')
+        playlistPage.classList.add('hidden')
+        standardFxPage.classList.remove('hidden')
+        const state = await request('standardFxState')
+        renderStandardFxState(state)
+      }
+
+      function renderPlaylistState(state) {
+        playlistError.textContent = ''
+        if (!state || !state.ok) {
+          playlistContext.textContent = 'No editable context.'
+          playlistVariations.replaceChildren()
+          playlistVariationsEmpty.style.display = ''
+          playlistError.textContent =
+            state && state.error ? state.error : 'Could not load the variation pool.'
+          return
+        }
+
+        playlistContext.textContent = state.context || ''
+        playlistMode.value = state.mode || 'random'
+        playlistCooldown.value = String(state.cooldown ?? 0)
+        playlistAvoidRepeat.checked = Boolean(state.avoidRepeat)
+
+        playlistVariations.replaceChildren()
+        const variations = state.variations || []
+        playlistVariationsEmpty.style.display = variations.length === 0 ? '' : 'none'
+        for (const variation of variations) {
+          const row = document.createElement('div')
+          row.className = 'variation-row'
+          row.dataset.lane = String(variation.lane)
+
+          const name = document.createElement('div')
+          name.className = 'variation-name'
+          const strong = document.createElement('strong')
+          strong.textContent = variation.name || `Lane ${variation.lane + 1}`
+          const sub = document.createElement('span')
+          sub.textContent = `Lane ${variation.lane + 1}`
+          name.append(strong, sub)
+
+          const weightLabel = document.createElement('label')
+          weightLabel.textContent = 'Weight'
+          const weight = document.createElement('input')
+          weight.type = 'number'
+          weight.min = '0.01'
+          weight.step = '0.01'
+          weight.value = String(variation.weight ?? 1)
+          weight.dataset.role = 'weight'
+          weightLabel.appendChild(weight)
+
+          const cooldownLabel = document.createElement('label')
+          cooldownLabel.textContent = 'Cooldown (s)'
+          const cooldown = document.createElement('input')
+          cooldown.type = 'number'
+          cooldown.min = '0'
+          cooldown.step = '0.01'
+          cooldown.value = String(variation.inherit ? 0 : (variation.cooldown ?? 0))
+          cooldown.disabled = Boolean(variation.inherit)
+          cooldown.dataset.role = 'cooldown'
+          cooldownLabel.appendChild(cooldown)
+
+          const inheritLabel = document.createElement('label')
+          inheritLabel.className = 'checkbox'
+          const inherit = document.createElement('input')
+          inherit.type = 'checkbox'
+          inherit.checked = Boolean(variation.inherit)
+          inherit.dataset.role = 'inherit'
+          inherit.addEventListener('change', () => {
+            cooldown.disabled = inherit.checked
+          })
+          inheritLabel.append(inherit, document.createTextNode('Use layer cooldown'))
+
+          row.append(name, weightLabel, cooldownLabel, inheritLabel)
+          playlistVariations.appendChild(row)
+        }
+      }
+
+      async function openPlaylistPage() {
+        launcher.classList.add('hidden')
+        parametersPage.classList.add('hidden')
+        standardFxPage.classList.add('hidden')
+        playlistPage.classList.remove('hidden')
+        const state = await request('playlistState')
+        renderPlaylistState(state)
+      }
+
+      targetSelect.addEventListener('change', populateBindings)
+      bindingSelect.addEventListener('change', applyBindingDefaults)
+
+      document.getElementById('createStandardFx').addEventListener('click', async () => {
+        const result = await request('addStandardFx', { type: standardFxType.value })
+        if (result && result.ok) {
+          const next = await request('parametersState')
+          renderParameterState(next)
+        } else {
+          parametersError.textContent =
+            result && result.error ? result.error : 'Could not create standard FX.'
+        }
+      })
+
+      document.getElementById('backToLauncher').addEventListener('click', () => {
+        parametersPage.classList.add('hidden')
+        launcher.classList.remove('hidden')
+      })
+      document.getElementById('backFromStandardFx').addEventListener('click', () => {
+        standardFxPage.classList.add('hidden')
+        launcher.classList.remove('hidden')
+      })
+      document.getElementById('backFromPlaylist').addEventListener('click', () => {
+        playlistPage.classList.add('hidden')
+        launcher.classList.remove('hidden')
+      })
+      document.getElementById('refreshPlaylist').addEventListener('click', openPlaylistPage)
+      document.getElementById('savePlaylist').addEventListener('click', async () => {
+        const variations = []
+        for (const row of playlistVariations.querySelectorAll('.variation-row')) {
+          variations.push({
+            lane: Number(row.dataset.lane),
+            weight: Number(row.querySelector('input[data-role="weight"]').value),
+            inherit: row.querySelector('input[data-role="inherit"]').checked,
+            cooldown: Number(row.querySelector('input[data-role="cooldown"]').value),
+          })
+        }
+        const next = await request('updatePlaylist', {
+          mode: playlistMode.value,
+          cooldown: Number(playlistCooldown.value),
+          avoidRepeat: playlistAvoidRepeat.checked,
+          variations,
+        })
+        if (next && next.ok) renderPlaylistState(next)
+        else {
+          playlistError.textContent =
+            next && next.error ? next.error : 'Could not save the variation pool.'
+        }
+      })
+      document.getElementById('refreshStandardFx').addEventListener('click', openStandardFxPage)
+      document.getElementById('addStandardFx').addEventListener('click', async () => {
+        const next = await request('addStandardFx', {
+          type: standardFxAddType.value,
+        })
+        if (next && next.ok) renderStandardFxState(next)
+        else {
+          standardFxError.textContent =
+            next && next.error ? next.error : 'Could not add standard FX.'
+        }
+      })
+      document.getElementById('refreshParameters').addEventListener('click', openParametersPage)
+      document.getElementById('cancelEdit').addEventListener('click', () => {
+        resetForm()
+        parametersError.textContent = ''
+      })
+      document.getElementById('addParameter').addEventListener('click', async () => {
+        const payload = {
+          target: Number(targetSelect.value),
+          binding: Number(bindingSelect.value),
+          name: nameInput.value.trim(),
+          min: Number(minInput.value),
+          max: Number(maxInput.value),
+          default: Number(defaultInput.value),
+        }
+        if (editingId !== null) payload.id = editingId
+        const next = await request(editingId !== null ? 'updateParameter' : 'addParameter', payload)
+        if (next && next.ok) {
+          resetForm()
+          renderParameterState(next)
+        } else {
+          parametersError.textContent =
+            next && next.error
+              ? next.error
+              : editingId !== null
+                ? 'Could not update parameter.'
+                : 'Could not add parameter.'
+        }
+      })
+
+      for (const button of document.querySelectorAll('[data-command]')) {
+        button.addEventListener('click', () => {
+          const command = button.dataset.command
+          if (command === 'runtimeParameters') {
+            openParametersPage()
+            return
+          }
+          if (command === 'standardFx') {
+            openStandardFxPage()
+            return
+          }
+          if (command === 'playlist') {
+            openPlaylistPage()
+            return
+          }
+          appendLog('> ' + button.textContent.trim())
+          if (window.sproutCommand) {
+            window.sproutCommand(command)
+          } else {
+            appendLog('Sprout host is not ready')
+          }
+        })
+      }
+
+      refreshContext()
+    </script>
+  </body>
+</html>

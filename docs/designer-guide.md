@@ -32,7 +32,7 @@ Choose action when the sound is a moment; choose timeline when the sound has str
 Every layer is exactly one of these:
 
 - **Single file** — always the same audio.
-- **Playlist** — a pool of variations. Each trigger chooses according to the playlist mode:
+- **Variation pool** — a pool of variations. Each trigger chooses according to the pool’s selection mode:
   - *shuffle* deals every variation once before repeating, and never repeats across a reshuffle;
   - *random* picks weighted by each variation's weight;
   - *round robin* cycles in the order you arranged them;
@@ -40,7 +40,7 @@ Every layer is exactly one of these:
 - **Scatter** — a pool that keeps spawning while the playhead is inside the layer. Use it for rain,
   gravel, chatter and other generative beds.
 
-Playlist options:
+Variation pool options:
 
 - **Weight** makes a variation more or less likely; weights are relative inside the layer.
 - **Avoid immediate repeat** keeps the same variation from following itself.
@@ -70,8 +70,8 @@ Timeline events are split into **segments** — named ranges such as Intro, Bed 
 - Jumping to a segment you are already in restarts it.
 - Jumping to a segment id that does not exist changes nothing and reports a diagnostic.
 
-Each timeline instance keeps its own playhead and parameter values. Game parameters and playlists are
-shared, so variation avoidance still makes sense across one-shots.
+Each timeline instance keeps its own playhead and parameter values. Game parameters and
+variation-pool state are shared, so variation avoidance still makes sense across one-shots.
 
 ## Groups and effects
 
@@ -82,17 +82,32 @@ the event master chain.
 exported audio. Group-folder FX become bank group FX, and event-folder FX become bank master FX; those
 are written to the bank and skipped during the bounce, so the game engine applies them. Put an effect
 on the layer/take when it is part of the recorded sound; put it on the group/event folder when the
-engine should apply it.
+engine should apply it **and you need to control it at runtime**.
+
+A simple rule keeps authoring clear:
+
+- **Fixed effect → normal REAPER FX.** Put it on the layer, item or take; it is baked. A fixed linear
+  filter on each layer sounds the same as filtering the summed layers, so this covers most fixed EQ.
+- **Runtime-controlled effect → Sprout Standard FX or Provider FX.** These exist so the game can
+  change a parameter while the sound plays. Expose at least one parameter for every Sprout FX; an FX
+  with no exposed parameter is a warning at export because it is invisible and better baked.
+
+Fixed bus dynamics that must run after summing (for example a group compressor) are the exception,
+and so is a bus effect that must follow layers with their own runtime parameters: those are explicit
+engine FX, not the default result of adding a processor.
 
 Supported v1 **standard FX** are gain, lowpass, highpass, bandpass, peaking, lowshelf, highshelf,
 compressor and delay. They are an optional profile: a game engine may implement none, some or all,
 and the preview reports anything it cannot reproduce. Effects are processed in the order you arrange
-them. A processor can be bypassed without deleting its settings. Use **Sprout: Bank FX...** on the
-event or group folder to add, edit, remove or reorder these processors without touching JSON. Custom
-engine FX must be registered with the project/provider list; arbitrary VST or CLAP plugins are not
-used as bank FX.
+them. A processor can be bypassed without deleting its settings.
 
-The standard processor list is exported with the bank. The **Sprout Preview plugin** hosts standard FX
+Add them through **Sprout: Runtime parameters... → Add parameter**: choose a standard FX type, set
+its parameters, then choose the property to expose. You can also add a processor from the advanced
+**Sprout: Event/Group FX (standard)...** editor, but that FX will warn at export unless a runtime
+parameter targets it. Custom engine FX must be registered with the project/provider list; arbitrary
+VST or CLAP plugins are not used as bank FX.
+
+The standard processor list is exported with the bank. The **Sprout Player plugin** hosts standard FX
 and registered provider effects from a versioned, hash-pinned registry and reports exact, approximate
 or unsupported fidelity. The REAPER extension itself does not load or audition plugins.
 
@@ -119,9 +134,9 @@ Preview plugin**. It does not drive REAPER's transport or use a deck. Use **Spro
 and **Prepare stable IDs** while authoring, then **Export banks...** to publish a bundle.
 
 To audition the current event, select a track inside it and run **Sprout: Preview in Sprout
-Player**. The extension writes a preview session, opens the plugin on a dedicated **Sprout Preview**
+Player**. The extension writes a preview session, opens the plugin on a dedicated **Sprout Player**
 track and starts playback automatically. The plugin currently supports WAV and Ogg Vorbis timeline
-events with multi-layer mixing; playlists, scatter, FX, parameters and action-only generator sources
+events with multi-layer mixing; variation pools, scatter, FX, parameters and action-only generator sources
 are still being completed. A generator source previews only when its provider package is installed;
 if it is missing, the plugin reports it unsupported instead of launching the game engine. The preview
 plugin is optional — export never requires it. The Web Audio player (`pnpm demo`) remains the
@@ -165,9 +180,9 @@ The exported folder plus its audio is the bank your game loads.
 | :--- | :--- | :--- |
 | Bank | ID, name, optional reverb send | IDs are stable across renames and exports |
 | Event | ID, name, type | Action or timeline; timeline also needs a duration |
-| Layer | ID, mode | Exactly one of file, playlist, scatter, generator |
+| Layer | ID, mode | Exactly one of file, variation pool (`playlist`), scatter, generator |
 | Layer timing | start time, duration | Absolute on the event timeline; duration truncates |
-| Playlist | mode, weights, cooldown | Weights must be positive |
+| Variation pool | mode, weights, cooldown | Weights must be positive |
 | Scatter | rate, jitter, concurrency, spread | Needs a finite layer duration |
 | Generator | provider, public params | Action events only in v1; provider must be installed |
 | Segment | ID, name, start, end, loop | Half-open spans; gaps are allowed |

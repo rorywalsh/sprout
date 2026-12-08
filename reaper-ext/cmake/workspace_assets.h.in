@@ -1,0 +1,5 @@
+#pragma once
+
+// Generated from ui/workspace.html by CMake. Do not edit the generated file.
+inline constexpr const char* kSproutWorkspaceHtml =
+@SPROUT_WORKSPACE_CHUNKS@;

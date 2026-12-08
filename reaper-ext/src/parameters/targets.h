@@ -9,7 +9,16 @@
 namespace sprout::parameters {
 
 /** One selectable parameter target instance in the Add wizard (T106). */
-enum class InstanceKind { Bank, Event, Group, Layer, StandardFx, ProviderFx };
+enum class InstanceKind {
+  Bank,
+  Event,
+  Group,
+  Layer,
+  StandardFx,
+  ProviderFx,
+  AddStandardFx,
+  AddProviderFx,
+};
 
 struct InstanceOption {
   InstanceKind kind = InstanceKind::Event;

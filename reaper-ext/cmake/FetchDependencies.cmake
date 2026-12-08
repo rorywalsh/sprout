@@ -62,3 +62,16 @@ if(NOT wdl_POPULATED)
 endif()
 
 set(WDL_SOURCE_DIR "${wdl_SOURCE_DIR}" CACHE INTERNAL "WDL source tree")
+
+# choc brings the embedded WebView (WebView2 on Windows; WKWebView on macOS).
+# Header-only; pinned to the same commit the Sprout Player plugin uses.
+set(CHOC_COMMIT "ae4c54d22b53a599222c1dfaa4b4007d0ec310c7")
+FetchContent_Declare(choc
+  GIT_REPOSITORY https://github.com/Tracktion/choc.git
+  GIT_TAG ${CHOC_COMMIT}
+)
+FetchContent_GetProperties(choc)
+if(NOT choc_POPULATED)
+  FetchContent_Populate(choc)
+endif()
+set(CHOC_SOURCE_DIR "${choc_SOURCE_DIR}" CACHE INTERNAL "choc source tree")

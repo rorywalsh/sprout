@@ -227,32 +227,32 @@ Result editPlaylistText(MediaTrack* track) {
   const std::string valueText = values.str();
   std::vector<char> buffer(valueText.begin(), valueText.end());
   buffer.push_back('\0');
-  if (!GetUserInputs("Sprout: Playlist properties",
+  if (!GetUserInputs("Sprout: Variation pool",
                      static_cast<int>(3 + items.size() * 2), captions.str().c_str(),
                      buffer.data(), static_cast<int>(buffer.size()))) {
-    return {true, "Sprout: playlist properties unchanged."};
+    return {true, "Sprout: variation pool unchanged."};
   }
 
   const std::vector<std::string> fields = splitCsv(buffer.data());
   if (fields.size() < 3 + items.size() * 2) {
-    return {false, "Sprout: the playlist dialog returned an unexpected value."};
+    return {false, "Sprout: the variation pool dialog returned an unexpected value."};
   }
 
   const std::string newMode = fields[0];
   if (newMode != "random" && newMode != "shuffle" &&
       newMode != "round_robin" && newMode != "concurrent") {
-    return {false, "Sprout: playlist mode must be random, shuffle, round_robin or concurrent."};
+    return {false, "Sprout: variation pool mode must be random, shuffle, round_robin or concurrent."};
   }
   const double newCooldown = parseNumber(fields[1], 0);
   if (newCooldown < 0) {
-    return {false, "Sprout: playlist cooldown must be zero or positive."};
+    return {false, "Sprout: variation pool cooldown must be zero or positive."};
   }
 
   for (std::size_t index = 0; index < items.size(); index += 1) {
     const std::string weightText = fields[3 + index * 2];
     const std::string cooldownText = fields[4 + index * 2];
     if (parseNumber(weightText, 1) <= 0) {
-      return {false, "Sprout: playlist weights must be greater than zero."};
+      return {false, "Sprout: variation pool weights must be greater than zero."};
     }
     if (!cooldownText.empty() && parseNumber(cooldownText, 0) < 0) {
       return {false, "Sprout: variation cooldowns must be zero or positive."};
@@ -271,7 +271,7 @@ Result editPlaylistText(MediaTrack* track) {
                   fields[4 + index * 2]);
   }
 
-  std::string message = "Sprout: playlist properties updated (" +
+  std::string message = "Sprout: variation pool updated (" +
                         std::to_string(items.size()) + " variation(s))";
   if (truncated) message += "; only the first 12 lanes were edited";
   return {true, message + "."};
@@ -1041,7 +1041,7 @@ Result editPlaylistDialog(MediaTrack* track) {
   std::vector<ItemRef> items = playlistItems(track);
 
   Dialog dialog;
-  dialog.title = "Sprout: Playlist properties";
+  dialog.title = "Sprout: Variation pool";
   dialog.modes = {"random", "shuffle", "round_robin", "concurrent"};
   dialog.mode = trackString(track, metadata::kPlaylistModeKey);
   if (std::find(dialog.modes.begin(), dialog.modes.end(), dialog.mode) ==
@@ -1120,7 +1120,7 @@ Result editPlaylistDialog(MediaTrack* track) {
     if (mode != "random" && mode != "shuffle" && mode != "round_robin" &&
         mode != "concurrent") {
       message =
-          "Sprout: playlist mode must be random, shuffle, round_robin or concurrent.";
+          "Sprout: variation pool mode must be random, shuffle, round_robin or concurrent.";
       return false;
     }
 
@@ -1141,14 +1141,14 @@ Result editPlaylistDialog(MediaTrack* track) {
       }
     }
 
-    message = "Sprout: playlist properties updated (" +
+    message = "Sprout: variation pool updated (" +
               std::to_string(dialog.variations.size()) + " variation(s)).";
     return true;
   };
 
   if (!showDialog(dialog)) {
     if (!dialog.message.empty()) return {false, dialog.message};
-    return {true, "Sprout: playlist properties unchanged."};
+    return {true, "Sprout: variation pool unchanged."};
   }
   return {true, dialog.message};
 }
@@ -1380,11 +1380,19 @@ Result editBankFx(MediaTrack* track) {
 
   std::vector<metadata::FxSpec> fx;
   std::vector<metadata::Issue> issues;
-  const std::string original = trackString(track, metadata::kFxKey);
+  std::string original = trackString(track, metadata::kFxKey);
   if (!metadata::parseFxChain(original, fx, issues)) {
-    const std::string detail =
-        issues.empty() ? std::string{} : " " + issues.front().message;
-    return {false, "Sprout: existing standard FX is invalid." + detail};
+    const std::string repaired = metadata::repairMissingFxIds(original);
+    std::vector<metadata::FxSpec> repairedFx;
+    std::vector<metadata::Issue> repairedIssues;
+    if (repaired != original &&
+        metadata::parseFxChain(repaired, repairedFx, repairedIssues)) {
+      fx = std::move(repairedFx);
+    } else {
+      const std::string detail =
+          issues.empty() ? std::string{} : " " + issues.front().message;
+      return {false, "Sprout: existing standard FX is invalid." + detail};
+    }
   }
 
   const exporter::ValidationTarget target = exporter::currentValidationTarget();
@@ -1396,13 +1404,13 @@ Result editBankFx(MediaTrack* track) {
       return {true, "Sprout: standard FX unchanged."};
     }
     metadata::FxSpec added;
-    added.id = layout::newUuidV7();
     added.type = type;
     std::string error;
     if (!promptFxParams({}, type, added, error)) {
       if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Standard FX", 0);
       return {true, "Sprout: standard FX unchanged."};
     }
+    added.id = layout::newUuidV7();
     fx.push_back(added);
   }
 
@@ -1425,13 +1433,13 @@ Result editBankFx(MediaTrack* track) {
       return false;
     }
     metadata::FxSpec added;
-    added.id = layout::newUuidV7();
     added.type = type;
     std::string error;
     if (!promptFxParams({}, type, added, error)) {
       if (!error.empty()) ShowMessageBox(error.c_str(), "Sprout: Standard FX", 0);
       return false;
     }
+    added.id = layout::newUuidV7();
     fx.push_back(added);
     return true;
   };
@@ -1875,7 +1883,8 @@ Result editExtensionFx(MediaTrack* track) {
       if (!result.ok) {
         ShowMessageBox(result.message.c_str(), "Sprout: Provider FX", 0);
       } else if (ShowConsoleMsg != nullptr) {
-        ShowConsoleMsg((result.message + "\n").c_str());
+        const std::string message = "!SHOW:" + result.message + "\n";
+        ShowConsoleMsg(message.c_str());
       }
     }
   }

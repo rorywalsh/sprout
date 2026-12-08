@@ -32,7 +32,7 @@ SPROUT_PLAYLIST_AVOID_REPEAT 1
 ```
 
 The playlist mode, cooldown and avoid-repeat flag are authoring metadata exported to `bank.json`; a
-future Sprout Preview plugin will use the shared selection model to choose a variation per pass.
+future Sprout Player plugin will use the shared selection model to choose a variation per pass.
 
 ## `sprout-timeline.rpp` — a four-stem music bed
 
@@ -100,7 +100,7 @@ segments.
 ## `sprout-segment-jump.rpp` — four pitch segments
 
 A continuous four-pitch timeline event used as test material for the portable preview core and the
-future Sprout Preview plugin:
+future Sprout Player plugin:
 
 ```
 Segment Jump Bank            bank folder
@@ -142,11 +142,11 @@ Playlist Bank              bank folder
 All bank/event/layer/variation identity and playlist settings are stored in `P_EXT`. The layer uses
 `shuffle`, cooldown `1.0`, avoid-repeat `1`; `medium` has its own `1.5 s` cooldown and `soft` has
 double weight. These values are exported with the playlist and will drive the runtime's
-weighted/cooldown choice. A future Sprout Preview plugin will expose the same selection state during
+weighted/cooldown choice. A future Sprout Player plugin will expose the same selection state during
 auditioning; the REAPER extension only edits the metadata.
 
 The playlist settings are authoring metadata: they are exported in the bundle for the game runtime
-and will be used by the future Sprout Preview plugin. Right-click the `Footsteps` track and choose
+and will be used by the future Sprout Player plugin. Right-click the `Footsteps` track and choose
 **Sprout: Playlist properties...** to change the mode (for example `round_robin`), layer cooldown and
 per-variation weight/cooldown. Changes are written to `P_EXT`.
 
@@ -173,7 +173,7 @@ SPROUT_SCATTER_AVOID_REPEAT 1
 The scatter settings are authoring metadata exported in the bundle. Right-click `Drips` and choose
 **Sprout: Scatter properties...** to edit the spawn rate, jitter, counts, pan/gain/pitch
 randomisation and cooldown. Drag a slider or type an exact value, then click **Apply**; changes go
-straight to `P_EXT`. The future Sprout Preview plugin will realise the shared spawn schedule from
+straight to `P_EXT`. The future Sprout Player plugin will realise the shared spawn schedule from
 the same model and seed.
 
 ## Media

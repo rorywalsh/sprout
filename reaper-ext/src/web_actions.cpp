@@ -1,0 +1,843 @@
+#include "web_actions.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "export_reaper.h"
+#include "layout/layout.h"
+#include "metadata/metadata.h"
+#include "parameters/targets.h"
+#include "providers/provider_catalog.h"
+#include "reaper_api.h"
+#include "reaper_layout.h"
+
+namespace sprout::web_actions {
+namespace {
+
+std::string trackString(MediaTrack* track, const char* key) {
+  if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return {};
+  std::vector<char> buffer(131072, '\0');
+  const std::string fullKey = std::string("P_EXT:") + key;
+  if (!GetSetMediaTrackInfo_String(track, fullKey.c_str(), buffer.data(), false)) {
+    return {};
+  }
+  return std::string(buffer.data());
+}
+
+void setTrackString(MediaTrack* track, const char* key,
+                    const std::string& value) {
+  if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return;
+  const std::string fullKey = std::string("P_EXT:") + key;
+  GetSetMediaTrackInfo_String(track, fullKey.c_str(),
+                              const_cast<char*>(value.c_str()), true);
+}
+
+int trackIndexOf(MediaTrack* track) {
+  const int count = CountTracks(nullptr);
+  for (int index = 0; index < count; index += 1) {
+    if (GetTrack(nullptr, index) == track) return index;
+  }
+  return -1;
+}
+
+void setItemString(MediaItem* item, const char* key, const std::string& value) {
+  if (item == nullptr || GetSetMediaItemInfo_String == nullptr) return;
+  const std::string fullKey = std::string("P_EXT:") + key;
+  GetSetMediaItemInfo_String(item, fullKey.c_str(),
+                             const_cast<char*>(value.c_str()), true);
+}
+
+std::string formatNumber(double value) {
+  std::ostringstream out;
+  out << value;
+  return out.str();
+}
+
+struct PlaylistRef {
+  const layout::LayoutLayer* layer = nullptr;
+  std::string eventName;
+};
+
+bool findPlaylistLayer(const layout::ProjectLayout& project, MediaTrack* track,
+                       PlaylistRef& ref) {
+  const int index = trackIndexOf(track);
+  if (index < 0) return false;
+
+  for (const auto& bank : project.banks) {
+    for (const auto& event : bank.events) {
+      for (const auto& layer : event.layers) {
+        if (layer.trackIndex != index) continue;
+        ref.layer = &layer;
+        ref.eventName = event.name;
+        return true;
+      }
+      for (const auto& group : event.groups) {
+        for (const auto& layer : group.layers) {
+          if (layer.trackIndex != index) continue;
+          ref.layer = &layer;
+          ref.eventName = event.name;
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+struct HostContext {
+  layout::ProjectLayout layout;
+  const layout::LayoutBank* bank = nullptr;
+  const layout::LayoutEvent* event = nullptr;
+  const layout::LayoutGroup* group = nullptr;
+  MediaTrack* host = nullptr;
+};
+
+bool findContext(MediaTrack* track, HostContext& context) {
+  if (track == nullptr || GetParentTrack == nullptr) return false;
+  context.layout = detectReaperLayout();
+
+  // Walk from the selected track up through the folder hierarchy. This lets a
+  // layer or take track resolve to its owning group/event.
+  std::vector<int> ancestors;
+  MediaTrack* candidate = track;
+  for (int depth = 0; candidate != nullptr && depth < 64; depth += 1) {
+    const int index = trackIndexOf(candidate);
+    if (index >= 0) ancestors.push_back(index);
+    candidate = GetParentTrack(candidate);
+  }
+  if (ancestors.empty()) return false;
+
+  const auto findTrack = [&ancestors](int trackIndex) -> MediaTrack* {
+    for (const int index : ancestors) {
+      if (index != trackIndex) continue;
+      return CountTracks != nullptr && GetTrack != nullptr
+                 ? GetTrack(nullptr, index)
+                 : nullptr;
+    }
+    return nullptr;
+  };
+
+  for (const auto& bank : context.layout.banks) {
+    if (bank.trackIndex >= 0 && findTrack(bank.trackIndex) != nullptr) {
+      context.bank = &bank;
+    }
+    for (const auto& event : bank.events) {
+      if (event.trackIndex >= 0 && findTrack(event.trackIndex) != nullptr) {
+        context.bank = &bank;
+        context.event = &event;
+        context.host = findTrack(event.trackIndex);
+      }
+      for (const auto& group : event.groups) {
+        if (group.trackIndex >= 0 && findTrack(group.trackIndex) != nullptr) {
+          context.bank = &bank;
+          context.event = &event;
+          context.group = &group;
+          context.host = findTrack(group.trackIndex);
+        }
+      }
+    }
+  }
+
+  if (context.host != nullptr) return true;
+
+  // Fall back to a bank folder if that is what was selected/ancestry.
+  for (const auto& bank : context.layout.banks) {
+    if (bank.trackIndex >= 0 && findTrack(bank.trackIndex) != nullptr) {
+      context.bank = &bank;
+      context.host = findTrack(bank.trackIndex);
+      return true;
+    }
+  }
+  return false;
+}
+
+std::string contextLabel(const HostContext& context) {
+  if (context.group != nullptr) return "Group \"" + context.group->name + "\"";
+  if (context.event != nullptr) return "Event \"" + context.event->name + "\"";
+  if (context.bank != nullptr) return "Bank \"" + context.bank->name + "\"";
+  return {};
+}
+
+std::vector<parameters::InstanceOption> buildTargets(
+    const HostContext& context, const providers::Catalog& catalog) {
+  std::vector<parameters::InstanceOption> options;
+  if (context.event != nullptr) {
+    options = parameters::eventInstances(*context.event, catalog);
+  } else if (context.bank != nullptr) {
+    options = parameters::bankInstances(*context.bank);
+  }
+
+  const exporter::ValidationTarget target = exporter::currentValidationTarget();
+  options.erase(
+      std::remove_if(options.begin(), options.end(),
+                     [&](const parameters::InstanceOption& option) {
+                       if (option.kind == parameters::InstanceKind::StandardFx) {
+                         return !exporter::standardFxSupported(target,
+                                                               option.fxType);
+                       }
+                       if (option.kind == parameters::InstanceKind::ProviderFx) {
+                         const providers::Provider* provider =
+                             catalog.find(option.providerId);
+                         return provider == nullptr || !provider->platformBinary ||
+                                !exporter::providerSupported(target, *provider);
+                       }
+                       return false;
+                     }),
+      options.end());
+  return options;
+}
+
+std::string describeTarget(const metadata::ParameterTarget& target) {
+  std::ostringstream out;
+  out << target.scope;
+  if (!target.groupId.empty()) out << " " << target.groupId;
+  if (!target.layerId.empty()) out << " " << target.layerId;
+  if (!target.fxId.empty()) out << " " << target.fxId.substr(0, 8);
+  if (!target.property.empty()) out << " / " << target.property;
+  if (!target.providerParam.empty()) out << " / " << target.providerParam;
+  return out.str();
+}
+
+bool sameTarget(const parameters::InstanceOption& option,
+                const metadata::ParameterTarget& target) {
+  if (option.scope != target.scope) return false;
+  if (target.scope == "fx") {
+    if (option.fxId != target.fxId) return false;
+    const std::string groupId =
+        target.groupId.empty() ? "master" : target.groupId;
+    return option.groupId == groupId;
+  }
+  if (target.scope == "layer") return option.layerId == target.layerId;
+  if (target.scope == "group") return option.groupId == target.groupId;
+  return true;
+}
+
+int targetIndexFor(const std::vector<parameters::InstanceOption>& targets,
+                   const metadata::ParameterTarget& target) {
+  for (std::size_t index = 0; index < targets.size(); index += 1) {
+    if (sameTarget(targets[index], target)) return static_cast<int>(index);
+  }
+  return -1;
+}
+
+int bindingIndexFor(const std::vector<parameters::InstanceOption>& targets,
+                    int targetIndex, const providers::Catalog& catalog,
+                    const metadata::ParameterTarget& target) {
+  if (targetIndex < 0 || targetIndex >= static_cast<int>(targets.size())) {
+    return -1;
+  }
+  const auto& option = targets[static_cast<std::size_t>(targetIndex)];
+  if (option.kind == parameters::InstanceKind::ProviderFx) {
+    const providers::Provider* provider = catalog.find(option.providerId);
+    if (provider == nullptr) return -1;
+    for (std::size_t index = 0; index < provider->parameters.size(); index += 1) {
+      if (provider->parameters[index].id == target.providerParam) {
+        return static_cast<int>(index);
+      }
+    }
+    return -1;
+  }
+  const auto properties = parameters::propertiesFor(option);
+  for (std::size_t index = 0; index < properties.size(); index += 1) {
+    if (properties[index].name == target.property) {
+      return static_cast<int>(index);
+    }
+  }
+  return -1;
+}
+
+choc::value::Value errorState(const std::string& error) {
+  return choc::value::createObject({}, "ok", false, "error", error);
+}
+
+choc::value::Value bindingValue(const std::string& id, const std::string& label,
+                                double min, double max, double defaultValue) {
+  return choc::value::createObject({}, "id", id, "label", label, "min", min,
+                                   "max", max, "default", defaultValue);
+}
+
+}  // namespace
+
+choc::value::Value contextState(MediaTrack* track) {
+  HostContext context;
+  if (!findContext(track, context)) {
+    return errorState("Select a track inside a Sprout bank.");
+  }
+  return choc::value::createObject({}, "ok", true, "context",
+                                   contextLabel(context));
+}
+
+choc::value::Value parametersState(MediaTrack* track) {
+  HostContext context;
+  if (!findContext(track, context)) {
+    return errorState(
+        "Select a bank, event or group folder track to edit runtime parameters.");
+  }
+
+  const providers::Catalog catalog =
+      providers::scan(providers::defaultDirectories());
+  const auto targets = buildTargets(context, catalog);
+
+  auto targetArray = choc::value::createEmptyArray();
+  for (std::size_t index = 0; index < targets.size(); index += 1) {
+    const auto& target = targets[index];
+    auto bindings = choc::value::createEmptyArray();
+    if (target.kind == parameters::InstanceKind::ProviderFx) {
+      const providers::Provider* provider = catalog.find(target.providerId);
+      if (provider != nullptr) {
+        for (const auto& parameter : provider->parameters) {
+          bindings.addArrayElement(bindingValue(parameter.id, parameter.label,
+                                                0, 1, parameter.defaultValue));
+        }
+      }
+    } else {
+      for (const auto& property : parameters::propertiesFor(target)) {
+        bindings.addArrayElement(bindingValue(property.name, property.name,
+                                              property.min, property.max,
+                                              property.defaultValue));
+      }
+    }
+
+    targetArray.addArrayElement(choc::value::createObject(
+        {}, "index", static_cast<int>(index), "label", target.label,
+        "bindings", std::move(bindings)));
+  }
+
+  std::vector<metadata::ParameterSpec> parameters;
+  std::vector<metadata::Issue> issues;
+  metadata::parseParameters(trackString(context.host, metadata::kParamsKey),
+                            parameters, issues);
+  if (!issues.empty()) return errorState(issues.front().message);
+
+  auto parameterArray = choc::value::createEmptyArray();
+  for (const auto& parameter : parameters) {
+    const int targetIndex =
+        parameter.hasTarget ? targetIndexFor(targets, parameter.target) : -1;
+    const int bindingIndex =
+        parameter.hasTarget
+            ? bindingIndexFor(targets, targetIndex, catalog, parameter.target)
+            : -1;
+    parameterArray.addArrayElement(choc::value::createObject(
+        {}, "id", parameter.id, "name", parameter.name, "label",
+        parameter.label.empty() ? parameter.name : parameter.label,
+        "min", parameter.min, "max", parameter.max, "default",
+        parameter.defaultValue, "target",
+        parameter.hasTarget ? describeTarget(parameter.target) : "no target",
+        "targetIndex", targetIndex, "bindingIndex", bindingIndex));
+  }
+
+  return choc::value::createObject(
+      {}, "ok", true, "context", contextLabel(context), "targets",
+      std::move(targetArray), "parameters", std::move(parameterArray));
+}
+
+choc::value::Value standardFxState(MediaTrack* track) {
+  HostContext context;
+  if (!findContext(track, context)) {
+    return errorState("Select an event or group folder track.");
+  }
+  if (context.event == nullptr) {
+    return errorState("Standard FX live on an event or group folder, not a bank.");
+  }
+
+  std::vector<metadata::FxSpec> chain;
+  std::vector<metadata::Issue> issues;
+  if (!metadata::parseFxChain(trackString(context.host, metadata::kFxKey), chain,
+                              issues)) {
+    return errorState(issues.empty() ? "Existing standard FX chain is invalid."
+                                     : issues.front().message);
+  }
+
+  static const std::vector<std::string> kTypes = {
+      "gain",     "lowpass",   "highpass", "bandpass", "peaking",
+      "lowshelf", "highshelf", "compressor", "delay"};
+  auto typeArray = choc::value::createEmptyArray();
+  for (const auto& type : kTypes) {
+    typeArray.addArrayElement(choc::value::createObject({}, "type", type,
+                                                        "label", type));
+  }
+
+  auto fxArray = choc::value::createEmptyArray();
+  for (const auto& processor : chain) {
+    parameters::InstanceOption option;
+    option.kind = parameters::InstanceKind::StandardFx;
+    option.fxType = processor.type;
+    auto parameterArray = choc::value::createEmptyArray();
+    for (const auto& property : parameters::propertiesFor(option)) {
+      const auto existing = processor.params.find(property.name);
+      const double value = existing == processor.params.end()
+                               ? property.defaultValue
+                               : existing->second;
+      parameterArray.addArrayElement(choc::value::createObject(
+          {}, "name", property.name, "value", value, "min", property.min,
+          "max", property.max, "default", property.defaultValue));
+    }
+    fxArray.addArrayElement(choc::value::createObject(
+        {}, "id", processor.id, "type", processor.type, "bypass",
+        processor.bypass, "params", std::move(parameterArray)));
+  }
+
+  return choc::value::createObject({}, "ok", true, "context",
+                                   contextLabel(context), "types",
+                                   std::move(typeArray), "fx", std::move(fxArray));
+}
+
+choc::value::Value playlistState(MediaTrack* track) {
+  const layout::ProjectLayout project = detectReaperLayout();
+  PlaylistRef ref;
+  if (!findPlaylistLayer(project, track, ref)) {
+    return errorState("Select a variation pool layer track.");
+  }
+  if (ref.layer->mode != "playlist") {
+    return errorState(
+        "The selected track is not a fixed-lane variation pool. Enable fixed lanes "
+        "and give the layer at least two lanes.");
+  }
+
+  auto variationArray = choc::value::createEmptyArray();
+  for (const auto& variation : ref.layer->variations) {
+    const bool inherit = variation.cooldownSec < 0;
+    const std::string name = variation.name.empty()
+                                 ? "Lane " + std::to_string(variation.lane + 1)
+                                 : variation.name;
+    variationArray.addArrayElement(choc::value::createObject(
+        {}, "lane", variation.lane, "name", name, "weight",
+        variation.weight, "cooldown", inherit ? 0.0 : variation.cooldownSec,
+        "inherit", inherit));
+  }
+
+  const std::string context =
+      ref.eventName.empty()
+          ? "Layer \"" + ref.layer->name + "\""
+          : "Event \"" + ref.eventName + "\" / Layer \"" + ref.layer->name + "\"";
+
+  return choc::value::createObject(
+      {}, "ok", true, "context", context, "mode", ref.layer->playlistMode,
+      "cooldown", ref.layer->playlistCooldownSec, "avoidRepeat",
+      ref.layer->avoidImmediateRepeat, "variations", std::move(variationArray));
+}
+
+choc::value::Value updatePlaylist(MediaTrack* track,
+                                  const choc::value::ValueView& payload) {
+  const layout::ProjectLayout project = detectReaperLayout();
+  PlaylistRef ref;
+  if (!findPlaylistLayer(project, track, ref) || ref.layer->mode != "playlist") {
+    return errorState("Select a fixed-lane variation pool layer track.");
+  }
+  if (!payload.isObject()) return errorState("Invalid variation pool payload.");
+
+  const std::string mode = payload["mode"].getWithDefault<std::string>("");
+  if (mode != "random" && mode != "shuffle" && mode != "round_robin" &&
+      mode != "concurrent") {
+    return errorState(
+        "Variation pool mode must be random, shuffle, round_robin or concurrent.");
+  }
+  const double cooldown = payload["cooldown"].getWithDefault<double>(0);
+  if (!std::isfinite(cooldown) || cooldown < 0) {
+    return errorState("Layer cooldown must be zero or positive.");
+  }
+  const bool avoidRepeat = payload["avoidRepeat"].getWithDefault<bool>(true);
+
+  struct VariationUpdate {
+    double weight = 1;
+    bool inherit = true;
+    double cooldown = 0;
+  };
+  std::map<int, VariationUpdate> updates;
+  if (payload["variations"].isArray()) {
+    const auto variations = payload["variations"];
+    for (uint32_t index = 0; index < variations.size(); index += 1) {
+      const auto variation = variations[index];
+      if (!variation.isObject()) continue;
+      const int lane = variation["lane"].getWithDefault<int>(-1);
+      if (lane < 0) continue;
+
+      VariationUpdate update;
+      update.weight = variation["weight"].getWithDefault<double>(1);
+      update.inherit = variation["inherit"].getWithDefault<bool>(false);
+      update.cooldown = variation["cooldown"].getWithDefault<double>(0);
+      if (!std::isfinite(update.weight) || update.weight <= 0) {
+        return errorState("Variation weights must be greater than zero.");
+      }
+      if (!update.inherit &&
+          (!std::isfinite(update.cooldown) || update.cooldown < 0)) {
+        return errorState("Variation cooldowns must be zero or positive.");
+      }
+      updates[lane] = update;
+    }
+  }
+
+  setTrackString(track, metadata::kPlaylistModeKey, mode);
+  setTrackString(track, metadata::kPlaylistCooldownKey, formatNumber(cooldown));
+  setTrackString(track, metadata::kPlaylistAvoidRepeatKey,
+                 avoidRepeat ? "1" : "0");
+
+  for (const auto& variation : ref.layer->variations) {
+    const auto update = updates.find(variation.lane);
+    if (update == updates.end()) continue;
+    auto* item = static_cast<MediaItem*>(variation.item);
+    if (item == nullptr) continue;
+    setItemString(item, metadata::kVariationWeightKey,
+                  formatNumber(update->second.weight));
+    if (update->second.inherit) {
+      setItemString(item, metadata::kVariationCooldownKey, "");
+    } else {
+      setItemString(item, metadata::kVariationCooldownKey,
+                    formatNumber(update->second.cooldown));
+    }
+  }
+
+  return playlistState(track);
+}
+
+choc::value::Value addParameter(MediaTrack* track,
+                                const choc::value::ValueView& payload) {
+  HostContext context;
+  if (!findContext(track, context)) {
+    return errorState("Select a bank, event or group folder track.");
+  }
+  if (!payload.isObject()) return errorState("Invalid parameter payload.");
+
+  const providers::Catalog catalog =
+      providers::scan(providers::defaultDirectories());
+  const auto targets = buildTargets(context, catalog);
+  const int targetIndex = payload["target"].getWithDefault<int>(-1);
+  const int bindingIndex = payload["binding"].getWithDefault<int>(-1);
+  if (targetIndex < 0 || targetIndex >= static_cast<int>(targets.size())) {
+    return errorState("Unknown target.");
+  }
+  const auto& target = targets[static_cast<std::size_t>(targetIndex)];
+
+  std::string name = payload["name"].getWithDefault<std::string>("");
+  const double min = payload["min"].getWithDefault<double>(0);
+  const double max = payload["max"].getWithDefault<double>(1);
+  const double defaultValue = payload["default"].getWithDefault<double>(0);
+  if (!metadata::isValidParameterName(name)) {
+    return errorState(
+        "Name must start with a letter or underscore and use only letters, "
+        "digits and underscores.");
+  }
+  if (!std::isfinite(min) || !std::isfinite(max) || !std::isfinite(defaultValue) ||
+      min >= max || defaultValue < min || defaultValue > max) {
+    return errorState("Range and default are invalid.");
+  }
+
+  metadata::ParameterSpec parameter;
+  parameter.id = layout::newUuidV7();
+  parameter.name = name;
+  parameter.label = name;
+  parameter.min = min;
+  parameter.max = max;
+  parameter.defaultValue = defaultValue;
+  parameter.hasTarget = true;
+  parameter.target.scope = target.scope;
+  parameter.target.groupId = target.groupId;
+  parameter.target.layerId = target.layerId;
+  parameter.target.fxId = target.fxId;
+
+  if (target.kind == parameters::InstanceKind::ProviderFx) {
+    const providers::Provider* provider = catalog.find(target.providerId);
+    if (provider == nullptr ||
+        bindingIndex < 0 ||
+        bindingIndex >= static_cast<int>(provider->parameters.size())) {
+      return errorState("Unknown provider parameter.");
+    }
+    if (min < 0 || max > 1 || defaultValue < 0 || defaultValue > 1) {
+      return errorState("Provider parameters must stay inside 0..1.");
+    }
+    const auto& binding = provider->parameters[static_cast<std::size_t>(bindingIndex)];
+    parameter.target.providerParam = binding.id;
+    parameter.label = binding.label;
+  } else {
+    const auto properties = parameters::propertiesFor(target);
+    if (bindingIndex < 0 || bindingIndex >= static_cast<int>(properties.size())) {
+      return errorState("Unknown property.");
+    }
+    const auto& property =
+        properties[static_cast<std::size_t>(bindingIndex)];
+    if (min < property.min || max > property.max || defaultValue < property.min ||
+        defaultValue > property.max) {
+      return errorState("Range is outside the property's legal range.");
+    }
+    parameter.target.property = property.name;
+  }
+
+  std::vector<metadata::ParameterSpec> parameters;
+  std::vector<metadata::Issue> issues;
+  metadata::parseParameters(trackString(context.host, metadata::kParamsKey),
+                            parameters, issues);
+  if (!issues.empty()) return errorState(issues.front().message);
+
+  const std::string key = metadata::parameterTargetKey(parameter);
+  for (const auto& existing : parameters) {
+    if (existing.name == parameter.name) {
+      return errorState("That public name is already in use.");
+    }
+    if (!key.empty() && metadata::parameterTargetKey(existing) == key) {
+      return errorState("Another parameter already drives that target.");
+    }
+  }
+  parameters.push_back(std::move(parameter));
+  setTrackString(context.host, metadata::kParamsKey,
+                 metadata::serialiseParameters(parameters));
+  return parametersState(track);
+}
+
+choc::value::Value updateParameter(MediaTrack* track,
+                                   const choc::value::ValueView& payload) {
+  HostContext context;
+  if (!findContext(track, context)) {
+    return errorState("Select a bank, event or group folder track.");
+  }
+  if (!payload.isObject()) return errorState("Invalid parameter payload.");
+  const std::string id = payload["id"].getWithDefault<std::string>("");
+  if (id.empty()) return errorState("Missing parameter id.");
+
+  const providers::Catalog catalog =
+      providers::scan(providers::defaultDirectories());
+  const auto targets = buildTargets(context, catalog);
+  const int targetIndex = payload["target"].getWithDefault<int>(-1);
+  const int bindingIndex = payload["binding"].getWithDefault<int>(-1);
+  if (targetIndex < 0 || targetIndex >= static_cast<int>(targets.size())) {
+    return errorState("Unknown target.");
+  }
+  const auto& target = targets[static_cast<std::size_t>(targetIndex)];
+
+  const std::string name = payload["name"].getWithDefault<std::string>("");
+  const double min = payload["min"].getWithDefault<double>(0);
+  const double max = payload["max"].getWithDefault<double>(1);
+  const double defaultValue = payload["default"].getWithDefault<double>(0);
+  if (!metadata::isValidParameterName(name)) {
+    return errorState(
+        "Name must start with a letter or underscore and use only letters, "
+        "digits and underscores.");
+  }
+  if (!std::isfinite(min) || !std::isfinite(max) || !std::isfinite(defaultValue) ||
+      min >= max || defaultValue < min || defaultValue > max) {
+    return errorState("Range and default are invalid.");
+  }
+
+  std::vector<metadata::ParameterSpec> parameters;
+  std::vector<metadata::Issue> issues;
+  metadata::parseParameters(trackString(context.host, metadata::kParamsKey),
+                            parameters, issues);
+  if (!issues.empty()) return errorState(issues.front().message);
+
+  auto found = std::find_if(parameters.begin(), parameters.end(),
+                            [&id](const metadata::ParameterSpec& parameter) {
+                              return parameter.id == id;
+                            });
+  if (found == parameters.end()) return errorState("Parameter not found.");
+
+  metadata::ParameterSpec updated = *found;
+  updated.name = name;
+  updated.label = name;
+  updated.min = min;
+  updated.max = max;
+  updated.defaultValue = defaultValue;
+  updated.hasTarget = true;
+  updated.target = metadata::ParameterTarget{};
+  updated.target.scope = target.scope;
+  updated.target.groupId = target.groupId;
+  updated.target.layerId = target.layerId;
+  updated.target.fxId = target.fxId;
+
+  if (target.kind == parameters::InstanceKind::ProviderFx) {
+    const providers::Provider* provider = catalog.find(target.providerId);
+    if (provider == nullptr ||
+        bindingIndex < 0 ||
+        bindingIndex >= static_cast<int>(provider->parameters.size())) {
+      return errorState("Unknown provider parameter.");
+    }
+    if (min < 0 || max > 1 || defaultValue < 0 || defaultValue > 1) {
+      return errorState("Provider parameters must stay inside 0..1.");
+    }
+    const auto& binding =
+        provider->parameters[static_cast<std::size_t>(bindingIndex)];
+    updated.target.providerParam = binding.id;
+    updated.label = binding.label;
+  } else {
+    const auto properties = parameters::propertiesFor(target);
+    if (bindingIndex < 0 || bindingIndex >= static_cast<int>(properties.size())) {
+      return errorState("Unknown property.");
+    }
+    const auto& property =
+        properties[static_cast<std::size_t>(bindingIndex)];
+    if (min < property.min || max > property.max || defaultValue < property.min ||
+        defaultValue > property.max) {
+      return errorState("Range is outside the property's legal range.");
+    }
+    updated.target.property = property.name;
+  }
+
+  const std::string key = metadata::parameterTargetKey(updated);
+  for (const auto& existing : parameters) {
+    if (existing.id == id) continue;
+    if (existing.name == updated.name) {
+      return errorState("That public name is already in use.");
+    }
+    if (!key.empty() && metadata::parameterTargetKey(existing) == key) {
+      return errorState("Another parameter already drives that target.");
+    }
+  }
+  *found = std::move(updated);
+  setTrackString(context.host, metadata::kParamsKey,
+                 metadata::serialiseParameters(parameters));
+  return parametersState(track);
+}
+
+choc::value::Value addStandardFx(MediaTrack* track,
+                                 const choc::value::ValueView& payload) {
+  HostContext context;
+  if (!findContext(track, context)) {
+    return errorState("Select an event or group folder track.");
+  }
+  if (context.event == nullptr) {
+    return errorState("Runtime FX live on an event or group folder, not a bank.");
+  }
+  if (!payload.isObject()) return errorState("Invalid FX payload.");
+  const std::string type = payload["type"].getWithDefault<std::string>("");
+  if (!metadata::isKnownFxType(type)) {
+    return errorState("Unknown standard FX type.");
+  }
+
+  std::vector<metadata::FxSpec> fx;
+  std::vector<metadata::Issue> issues;
+  const std::string original = trackString(context.host, metadata::kFxKey);
+  if (!metadata::parseFxChain(original, fx, issues)) {
+    return errorState(issues.empty() ? "Existing FX chain is invalid."
+                                     : issues.front().message);
+  }
+
+  metadata::FxSpec processor;
+  processor.id = layout::newUuidV7();
+  processor.type = type;
+  parameters::InstanceOption option;
+  option.kind = parameters::InstanceKind::StandardFx;
+  option.fxType = type;
+  for (const auto& property : parameters::propertiesFor(option)) {
+    processor.params[property.name] = property.defaultValue;
+  }
+  fx.push_back(std::move(processor));
+  setTrackString(context.host, metadata::kFxKey,
+                 metadata::serialiseFxChain(fx));
+  return standardFxState(track);
+}
+
+choc::value::Value updateStandardFx(MediaTrack* track,
+                                    const choc::value::ValueView& payload) {
+  HostContext context;
+  if (!findContext(track, context) || context.event == nullptr) {
+    return errorState("Select an event or group folder track.");
+  }
+  if (!payload.isObject()) return errorState("Invalid FX payload.");
+  const std::string id = payload["id"].getWithDefault<std::string>("");
+  if (id.empty()) return errorState("Missing FX id.");
+
+  std::vector<metadata::FxSpec> fx;
+  std::vector<metadata::Issue> issues;
+  if (!metadata::parseFxChain(trackString(context.host, metadata::kFxKey), fx,
+                              issues)) {
+    return errorState(issues.empty() ? "Existing FX chain is invalid."
+                                     : issues.front().message);
+  }
+  auto found = std::find_if(fx.begin(), fx.end(),
+                            [&id](const metadata::FxSpec& processor) {
+                              return processor.id == id;
+                            });
+  if (found == fx.end()) return errorState("FX processor not found.");
+
+  parameters::InstanceOption option;
+  option.kind = parameters::InstanceKind::StandardFx;
+  option.fxType = found->type;
+  const auto properties = parameters::propertiesFor(option);
+  found->params.clear();
+  if (payload["params"].isArray()) {
+    const int count = static_cast<int>(payload["params"].size());
+    for (int index = 0; index < count; index += 1) {
+      const auto entry = payload["params"][index];
+      const std::string name = entry["name"].getWithDefault<std::string>("");
+      const double value = entry["value"].getWithDefault<double>(0);
+      const auto property = std::find_if(
+          properties.begin(), properties.end(),
+          [&name](const parameters::PropertyOption& candidate) {
+            return candidate.name == name;
+          });
+      if (property == properties.end() || !std::isfinite(value) ||
+          value < property->min || value > property->max) {
+        return errorState("Invalid FX parameter \"" + name + "\".");
+      }
+      found->params[name] = value;
+    }
+  }
+  found->bypass = payload["bypass"].getWithDefault<bool>(false);
+
+  setTrackString(context.host, metadata::kFxKey,
+                 metadata::serialiseFxChain(fx));
+  return standardFxState(track);
+}
+
+choc::value::Value removeStandardFx(MediaTrack* track,
+                                    const choc::value::ValueView& payload) {
+  HostContext context;
+  if (!findContext(track, context) || context.event == nullptr) {
+    return errorState("Select an event or group folder track.");
+  }
+  if (!payload.isObject()) return errorState("Invalid FX payload.");
+  const std::string id = payload["id"].getWithDefault<std::string>("");
+  if (id.empty()) return errorState("Missing FX id.");
+
+  std::vector<metadata::FxSpec> fx;
+  std::vector<metadata::Issue> issues;
+  if (!metadata::parseFxChain(trackString(context.host, metadata::kFxKey), fx,
+                              issues)) {
+    return errorState(issues.empty() ? "Existing FX chain is invalid."
+                                     : issues.front().message);
+  }
+  const auto found =
+      std::remove_if(fx.begin(), fx.end(),
+                     [&id](const metadata::FxSpec& processor) {
+                       return processor.id == id;
+                     });
+  if (found == fx.end()) return errorState("FX processor not found.");
+  fx.erase(found, fx.end());
+  setTrackString(context.host, metadata::kFxKey,
+                 metadata::serialiseFxChain(fx));
+  return standardFxState(track);
+}
+
+choc::value::Value removeParameter(MediaTrack* track,
+                                   const choc::value::ValueView& payload) {
+  HostContext context;
+  if (!findContext(track, context)) {
+    return errorState("Select a bank, event or group folder track.");
+  }
+  if (!payload.isObject()) return errorState("Invalid parameter payload.");
+  const std::string id = payload["id"].getWithDefault<std::string>("");
+  if (id.empty()) return errorState("Missing parameter id.");
+
+  std::vector<metadata::ParameterSpec> parameters;
+  std::vector<metadata::Issue> issues;
+  metadata::parseParameters(trackString(context.host, metadata::kParamsKey),
+                            parameters, issues);
+  if (!issues.empty()) return errorState(issues.front().message);
+
+  const auto found =
+      std::remove_if(parameters.begin(), parameters.end(),
+                     [&id](const metadata::ParameterSpec& parameter) {
+                       return parameter.id == id;
+                     });
+  if (found == parameters.end()) return errorState("Parameter not found.");
+  parameters.erase(found, parameters.end());
+  setTrackString(context.host, metadata::kParamsKey,
+                 metadata::serialiseParameters(parameters));
+  return parametersState(track);
+}
+
+}  // namespace sprout::web_actions

@@ -293,6 +293,7 @@ void testManifest() {
   std::ifstream manifestStream(directory / "bank.json");
   const std::string manifestText((std::istreambuf_iterator<char>(manifestStream)),
                                  std::istreambuf_iterator<char>());
+  manifestStream.close();
   CHECK(manifestText.find("\"defaultCrossfadeSec\": 0.2") != std::string::npos);
   CHECK(manifestText.find("\"edgeFadeSec\": 0.01") != std::string::npos);
 
@@ -920,8 +921,22 @@ void testBankFxManifest() {
   audio["fx__direct__direct"] = "audio/fx__direct__direct.wav";
 
   std::string error;
-  CHECK(sprout::exporting::writeBankManifest(bank, directory, audio, error));
+  std::vector<std::string> warnings;
+  sprout::exporting::ManifestOptions options;
+  options.warnings = &warnings;
+  CHECK(sprout::exporting::writeBankManifest(bank, directory, audio, error,
+                                             options));
   CHECK(error.empty());
+  CHECK(warnings.size() == 2);
+  bool warnedMaster = false;
+  bool warnedLowpass = false;
+  for (const std::string& warning : warnings) {
+    CHECK(warning.find("has no runtime parameter") != std::string::npos);
+    if (warning.find("fx_master") != std::string::npos) warnedMaster = true;
+    if (warning.find("fx_lp") != std::string::npos) warnedLowpass = true;
+  }
+  CHECK(warnedMaster);
+  CHECK(warnedLowpass);
 
   sprout::model::Bank parsed;
   std::string parseError;
@@ -1245,6 +1260,19 @@ void testRuntimeParametersAndRequirements() {
   lowpass.params["cutoffHz"] = 800;
   event.fx.push_back(lowpass);
 
+  layout::LayoutParameter cutoff;
+  cutoff.id = "par_cutoff";
+  cutoff.name = "cutoff";
+  cutoff.min = 120;
+  cutoff.max = 16000;
+  cutoff.defaultValue = 800;
+  cutoff.hasTarget = true;
+  cutoff.target.scope = "fx";
+  cutoff.target.groupId = "master";
+  cutoff.target.fxId = "fx_lp";
+  cutoff.target.property = "cutoffHz";
+  event.parameters.push_back(cutoff);
+
   layout::LayoutExtFx tape;
   tape.id = "fx_tape";
   tape.vendor = "acme";
@@ -1327,7 +1355,7 @@ void testRuntimeParametersAndRequirements() {
   CHECK(parsed.parameters[0].name == "reverbSend");
   CHECK(parsed.parameters[0].defaultValue == 0.2);
   CHECK(parsed.events.size() == 1);
-  CHECK(parsed.events[0].parameters.size() == 3);
+  CHECK(parsed.events[0].parameters.size() == 4);
 
   bool foundDrive = false;
   for (const auto& parameter : parsed.events[0].parameters) {

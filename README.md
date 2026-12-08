@@ -21,12 +21,12 @@ adapter.
 Working: the v1.0.0 schema (tag `schema-v1.0.0`), the validator, the Web Audio reference runtime,
 the player demo, the conformance runner with its adapter protocol, the native REAPER extension
 with authoring, inspection and multi-bank export, and the native provider SDK under `sdk/`. The
-Sprout Preview plugin in `preview/` (CLAP/VST3/AU via Lattice) is now the audition runtime: **Sprout: Preview in Sprout Player** writes
+Sprout Player plugin in `preview/` (CLAP/VST3/AU via Lattice) is now the audition runtime: **Sprout: Preview in Sprout Player** writes
 an atomic session, opens the plugin and auditions the selected event without manual path entry. It
-currently supports WAV and Ogg Vorbis timeline events with multi-layer mixing; playlists, scatter,
-provider-backed FX, runtime parameters and action-only generator sources are the next milestones
-(T098–T110, T079). The external designer trial (T081) and the CsoundUnity adapter (P7) remain
-outstanding.
+currently supports WAV and Ogg Vorbis timeline and action events with multi-layer mixing, grouped
+standard/provider FX, runtime parameter sliders and variation-pool selection; scatter, generator
+sources and native conformance are the next milestones (T099–T110, T079). The external designer trial (T081) and the
+CsoundUnity adapter (P7) remain outstanding.
 `tasks.md` is the source of truth for what exists **and what is next** (follow the first unchecked
 task); `plan.md` §10 gives the milestone exit criteria.
 
@@ -127,8 +127,9 @@ document is stale.
 | `conformance/`           | Fixture bundles, expected observations and the runner          |
 | `tools/make-fixtures/`   | Deterministic test-audio synthesis                             |
 | `reaper-ext/`            | Native C++ REAPER extension (authoring, inspection, export)    |
-| `preview/`               | Sprout Preview plugin (Lattice: CLAP/VST3/AU + webview UI)     |
+| `preview/`               | Sprout Player plugin (Lattice: CLAP/VST3/AU + webview UI)     |
 | `sdk/`                   | Native provider SDK (C ABI, C++ helper, examples and harness)  |
+| `ui/`                    | Shared Sprout web UI and branded workspace assets              |
 | `docs/`                  | Designer guide, implementer guide, property reference and codes |
 
 ## Licence

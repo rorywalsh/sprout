@@ -1,217 +1,489 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>Sprout Preview</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #1f2428;
-      --panel: #293036;
-      --line: #3c464e;
-      --text: #e8edf1;
-      --muted: #93a1ab;
-      --accent: #5cc8b2;
-      --accent-strong: #88e0cc;
-      --warn: #f0b36b;
-      --error: #f07c7c;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 18px;
-      background: var(--bg);
-      color: var(--text);
-      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      -webkit-user-select: none;
-      user-select: none;
-    }
-    h1 { margin: 0 0 2px; font-size: 22px; letter-spacing: 0.01em; }
-    h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
-    .subtitle { color: var(--muted); margin-bottom: 18px; }
-    .panel {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 14px;
-      margin-bottom: 12px;
-    }
-    button {
-      border: 1px solid transparent;
-      border-radius: 7px;
-      padding: 8px 13px;
-      font: inherit;
-      font-weight: 600;
-      color: #10221f;
-      background: var(--accent);
-      cursor: pointer;
-    }
-    button:hover { background: var(--accent-strong); }
-    button.secondary {
-      background: transparent;
-      border-color: var(--line);
-      color: var(--text);
-    }
-    button.secondary:hover { border-color: var(--accent); color: var(--accent-strong); }
-    button:disabled { opacity: 0.4; cursor: default; }
-    .transport { display: flex; gap: 8px; margin-top: 12px; }
-    .segments { display: flex; flex-wrap: wrap; gap: 8px; }
-    .segment { white-space: nowrap; }
-    .segment.active { background: var(--accent-strong); color: #10221f; }
-    .meta { display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; color: var(--muted); }
-    .meta strong { color: var(--text); font-weight: 600; }
-    .panel-header { display: flex; justify-content: space-between; align-items: center; }
-    .panel-header h2 { margin-bottom: 8px; }
-    .small { padding: 4px 9px; font-size: 12px; }
-    .log {
-      height: 118px;
-      overflow: auto;
-      padding: 9px 11px;
-      background: #15191d;
-      border: 1px solid var(--line);
-      border-radius: 7px;
-      color: var(--muted);
-      font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-      white-space: pre-wrap;
-      -webkit-user-select: text;
-      user-select: text;
-      cursor: text;
-    }
-  </style>
-</head>
-<body>
-  <h1>Sprout Preview</h1>
-  <div class="subtitle">Audition the active REAPER preview through the plugin runtime.</div>
+  <head>
+    <meta charset="utf-8" />
+    <title>Sprout Player</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #1f2428;
+        --panel: #293036;
+        --line: #3c464e;
+        --text: #e8edf1;
+        --muted: #93a1ab;
+        --accent: #5cc8b2;
+        --accent-strong: #88e0cc;
+        --warn: #f0b36b;
+        --error: #f07c7c;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 18px;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.45 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 22px;
+        letter-spacing: 0.01em;
+      }
+      h2 {
+        margin: 0 0 8px;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+      }
+      .subtitle {
+        color: var(--muted);
+        margin-bottom: 18px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px;
+        margin-bottom: 12px;
+      }
+      button {
+        border: 1px solid transparent;
+        border-radius: 7px;
+        padding: 8px 13px;
+        font: inherit;
+        font-weight: 600;
+        color: #10221f;
+        background: var(--accent);
+        cursor: pointer;
+      }
+      button:hover {
+        background: var(--accent-strong);
+      }
+      button.secondary {
+        background: transparent;
+        border-color: var(--line);
+        color: var(--text);
+      }
+      button.secondary:hover {
+        border-color: var(--accent);
+        color: var(--accent-strong);
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .transport {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .segments {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .segment {
+        white-space: nowrap;
+      }
+      .segment.active {
+        background: var(--accent-strong);
+        color: #10221f;
+      }
+      .meta {
+        display: grid;
+        grid-template-columns: 110px 1fr;
+        gap: 4px 12px;
+        color: var(--muted);
+      }
+      .meta strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .panel-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .panel-header h2 {
+        margin-bottom: 8px;
+      }
+      .small {
+        padding: 4px 9px;
+        font-size: 12px;
+      }
+      .parameters {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .parameter {
+        display: grid;
+        grid-template-columns: minmax(120px, 1fr) minmax(150px, 2fr) 52px;
+        gap: 10px;
+        align-items: center;
+        padding: 7px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .parameter:last-child {
+        border-bottom: 0;
+      }
+      .parameter-label {
+        min-width: 0;
+      }
+      .parameter-label strong {
+        display: block;
+        font-weight: 600;
+      }
+      .parameter-label span {
+        display: block;
+        color: var(--muted);
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .parameter input[type='range'] {
+        width: 100%;
+        accent-color: var(--accent);
+      }
+      .parameter-value {
+        text-align: right;
+        font:
+          12px ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        color: var(--muted);
+      }
+      .parameter.unsupported {
+        opacity: 0.45;
+      }
+      .variations {
+        display: flex;
+        flex-direction: column;
+      }
+      .variation-play {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        padding: 7px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .variation-play:last-child {
+        border-bottom: 0;
+      }
+      .variation-play strong {
+        display: block;
+        font-weight: 600;
+      }
+      .variation-play span {
+        display: block;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .variation-value {
+        font-weight: 600;
+        text-align: right;
+      }
+      .variation-value.playing {
+        color: var(--accent-strong);
+      }
+      .empty {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .log {
+        height: 118px;
+        overflow: auto;
+        padding: 9px 11px;
+        background: #15191d;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        color: var(--muted);
+        font:
+          12px/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+        -webkit-user-select: text;
+        user-select: text;
+        cursor: text;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Sprout Player</h1>
+    <div class="subtitle">Audition the active REAPER preview through the plugin runtime.</div>
 
-  <div class="panel">
-    <h2>Event</h2>
-    <div class="meta">
-      <span>Name</span><strong id="eventName">—</strong>
-      <span>Active segment</span><strong id="activeSegment">—</strong>
-      <span>Crossfade</span><strong id="crossfade">—</strong>
+    <div class="panel">
+      <h2>Event</h2>
+      <div class="meta">
+        <span>Name</span><strong id="eventName">—</strong> <span>Active segment</span
+        ><strong id="activeSegment">—</strong> <span>Crossfade</span
+        ><strong id="crossfade">—</strong>
+      </div>
+      <div class="transport">
+        <button id="start" disabled>Play</button>
+        <button id="stop" class="secondary" disabled>Stop</button>
+      </div>
     </div>
-    <div class="transport">
-      <button id="start" disabled>Play</button>
-      <button id="stop" class="secondary" disabled>Stop</button>
+
+    <div class="panel">
+      <h2>Variation pools</h2>
+      <div id="variations" class="variations"></div>
+      <div id="noVariations" class="empty">No variation pools in this event.</div>
     </div>
-  </div>
 
-  <div class="panel">
-    <h2>Segments</h2>
-    <div id="segments" class="segments"></div>
-  </div>
-
-  <div class="panel">
-    <div class="panel-header">
-      <h2>Log</h2>
-      <button id="copyLog" class="secondary small">Copy</button>
+    <div class="panel">
+      <h2>Segments</h2>
+      <div id="segments" class="segments"></div>
     </div>
-    <div id="log" class="log"></div>
-  </div>
 
-  <script>
-    const startButton = document.getElementById('start');
-    const stopButton = document.getElementById('stop');
-    const eventName = document.getElementById('eventName');
-    const activeSegment = document.getElementById('activeSegment');
-    const crossfade = document.getElementById('crossfade');
-    const segments = document.getElementById('segments');
-    const log = document.getElementById('log');
-    const copyLogButton = document.getElementById('copyLog');
-    let loaded = false;
+    <div class="panel">
+      <h2>Parameters</h2>
+      <div id="parameters" class="parameters"></div>
+      <div id="noParameters" class="empty">No exposed runtime parameters in this event.</div>
+    </div>
 
-    function appendLog(text) {
-      if (!text) return;
-      const line = document.createElement('div');
-      line.textContent = text;
-      log.appendChild(line);
-      log.scrollTop = log.scrollHeight;
-    }
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Log</h2>
+        <button id="copyLog" class="secondary small">Copy</button>
+      </div>
+      <div id="log" class="log"></div>
+    </div>
 
-    window.addEventListener('error', (event) => {
-      appendLog('UI error: ' + (event.message || 'unknown'));
-    });
-    window.addEventListener('unhandledrejection', (event) => {
-      appendLog('UI error: ' + (event.reason || 'unhandled rejection'));
-    });
+    <script>
+      const startButton = document.getElementById('start')
+      const stopButton = document.getElementById('stop')
+      const eventName = document.getElementById('eventName')
+      const activeSegment = document.getElementById('activeSegment')
+      const crossfade = document.getElementById('crossfade')
+      const segments = document.getElementById('segments')
+      const variations = document.getElementById('variations')
+      const noVariations = document.getElementById('noVariations')
+      const parameters = document.getElementById('parameters')
+      const noParameters = document.getElementById('noParameters')
+      const log = document.getElementById('log')
+      const copyLogButton = document.getElementById('copyLog')
+      let loaded = false
+      let parameterSignature = ''
+      const parameterElements = new Map()
 
-    function send(message) {
-      if (window.sendMessageFromUI) {
-        window.sendMessageFromUI(message);
-      } else {
-        appendLog('sendMessageFromUI is not available yet');
-      }
-    }
-
-    function renderSegments(data) {
-      segments.replaceChildren();
-      const list = data.segments || [];
-      for (const segment of list) {
-        const button = document.createElement('button');
-        button.className = 'segment' + (segment.id === data.activeSegment ? ' active' : '');
-        button.textContent = segment.name || segment.id;
-        button.title = `${segment.start.toFixed(2)}–${segment.end.toFixed(2)} s`;
-        button.addEventListener('click', () => send({ command: 'jump', segment: segment.id }));
-        segments.appendChild(button);
-      }
-    }
-
-    function applyStatus(message) {
-      const data = message.data || {};
-      loaded = Boolean(data.loaded);
-      eventName.textContent =
-        data.event || (loaded ? '—' : 'Waiting for a REAPER preview');
-      activeSegment.textContent = data.activeSegment || '—';
-      crossfade.textContent = data.loaded
-        ? `${(data.defaultCrossfadeSec || 0).toFixed(2)} s`
-        : '—';
-      startButton.disabled = !loaded;
-      stopButton.disabled = !loaded;
-      renderSegments(data);
-      if (message.log) appendLog(message.log);
-    }
-
-    function hostMessageCallback(message) {
-      const parsed = typeof message === 'string' ? JSON.parse(message) : message;
-      if (parsed.command === 'status') applyStatus(parsed);
-    }
-
-    startButton.addEventListener('click', () => send({ command: 'start' }));
-    stopButton.addEventListener('click', () => send({ command: 'stop' }));
-
-    copyLogButton.addEventListener('click', async () => {
-      const text = log.innerText;
-      if (!text) return;
-
-      try {
-        await navigator.clipboard.writeText(text);
-        return;
-      } catch (error) {
-        // Fall through to the selection-based path; some embedded webviews do
-        // not expose the async clipboard API.
+      function appendLog(text) {
+        if (!text) return
+        const line = document.createElement('div')
+        line.textContent = text
+        log.appendChild(line)
+        log.scrollTop = log.scrollHeight
       }
 
-      const selection = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(log);
-      selection.removeAllRanges();
-      selection.addRange(range);
-      document.execCommand('copy');
-      selection.removeAllRanges();
-    });
+      window.addEventListener('error', (event) => {
+        appendLog('UI error: ' + (event.message || 'unknown'))
+      })
+      window.addEventListener('unhandledrejection', (event) => {
+        appendLog('UI error: ' + (event.reason || 'unhandled rejection'))
+      })
 
-    function requestStatus(attempt = 0) {
-      if (window.sendMessageFromUI) {
-        send({ command: 'status' });
-        return;
+      function send(message) {
+        if (window.sendMessageFromUI) {
+          window.sendMessageFromUI(message)
+        } else {
+          appendLog('sendMessageFromUI is not available yet')
+        }
       }
-      if (attempt < 50) {
-        setTimeout(() => requestStatus(attempt + 1), 100);
-      }
-    }
 
-    window.addEventListener('load', () => requestStatus());
-    setTimeout(() => requestStatus(), 250);
-  </script>
-</body>
+      function renderSegments(data) {
+        segments.replaceChildren()
+        const list = data.segments || []
+        for (const segment of list) {
+          const button = document.createElement('button')
+          button.className = 'segment' + (segment.id === data.activeSegment ? ' active' : '')
+          button.textContent = segment.name || segment.id
+          button.title = `${segment.start.toFixed(2)}–${segment.end.toFixed(2)} s`
+          button.addEventListener('click', () => send({ command: 'jump', segment: segment.id }))
+          segments.appendChild(button)
+        }
+      }
+
+      function renderVariations(data) {
+        const list = Array.isArray(data.variations) ? data.variations : []
+        variations.replaceChildren()
+        noVariations.style.display = list.length === 0 ? '' : 'none'
+        const playing = Boolean(data.playing)
+        for (const entry of list) {
+          const row = document.createElement('div')
+          row.className = 'variation-play'
+
+          const label = document.createElement('div')
+          const title = document.createElement('strong')
+          title.textContent = entry.layer || entry.id || 'Layer'
+          const meta = document.createElement('span')
+          meta.textContent = [entry.mode, playing ? 'playing' : 'last selected']
+            .filter(Boolean)
+            .join(' · ')
+          label.append(title, meta)
+
+          const value = document.createElement('div')
+          value.className = 'variation-value' + (playing ? ' playing' : '')
+          const names = (entry.items || []).map((item) => item.name || item.id).filter(Boolean)
+          value.textContent = names.length ? names.join(' + ') : '—'
+
+          row.append(label, value)
+          variations.appendChild(row)
+        }
+      }
+
+      function parameterLabel(parameter) {
+        return parameter.label || parameter.name || parameter.id || 'Parameter'
+      }
+
+      function buildParameters(list) {
+        parameters.replaceChildren()
+        parameterElements.clear()
+        noParameters.style.display = list.length === 0 ? '' : 'none'
+        if (list.length === 0) return
+
+        for (const parameter of list) {
+          const row = document.createElement('div')
+          row.className = 'parameter' + (parameter.supported ? '' : ' unsupported')
+
+          const label = document.createElement('div')
+          label.className = 'parameter-label'
+          const title = document.createElement('strong')
+          title.textContent = parameterLabel(parameter)
+          const target = document.createElement('span')
+          target.textContent = parameter.target || parameter.name || ''
+          label.append(title, target)
+
+          const input = document.createElement('input')
+          input.type = 'range'
+          input.min = String(parameter.min ?? 0)
+          input.max = String(parameter.max ?? 1)
+          input.step = String(Math.max((parameter.max - parameter.min) / 1000, 0.0001))
+          input.value = String(parameter.value ?? parameter.min ?? 0)
+          input.disabled = !parameter.supported
+
+          const value = document.createElement('div')
+          value.className = 'parameter-value'
+          value.textContent = Number(input.value).toFixed(3)
+
+          input.addEventListener('input', () => {
+            value.textContent = Number(input.value).toFixed(3)
+            send({ command: 'parameter', name: parameter.name, value: Number(input.value) })
+          })
+
+          row.append(label, input, value)
+          parameters.appendChild(row)
+          parameterElements.set(parameter.name, { input, value })
+        }
+      }
+
+      function renderParameters(data) {
+        const list = Array.isArray(data.parameters) ? data.parameters : []
+        const signature = list
+          .map((parameter) =>
+            [
+              parameter.name,
+              parameter.label,
+              parameter.target,
+              parameter.min,
+              parameter.max,
+              parameter.supported,
+            ].join(':'),
+          )
+          .join('|')
+
+        if (signature !== parameterSignature) {
+          parameterSignature = signature
+          buildParameters(list)
+          return
+        }
+
+        for (const parameter of list) {
+          const elements = parameterElements.get(parameter.name)
+          if (!elements) continue
+          elements.input.disabled = !parameter.supported
+          if (document.activeElement !== elements.input) {
+            elements.input.value = String(parameter.value ?? parameter.min ?? 0)
+          }
+          elements.value.textContent = Number(elements.input.value).toFixed(3)
+        }
+      }
+
+      function applyStatus(message) {
+        const data = message.data || {}
+        loaded = Boolean(data.loaded)
+        eventName.textContent = data.event || (loaded ? '—' : 'Waiting for a REAPER preview')
+        activeSegment.textContent = data.activeSegment || '—'
+        crossfade.textContent = data.loaded
+          ? `${(data.defaultCrossfadeSec || 0).toFixed(2)} s`
+          : '—'
+        startButton.disabled = !loaded
+        stopButton.disabled = !loaded
+        renderSegments(data)
+        renderVariations(data)
+        renderParameters(data)
+        for (const error of data.fxErrors || []) appendLog('FX: ' + error)
+        if (message.log) appendLog(message.log)
+      }
+
+      function hostMessageCallback(message) {
+        const parsed = typeof message === 'string' ? JSON.parse(message) : message
+        if (parsed.command === 'status') applyStatus(parsed)
+      }
+
+      startButton.addEventListener('click', () => send({ command: 'start' }))
+      stopButton.addEventListener('click', () => send({ command: 'stop' }))
+
+      copyLogButton.addEventListener('click', async () => {
+        const text = log.innerText
+        if (!text) return
+
+        try {
+          await navigator.clipboard.writeText(text)
+          return
+        } catch (error) {
+          // Fall through to the selection-based path; some embedded webviews do
+          // not expose the async clipboard API.
+        }
+
+        const selection = window.getSelection()
+        const range = document.createRange()
+        range.selectNodeContents(log)
+        selection.removeAllRanges()
+        selection.addRange(range)
+        document.execCommand('copy')
+        selection.removeAllRanges()
+      })
+
+      function requestStatus(attempt = 0) {
+        if (window.sendMessageFromUI) {
+          send({ command: 'status' })
+          return
+        }
+        if (attempt < 50) {
+          setTimeout(() => requestStatus(attempt + 1), 100)
+        }
+      }
+
+      window.addEventListener('load', () => requestStatus())
+      setTimeout(() => requestStatus(), 250)
+      // Keep the variation/transport display in step with the audio thread.
+      setInterval(() => {
+        if (loaded && window.sendMessageFromUI) send({ command: 'status' })
+      }, 300)
+    </script>
+  </body>
 </html>

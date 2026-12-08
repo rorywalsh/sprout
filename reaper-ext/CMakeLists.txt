@@ -12,6 +12,24 @@ set(CMAKE_OBJCXX_STANDARD 17)
 
 include(cmake/FetchDependencies.cmake)
 
+# Embed the shared Sprout workspace page so the extension DLL is self-contained.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../ui/workspace.html" SPROUT_WORKSPACE_HTML)
+string(LENGTH "${SPROUT_WORKSPACE_HTML}" SPROUT_WORKSPACE_LENGTH)
+set(SPROUT_WORKSPACE_CHUNKS "")
+set(SPROUT_WORKSPACE_OFFSET 0)
+while(SPROUT_WORKSPACE_OFFSET LESS SPROUT_WORKSPACE_LENGTH)
+  string(SUBSTRING "${SPROUT_WORKSPACE_HTML}" ${SPROUT_WORKSPACE_OFFSET} 6000
+    SPROUT_WORKSPACE_CHUNK)
+  string(APPEND SPROUT_WORKSPACE_CHUNKS
+    "R\"SPROUT_CHUNK(${SPROUT_WORKSPACE_CHUNK})SPROUT_CHUNK\"\n")
+  math(EXPR SPROUT_WORKSPACE_OFFSET "${SPROUT_WORKSPACE_OFFSET} + 6000")
+endwhile()
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/workspace_assets.h.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/workspace_assets.h"
+  @ONLY
+)
+
 # Copy the built extension into REAPER's per-user plug-ins folder. Leave the path
 # empty to disable; CI does so automatically.
 if(DEFINED ENV{CI})
@@ -60,6 +78,7 @@ set(SPROUT_SOURCES
   src/preview_session_json.cpp
   src/properties_ui.cpp
   src/runtime_parameters.cpp
+  src/web_actions.cpp
 )
 
 add_library(sprout_model STATIC src/model/model.cpp)
@@ -158,6 +177,8 @@ if(APPLE)
   )
   target_include_directories(reaper_sprout SYSTEM PRIVATE
     "${REAPER_SDK_DIR}"
+    "${CHOC_SOURCE_DIR}"
+    "${CMAKE_CURRENT_BINARY_DIR}"
     "${WDL_SOURCE_DIR}/WDL/swell"
     "${WDL_SOURCE_DIR}/WDL"
   )
@@ -182,8 +203,12 @@ elseif(WIN32)
     NOMINMAX
     _CRT_SECURE_NO_WARNINGS
   )
-  target_include_directories(reaper_sprout SYSTEM PRIVATE "${REAPER_SDK_DIR}")
-  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_providers sprout_parameters sprout_export user32 gdi32 comctl32 shell32 ole32)
+  target_include_directories(reaper_sprout SYSTEM PRIVATE
+    "${REAPER_SDK_DIR}"
+    "${CHOC_SOURCE_DIR}"
+    "${CMAKE_CURRENT_BINARY_DIR}"
+  )
+  target_link_libraries(reaper_sprout PRIVATE sprout_model sprout_layout sprout_providers sprout_parameters sprout_export user32 gdi32 comctl32 shell32 ole32 oleaut32)
   set_target_properties(reaper_sprout PROPERTIES
     PREFIX ""
     SUFFIX ".dll"

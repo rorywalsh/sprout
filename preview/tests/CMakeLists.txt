@@ -4,6 +4,8 @@ target_compile_features(sprout_preview_tests PRIVATE cxx_std_20)
 target_compile_definitions(sprout_preview_tests PRIVATE
   SPROUT_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../conformance/fixtures/segment-jump"
   SPROUT_MUSIC_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../conformance/fixtures/music-stems"
+  SPROUT_PLAYLIST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../conformance/fixtures/action-round-robin"
+  SPROUT_CONCURRENT_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../conformance/fixtures/action-concurrent"
 )
 
 add_test(NAME sprout_preview_runtime COMMAND sprout_preview_tests)
@@ -48,3 +50,17 @@ target_compile_definitions(sprout_provider_registry_tests PRIVATE
 )
 
 add_test(NAME sprout_provider_registry COMMAND sprout_provider_registry_tests)
+
+# ---------------------------------------------------------------------------
+# Provider FX + runtime parameters in the preview engine (T100)
+# ---------------------------------------------------------------------------
+
+add_executable(sprout_preview_fx_tests preview_fx_tests.cpp)
+target_link_libraries(sprout_preview_fx_tests PRIVATE sprout_preview_core)
+target_compile_features(sprout_preview_fx_tests PRIVATE cxx_std_20)
+add_dependencies(sprout_preview_fx_tests sprout_test_provider)
+target_compile_definitions(sprout_preview_fx_tests PRIVATE
+  SPROUT_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../conformance/fixtures/segment-jump"
+  SPROUT_TEST_PROVIDER_LIBRARY="$<TARGET_FILE:sprout_test_provider>"
+)
+add_test(NAME sprout_preview_fx COMMAND sprout_preview_fx_tests)

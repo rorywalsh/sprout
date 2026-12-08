@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <iomanip>
 #include <set>
@@ -217,6 +218,27 @@ std::string serialiseFxChain(const std::vector<FxSpec>& fx) {
     }
   }
   return text;
+}
+
+std::string repairMissingFxIds(const std::string& spec) {
+  std::string repaired;
+  std::size_t index = 0;
+  for (const std::string& token : splitPreserve(spec, ';')) {
+    if (!repaired.empty()) repaired.push_back(';');
+    if (token.size() > 1 && token.front() == '|') {
+      std::uint64_t hash = 1469598103934665603ULL;
+      for (const unsigned char character : token) {
+        hash ^= character;
+        hash *= 1099511628211ULL;
+      }
+      std::ostringstream id;
+      id << "fx_recovered_" << std::hex << hash << '_' << index;
+      repaired += id.str();
+    }
+    repaired += token;
+    index += 1;
+  }
+  return repaired;
 }
 
 bool isValidVendorSlug(const std::string& value) {

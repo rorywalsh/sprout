@@ -171,6 +171,11 @@ plugin paths or opaque state (`EXP-32`). Custom engine effects live under `exten
 with a stable provider id and public parameters (`EXP-33`); a provider may implement the effect
 directly or approximate a standard type, but the runtime contract is the extension payload.
 
+Bank FX are **runtime FX**: each event/group processor must be targeted by at least one event-scoped
+parameter (`EXP-38`). Fixed processing belongs in layer/track/item FX and is baked; an unparameterised
+bank FX is an export warning. Fixed bus dynamics that must run after summing are the explicit
+exception and need a visible engine-FX choice (`EXP-39`).
+
 Each `extensions.<vendor>.fx` entry is `{ "id", "provider", "bypass"?, "params" }`: `provider` is a
 stable id (for example `acme.tape`) and `params` holds only declared public values, normalized 0–1.
 Never serialise a plugin path, VST/CLAP identifier or raw state chunk, and never load a provider that

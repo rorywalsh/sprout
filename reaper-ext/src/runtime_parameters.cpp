@@ -16,6 +16,7 @@
 #include "menu_picker.h"
 #include "metadata/metadata.h"
 #include "parameters/targets.h"
+#include "properties_ui.h"
 #include "providers/provider_catalog.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
@@ -77,11 +78,13 @@ struct Context {
   const layout::LayoutBank* bank = nullptr;
   const layout::LayoutEvent* event = nullptr;
   const layout::LayoutGroup* group = nullptr;
+  MediaTrack* selectionTrack = nullptr;
   providers::Catalog catalog;
 };
 
 Context loadContext(MediaTrack* track) {
   Context context;
+  context.selectionTrack = track;
   context.layout =
       std::make_unique<layout::ProjectLayout>(detectReaperLayout());
   const int index = trackIndexOf(track);
@@ -105,6 +108,19 @@ Context loadContext(MediaTrack* track) {
 
   context.catalog = providers::scan(providers::defaultDirectories());
   return context;
+}
+
+MediaTrack* fxOwnerTrack(const Context& context) {
+  int trackIndex = -1;
+  if (context.group != nullptr) {
+    trackIndex = context.group->trackIndex;
+  } else if (context.event != nullptr) {
+    trackIndex = context.event->trackIndex;
+  }
+  if (trackIndex < 0 || CountTracks == nullptr || GetTrack == nullptr) {
+    return nullptr;
+  }
+  return GetTrack(nullptr, trackIndex);
 }
 
 std::vector<metadata::ParameterSpec> readParameters(MediaTrack* track,
@@ -403,10 +419,11 @@ bool duplicateTarget(const metadata::ParameterSpec& candidate,
   return false;
 }
 
-bool addWizard(const Context& context,
+bool addWizard(Context& context,
                const exporter::ValidationTarget& target,
                const std::vector<metadata::ParameterSpec>& existing,
-               metadata::ParameterSpec& parameter) {
+               metadata::ParameterSpec& parameter, int depth = 0) {
+  if (depth > 4) return false;
   std::vector<parameters::InstanceOption> options;
   if (context.event != nullptr) {
     options = parameters::eventInstances(*context.event, context.catalog);
@@ -431,6 +448,18 @@ bool addWizard(const Context& context,
                      }),
       options.end());
 
+  if (context.event != nullptr && fxOwnerTrack(context) != nullptr) {
+    parameters::InstanceOption addStandard;
+    addStandard.kind = parameters::InstanceKind::AddStandardFx;
+    addStandard.label = "＋ Add standard FX...";
+    options.insert(options.begin(), std::move(addStandard));
+
+    parameters::InstanceOption addProvider;
+    addProvider.kind = parameters::InstanceKind::AddProviderFx;
+    addProvider.label = "＋ Add provider FX...";
+    options.insert(options.begin() + 1, std::move(addProvider));
+  }
+
   if (options.empty()) {
     ShowMessageBox("Sprout: no targets in this bank are supported by the "
                    "runtime profile.",
@@ -441,6 +470,28 @@ bool addWizard(const Context& context,
   std::size_t instanceIndex = 0;
   if (!chooseInstance(options, instanceIndex)) return false;
   const parameters::InstanceOption instance = options[instanceIndex];
+
+  if (instance.kind == parameters::InstanceKind::AddStandardFx ||
+      instance.kind == parameters::InstanceKind::AddProviderFx) {
+    MediaTrack* owner = fxOwnerTrack(context);
+    if (owner == nullptr) {
+      ShowMessageBox("Sprout: cannot find the event or group folder.", kTitle, 0);
+      return false;
+    }
+    const properties_ui::Result result =
+        instance.kind == parameters::InstanceKind::AddStandardFx
+            ? properties_ui::editBankFx(owner)
+            : properties_ui::editExtensionFx(owner);
+    if (!result.ok) {
+      if (!result.message.empty()) {
+        ShowMessageBox(result.message.c_str(), kTitle, 0);
+      }
+      return false;
+    }
+    MediaTrack* selection = context.selectionTrack;
+    context = loadContext(selection);
+    return addWizard(context, target, existing, parameter, depth + 1);
+  }
 
   parameter = metadata::ParameterSpec{};
   parameter.hasTarget = true;

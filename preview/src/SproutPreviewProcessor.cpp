@@ -65,6 +65,7 @@ SproutPreviewProcessor::SproutPreviewProcessor() : Processor() {
   addAudioPortsConfig("Stereo", "2", "2");
   setEditorSize(620, 520);
   setEditorBackgroundColour("#1f2428");
+  engine_.setProviderRegistry(&providerRegistry_);
 
   // Sessions written before this instance was created are loaded without
   // starting playback; only later writes (an explicit REAPER preview) play.
@@ -85,8 +86,8 @@ void SproutPreviewProcessor::process(float** /*inputs*/, float** outputs,
 
 void SproutPreviewProcessor::prepareToPlay(double sampleRate,
                                            uint32_t /*minFrameCount*/,
-                                           uint32_t /*maxFrameCount*/) {
-  engine_.prepare(sampleRate);
+                                           uint32_t maxFrameCount) {
+  engine_.prepare(sampleRate, maxFrameCount);
 }
 
 void SproutPreviewProcessor::setParameter(int /*paramId*/, double /*value*/) {}
@@ -280,6 +281,16 @@ void SproutPreviewProcessor::onMessageFromWebView(
   if (command == "jump") {
     engine_.jump(message.value("segment", ""));
     sendStatus("Jump");
+    return;
+  }
+  if (command == "parameter") {
+    const std::string name = message.value("name", "");
+    const double value = message.value("value", 0.0);
+    if (!engine_.setParameter(name, static_cast<float>(value))) {
+      sendStatus("Parameter not available: " + name);
+    } else {
+      sendStatus();
+    }
     return;
   }
   if (command == "status") {

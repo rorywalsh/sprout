@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "name": "Sprout Preview",
+  "name": "Sprout Player",
   "kind": "preview",
   "codecs": ["wav", "ogg"],
   "standardFx": ["gain", "lowpass"],

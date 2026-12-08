@@ -11,7 +11,7 @@ struct Result {
 
 /**
  * Write the current project/event as a preview bank and session file, then
- * insert or focus the SproutPreview plugin. The plugin watches the session file.
+ * insert or focus the Sprout Player plugin. The plugin watches the session file.
  */
 Result previewInPlugin();
 

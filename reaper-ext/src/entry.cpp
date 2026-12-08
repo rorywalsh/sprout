@@ -60,7 +60,17 @@ bool menuHasCommand(HMENU menu, int command) {
 }
 
 void logLine(const char* text) {
-  if (ShowConsoleMsg != nullptr) ShowConsoleMsg(text);
+  if (ShowConsoleMsg == nullptr || text == nullptr) return;
+  // Append without forcing the ReaScript console open. The log is still
+  // buffered, and the user can open View -> Console when they want to read it.
+  const std::string message = std::string("!SHOW:") + text;
+  ShowConsoleMsg(message.c_str());
+}
+
+/** Append and make sure the console is visible. For explicit diagnostics only. */
+void logLineAndShow(const char* text) {
+  if (ShowConsoleMsg == nullptr || text == nullptr) return;
+  ShowConsoleMsg(text);
 }
 
 void logResult(const sprout::authoring::CreationResult& result) {
@@ -68,9 +78,10 @@ void logResult(const sprout::authoring::CreationResult& result) {
 }
 
 void inspectLayout() {
-  logLine(sprout::describeProjectTracks().c_str());
+  // This command exists to dump layout details, so surface the console.
+  logLineAndShow(sprout::describeProjectTracks().c_str());
   const std::string text = sprout::layout::describeLayout(sprout::detectReaperLayout());
-  logLine(text.c_str());
+  logLineAndShow(text.c_str());
 }
 
 void insertMenuItem(HMENU handle, int offset, const MenuItem& item) {
@@ -84,7 +95,7 @@ void populateTrackMenu(HMENU handle) {
 
   if (sprout::inspector::isPlaylistLayer(track)) {
     items.push_back(
-        {&g_playlist_properties_command, "Sprout: Playlist properties..."});
+        {&g_playlist_properties_command, "Sprout: Variation pool..."});
   }
   if (sprout::inspector::isScatterLayer(track)) {
     items.push_back({&g_scatter_properties_command, "Sprout: Scatter properties..."});
@@ -97,8 +108,8 @@ void populateTrackMenu(HMENU handle) {
     items.push_back({&g_bank_properties_command, "Sprout: Bank properties..."});
   }
   if (sprout::inspector::isBankFxHost(track)) {
-    items.push_back({&g_bank_fx_command, "Sprout: Standard FX..."});
-    items.push_back({&g_extension_fx_command, "Sprout: Provider FX..."});
+    items.push_back({&g_bank_fx_command, "Sprout: Event/Group FX (standard)..."});
+    items.push_back({&g_extension_fx_command, "Sprout: Event/Group FX (provider)..."});
   }
   if (sprout::inspector::isRuntimeParameterHost(track)) {
     items.push_back({&g_runtime_params_command,
@@ -133,28 +144,30 @@ void menuHook(const char* menu_id, void* menu, int flag) {
 
   if (std::strcmp(menu_id, "Main extensions") != 0) return;
 
-  const MenuItem items[] = {
+  std::vector<MenuItem> items = {
       {&g_show_command, "Sprout: Show browser"},
       {&g_inspect_command, "Sprout: Inspect layout"},
-      {&g_create_bank_command, "Sprout: Create bank"},
       {&g_bank_properties_command, "Sprout: Bank properties..."},
-      {&g_bank_fx_command, "Sprout: Standard FX..."},
-      {&g_extension_fx_command, "Sprout: Provider FX..."},
+  };
+  if (sprout::inspector::isBankFxHost(sprout::inspector::activeTrack())) {
+    items.push_back({&g_bank_fx_command, "Sprout: Event/Group FX (standard)..."});
+    items.push_back({&g_extension_fx_command, "Sprout: Event/Group FX (provider)..."});
+  }
+  const std::vector<MenuItem> remaining = {
       {&g_runtime_params_command, "Sprout: Runtime parameters..."},
       {&g_target_capabilities_command, "Sprout: Runtime profile..."},
-      {&g_create_action_command, "Sprout: Create action event"},
-      {&g_create_timeline_command, "Sprout: Create timeline event"},
       {&g_assign_segment_command, "Sprout: Assign selected region as segment"},
       {&g_toggle_loop_command, "Sprout: Toggle segment loop"},
       {&g_set_start_command, "Sprout: Set start segment"},
       {&g_clear_segment_command, "Sprout: Clear segment"},
       {&g_prepare_ids_command, "Sprout: Prepare stable IDs"},
-      {&g_playlist_properties_command, "Sprout: Playlist properties..."},
+      {&g_playlist_properties_command, "Sprout: Variation pool..."},
       {&g_scatter_properties_command, "Sprout: Scatter properties..."},
       {&g_render_bank_command, "Sprout: Render bank to staging"},
       {&g_export_banks_command, "Sprout: Export banks..."},
       {&g_preview_player_command, "Sprout: Preview in Sprout Player"},
   };
+  items.insert(items.end(), remaining.begin(), remaining.end());
 
   int offset = 0;
   bool added = false;
@@ -170,11 +183,31 @@ void menuHook(const char* menu_id, void* menu, int flag) {
   if (flag == 0 && added) logLine("Sprout: extensions menu populated.\n");
 }
 
+int commandHook(int command, int flag);
+
+void dispatchWorkspaceCommand(const char* name) {
+  int id = 0;
+  if (std::strcmp(name, "inspect") == 0) id = g_inspect_command;
+  else if (std::strcmp(name, "prepareIds") == 0) id = g_prepare_ids_command;
+  else if (std::strcmp(name, "createBank") == 0) id = g_create_bank_command;
+  else if (std::strcmp(name, "createAction") == 0) id = g_create_action_command;
+  else if (std::strcmp(name, "createTimeline") == 0) id = g_create_timeline_command;
+  else if (std::strcmp(name, "runtimeParameters") == 0) id = g_runtime_params_command;
+  else if (std::strcmp(name, "standardFx") == 0) id = g_bank_fx_command;
+  else if (std::strcmp(name, "providerFx") == 0) id = g_extension_fx_command;
+  else if (std::strcmp(name, "playlist") == 0) id = g_playlist_properties_command;
+  else if (std::strcmp(name, "bankProperties") == 0) id = g_bank_properties_command;
+  else if (std::strcmp(name, "profile") == 0) id = g_target_capabilities_command;
+  else if (std::strcmp(name, "preview") == 0) id = g_preview_player_command;
+  else if (std::strcmp(name, "export") == 0) id = g_export_banks_command;
+  if (id != 0) commandHook(id, 0);
+}
+
 int commandHook(int command, int flag) {
   (void)flag;
 
   if (command == g_show_command) {
-    switch (sproutShowBrowser(g_host)) {
+    switch (sproutShowBrowser(g_host, dispatchWorkspaceCommand)) {
       case SproutShowResult::DockedWithEx:
         logLine("Sprout: browser docked (DockWindowAddEx).\n");
         break;
@@ -266,6 +299,16 @@ int commandHook(int command, int flag) {
   }
 
   if (command == g_bank_fx_command) {
+#ifdef _WIN32
+    switch (sproutShowBrowser(g_host, dispatchWorkspaceCommand, "standardFx")) {
+      case SproutShowResult::DockedWithEx:
+      case SproutShowResult::DockedWithLegacy:
+        logLine("Sprout: standard FX opened in the workspace.\n");
+        return 1;
+      default:
+        break;
+    }
+#endif
     MediaTrack* track = sprout::inspector::activeTrack();
     if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
     const sprout::inspector::Result result = sprout::inspector::editBankFx(track);
@@ -283,6 +326,16 @@ int commandHook(int command, int flag) {
   }
 
   if (command == g_runtime_params_command) {
+#ifdef _WIN32
+    switch (sproutShowBrowser(g_host, dispatchWorkspaceCommand, "parameters")) {
+      case SproutShowResult::DockedWithEx:
+      case SproutShowResult::DockedWithLegacy:
+        logLine("Sprout: runtime parameters opened in the workspace.\n");
+        return 1;
+      default:
+        break;
+    }
+#endif
     MediaTrack* track = sprout::inspector::activeTrack();
     if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
     const sprout::inspector::Result result =
@@ -299,6 +352,16 @@ int commandHook(int command, int flag) {
   }
 
   if (command == g_playlist_properties_command) {
+#ifdef _WIN32
+    switch (sproutShowBrowser(g_host, dispatchWorkspaceCommand, "playlist")) {
+      case SproutShowResult::DockedWithEx:
+      case SproutShowResult::DockedWithLegacy:
+        logLine("Sprout: variation pool opened in the workspace.\n");
+        return 1;
+      default:
+        break;
+    }
+#endif
     MediaTrack* track = sprout::inspector::activeTrack();
     if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
     const sprout::inspector::Result result = sprout::inspector::editPlaylist(track);
@@ -375,11 +438,11 @@ void registerActions() {
                  &g_preview_player_command, &preview_player_accelerator);
   registerAction("SPROUT_BANK_PROPERTIES", "Sprout: Bank properties...",
                  &g_bank_properties_command, &bank_properties_accelerator);
-  registerAction("SPROUT_BANK_FX", "Sprout: Standard FX...", &g_bank_fx_command,
+  registerAction("SPROUT_BANK_FX", "Sprout: Event/Group FX (standard)...", &g_bank_fx_command,
                  &bank_fx_accelerator);
-  registerAction("SPROUT_EXTENSION_FX", "Sprout: Provider FX...",
+  registerAction("SPROUT_EXTENSION_FX", "Sprout: Event/Group FX (provider)...",
                  &g_extension_fx_command, &extension_fx_accelerator);
-  registerAction("SPROUT_PLAYLIST_PROPERTIES", "Sprout: Playlist properties...",
+  registerAction("SPROUT_PLAYLIST_PROPERTIES", "Sprout: Variation pool...",
                  &g_playlist_properties_command, &playlist_properties_accelerator);
   registerAction("SPROUT_SCATTER_PROPERTIES", "Sprout: Scatter properties...",
                  &g_scatter_properties_command, &scatter_properties_accelerator);

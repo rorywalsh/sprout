@@ -89,7 +89,8 @@ Explicitly out of scope. Each is either deferred or belongs to a different layer
 | **Instance** | One independent run of an event: its own transport, parameter values, voice and FX state. |
 | **Voice** | One concurrently sounding copy of an event instance. An instance may hold several voices during a crossfade or when `maxVoices > 1`. |
 | **Layer** | A concurrently mixed component of an event (e.g. "boot heel" under "gravel scatter"). |
-| **Playlist** | A layer's pool of interchangeable variations plus the rule for choosing among them. |
+| **Playlist** | The bank-level name for a variation pool: a layer's pool of interchangeable variations plus the rule for choosing among them. |
+| **Variation pool** | The designer-facing name for a `playlist` layer. A trigger plays one variation (or all of them in `concurrent` mode). |
 | **Variation** | One audio item inside a playlist or a scatter pool. |
 | **Scatter** | A layer mode that spawns variations over time while the playhead is inside the layer's span, with per-spawn timing and pan/gain/pitch randomisation. |
 | **Generator source** | A layer mode whose audio is produced at runtime by a registered provider (for example a procedural animal call) instead of a stored file. |
@@ -203,7 +204,8 @@ Three layers, strictly separated:
 | PLA-9 | Cooldown is **best effort**: items inside their cooldown window are excluded from selection for `random`, `shuffle` and `round_robin`; `round_robin` skips them and advances its cursor. If every candidate is cooling down, cooldown is ignored, the normal mode decides, and an observation is logged. |
 | PLA-10 | Cooldown subsumes `avoidImmediateRepeat` when both are set; designers do not need both. Setting a cooldown on a single-item playlist makes repeated triggers deterministic but still spaced, never silent. |
 
-**Scatter (`SCT-*`).** A playlist chooses one variation per trigger, like a multi-instrument. A
+**Scatter (`SCT-*`).** A variation pool (the `playlist` layer mode) chooses one variation per
+trigger, like a multi-instrument. A
 **scatter** keeps emitting variations while the playhead is inside its span, and its spawns overlap:
 think rain, crickets, crowd chatter, distant impacts. It is the one layer mode whose content cannot be
 represented by REAPER's linear playback, because the spawns do not exist until the runtime generates
@@ -389,7 +391,7 @@ flowchart LR
 | EXP-13 | Export never writes into a bank directory that contains a previous Sprout bundle unless the designer confirms replacement, and never deletes unrelated files in the destination. |
 | EXP-14 | The export report records tool version, destination, audio format, per-bank event/layer/variation counts, voice budget, size, duplicate savings, every validation warning, and set totals across banks. This is the only place provenance is kept (BANK-3). |
 | EXP-15 | The extension previews events. Preview is a **tool feature only**: it adds no fields to the bank and stores no state in it. The bank never describes how a preview should look or sound. |
-| EXP-16 | Preview is delivered by the optional standalone **Sprout Preview plugin**, which owns its own audio callback and loads a bundle or a preview session written by the extension. Export, validation and bank loading must never require the plugin to be installed or running. |
+| EXP-16 | Preview is delivered by the optional standalone **Sprout Player plugin**, which owns its own audio callback and loads a bundle or a preview session written by the extension. Export, validation and bank loading must never require the plugin to be installed or running. |
 | EXP-17 | The preview engine must not introduce a second interpretation of the format. It exercises the same rules as export (segments, loops, jumps, layer timing, playlist selection) and can emit an observation log for debugging. Where preview and export disagree, the exported bundle is authoritative and the disagreement is a bug. |
 | EXP-18 | Preview reproduces standard FX and custom effects through a versioned, hash-pinned provider registry: built-in standard implementations, registered stock/JSFX/Cabbage mappings, and native effect providers. The preview reports the provider, fidelity (exact, approximate or unsupported) and tolerances. Arbitrary VST/CLAP plugins are never loaded. A preview is not a substitute for conformance. |
 | EXP-19 | Preview leaves no residue. It does not modify the authored project or the bank; the extension writes an atomic session file and the plugin opens it. Provider packages are loaded at plugin instantiation, not hot-reloaded. |
@@ -411,6 +413,8 @@ flowchart LR
 | EXP-35 | Export may emit a sibling `requirements.json` listing the standard FX types and provider ids/versions/hashes the banks require. A target capability manifest can be selected to validate those requirements; without a selected target, export still succeeds and reports unresolved capabilities as warnings. Export never requires the preview plugin. |
 | EXP-36 | Generator layers export their provider descriptor, parameter values and seed policy, never a library path or binary (SRC-6). A runtime without the provider reports the layer unsupported; export itself does not run the provider. |
 | EXP-37 | Standard FX are an optional profile (FX-7). Export must not assume a target runtime implements any standard type, and a bank with no FX must export and load without a standard-FX or provider dependency. |
+| EXP-38 | Bank FX are **runtime FX**: every standard or provider processor on an event/group must be targeted by at least one event-scoped parameter. A processor with no parameter target is an export warning (an error in strict mode): fixed processing belongs in layer/track/item FX and is baked. An explicit advanced “fixed engine FX” mode may exist later, but it must be visible in the editor and preview, never implicit. |
+| EXP-39 | Runtime parameters are the primary authoring path for bank FX: adding a standard or provider processor prompts to expose at least one parameter. Fixed linear processing on layers can be baked with normal REAPER FX; fixed bus dynamics that must run after summing are the explicit exception and require a visible engine-FX choice. |
 
 ### 6.11 Extension namespace (`EXT-*`)
 
@@ -592,7 +596,7 @@ v1; §9's phase table maps them to milestones.
 
 **Preview (plugin)**
 
-- **AC-37** Given an action event, when previewed in the Sprout Preview plugin, then its layers play once
+- **AC-37** Given an action event, when previewed in the Sprout Player plugin, then its layers play once
   and the REAPER project's transport, mute, solo and selection state are unchanged.
 - **AC-38** Given a timeline event with segments, when previewing and the designer jumps to another
   segment, then the plugin moves to that segment and logs the same jump the exported bank would
@@ -649,7 +653,7 @@ v1; §9's phase table maps them to milestones.
 | P4 | Conformance fixtures + CI | CON-1 … CON-4, AC-6 |
 | P5 | Designer and implementer documentation | DOC-*, NFR-1 … NFR-8 |
 | P6 | REAPER front-end: authoring, multi-bank export and preview handoff | EXP-*, AC-32 … AC-40, AC-46 … AC-55 |
-| P6b | Sprout Preview plugin and provider host: FX, parameters, source providers | EXP-16 … EXP-24, PRV-*, SRC-* |
+| P6b | Sprout Player plugin and provider host: FX, parameters, source providers | EXP-16 … EXP-24, PRV-*, SRC-* |
 | P7 | CsoundUnity adapter (outside this spec's v1 gate) | G2 evidence |
 
 ## 10. Decisions
@@ -700,7 +704,7 @@ predictably or explained to a designer.
 | Q18 | Does each segment need its own fade in/out? | No. Jump crossfade, an event-level default and a click-safe edge fade cover boundaries; per-segment shaping uses a gain envelope. Segments carry no fade fields (SEG-4, SEG-5, EVT-11, EVT-12). | **Resolved** | — |
 | Q19 | When every variation is cooling down, refuse or ignore? | Ignore the cooldown, play normally, log the override (PLA-9, AC-17). | **Resolved** | — |
 | Q20 | Does zip bundle packaging ship? | Not in v1. Archive packaging and audio compression are separate features; audio compression is in v1, zip is deferred. | **Resolved** | — |
-| Q21 | How does preview make sound inside REAPER, given that an extension cannot inject audio into the signal path? | **Superseded by Q28.** Preview moved out of the REAPER extension into the standalone Sprout Preview plugin, which owns its audio callback. | **Resolved** | — |
+| Q21 | How does preview make sound inside REAPER, given that an extension cannot inject audio into the signal path? | **Superseded by Q28.** Preview moved out of the REAPER extension into the standalone Sprout Player plugin, which owns its audio callback. | **Resolved** | — |
 | Q22 | Bank FX are not in REAPER's graph, so preview cannot render them exactly. What is acceptable? | **Superseded by Q28.** Preview resolves standard FX and custom effects through the provider registry and reports exact/approximate/unsupported. | **Resolved** | — |
 | Q23 | Does scatter need FMOD-style 3D position randomisation? | **No.** 3D is out of v1; engines spatialise sounds natively, and the adapter attaches spatialisation per spawn (SCT-7). The bank carries no position data. | **Resolved** | — |
 | Q24 | Is scatter a v1.0.0 layer mode or a v1.1 addition? | **v1.0.0.** A third layer variant reusing playlist items, selection state and parameters, and the case that forces preview to be more than linear playback. | **Resolved** | — |
@@ -733,7 +737,7 @@ the front-end must be native even though playback itself lives in the separate p
 
 ### 10.4 Q28 — preview is the standalone plugin with provider parity
 
-Preview is a **separate, optional runtime** (the Sprout Preview plugin), not REAPER's transport and not
+Preview is a **separate, optional runtime** (the Sprout Player plugin), not REAPER's transport and not
 a required part of export. The bank remains engine-agnostic; provider packages are the seam that lets
 preview and a game engine run the same DSP.
 

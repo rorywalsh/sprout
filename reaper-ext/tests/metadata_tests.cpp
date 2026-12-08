@@ -273,6 +273,21 @@ void testFxChainRoundTrip() {
       "fx_bad|notatype|0|cutoffHz=800;fx_nonumber|gain|0|gainDb=nope", fx, issues));
   CHECK(contains(issues, "unknown type"));
   CHECK(contains(issues, "is not a number"));
+
+  // Recover a chain written by an older build that lost the FX id.
+  const std::string broken = "|lowpass|0|cutoffHz=800";
+  fx.clear();
+  issues.clear();
+  CHECK(!sprout::metadata::parseFxChain(broken, fx, issues));
+  const std::string repaired = sprout::metadata::repairMissingFxIds(broken);
+  CHECK(repaired != broken);
+  CHECK(repaired.front() != '|');
+  fx.clear();
+  issues.clear();
+  CHECK(sprout::metadata::parseFxChain(repaired, fx, issues));
+  CHECK(issues.empty());
+  CHECK(fx.size() == 1);
+  CHECK(fx[0].type == "lowpass");
 }
 
 void testParameterRoundTrip() {

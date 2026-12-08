@@ -1,6 +1,6 @@
 # Sprout provider SDK
 
-Native effect and source providers for the Sprout Preview plugin and game adapters. The SDK is
+Native effect and source providers for the Sprout Player plugin and game adapters. The SDK is
 deliberately small: a C ABI, a manifest format, and an optional C++ helper. It has no dependency on
 Lattice, REAPER or the preview plugin.
 
@@ -14,6 +14,7 @@ declared public parameter values (`spec.md` PRV-1…PRV-8).
 | `include/sprout/provider.h` | Canonical C ABI |
 | `include/sprout/provider.hpp` | Optional C++ base class and export macros |
 | `examples/gain-effect/` | Stereo insert effect |
+| `examples/multi-filter/` | Two-stage high-pass + low-pass stereo filter |
 | `examples/donkey-source/` | One-shot procedural source |
 | `tests/host_harness.cpp` | ABI, lifecycle and determinism checks |
 
@@ -77,6 +78,17 @@ finished. Build the provider with `SPROUT_PROVIDER_BUILD` so the Windows DLL exp
 A provider package contains `provider.json` (validated by `schema/provider.schema.json`), the binaries
 for each platform, and a content hash per binary. The local registry owns that package; the bank never
 does. See `docs/implementer-guide.md` and `schema/examples/providers/`.
+
+The SDK examples can be packaged and installed into the per-user provider registry:
+
+```sh
+pnpm providers:install
+```
+
+This writes `sprout.example.gain`, `sprout.example.multi_filter` and `sprout.example.donkey`
+into `%APPDATA%\Sprout\providers` on Windows (or the equivalent per-user directory on macOS/Linux),
+with manifests generated from the actual built binary hashes. Restart REAPER/reinstantiate the
+preview plugin after installing new providers; v1 has no hot reload.
 
 ## v1 limits
 

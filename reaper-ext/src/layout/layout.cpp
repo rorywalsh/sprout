@@ -219,10 +219,24 @@ std::vector<LayoutFx> parseFxSpec(const std::string& spec, const std::string& co
                                   ProjectLayout& layout) {
   std::vector<LayoutFx> fx;
   std::vector<metadata::Issue> issues;
-  if (!metadata::parseFxChain(spec, fx, issues)) {
-    for (const auto& issue : issues) {
-      layout.errors.push_back(context + ": " + issue.message);
+  if (metadata::parseFxChain(spec, fx, issues)) return fx;
+
+  // Recover projects written before the add-FX id bug. The preview can keep
+  // running; opening the FX editor persists the recovered chain.
+  const std::string repaired = metadata::repairMissingFxIds(spec);
+  if (repaired != spec) {
+    std::vector<LayoutFx> repairedFx;
+    std::vector<metadata::Issue> repairedIssues;
+    if (metadata::parseFxChain(repaired, repairedFx, repairedIssues)) {
+      layout.warnings.push_back(context +
+                                ": recovered missing FX ids; open the FX editor "
+                                "to save them");
+      return repairedFx;
     }
+  }
+
+  for (const auto& issue : issues) {
+    layout.errors.push_back(context + ": " + issue.message);
   }
   return fx;
 }
@@ -612,6 +626,8 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         LayoutGroup parsed;
         parsed.name = entry.name;
         parsed.id = entry.groupId;
+        parsed.gainDb = entry.gainDb;
+        parsed.pan = entry.pan;
         parsed.trackIndex = static_cast<int>(child);
         if (parsed.id.empty()) {
           layout.warnings.push_back("group \"" + entry.name +

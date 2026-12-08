@@ -30,6 +30,7 @@ option(SPROUT_PROVIDER_BUILD_TESTS "Build the SDK host harness" ON)
 
 if(SPROUT_PROVIDER_BUILD_EXAMPLES)
   add_subdirectory(examples/gain-effect)
+  add_subdirectory(examples/multi-filter)
   add_subdirectory(examples/donkey-source)
 endif()
 

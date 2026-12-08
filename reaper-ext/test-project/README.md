@@ -23,6 +23,9 @@ IDs, so the whole session previews and exports without a **Prepare stable IDs** 
 this project is to feel how the workspace and event navigation should behave when the session
 contains many events.
 
+`Scatter Drips` is authoring/export only for now: the Sprout Player preview does not render scatter
+scheduling yet (T099). Playlists, action events and timeline segments do preview.
+
 ## `sprout-layout.rpp` — variations in lanes
 
 A playlist layer with three fixed lanes:

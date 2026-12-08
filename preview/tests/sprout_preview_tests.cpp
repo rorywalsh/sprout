@@ -190,6 +190,78 @@ int main() {
     CHECK(!cooldownEngine.statusJson().value("triggerRejected", true));
   }
 
+  // Scatter layers spawn pool items across the layer span instead of playing
+  // one variation per trigger. The schedule is deterministic for a given event
+  // and layer, so two engines started together produce identical output.
+  std::shared_ptr<sprout::preview::BankAudio> scatter;
+  error.clear();
+  CHECK(sprout::preview::loadBankAudio(SPROUT_SCATTER_FIXTURE_DIR, scatter,
+                                       error));
+  CHECK(error.empty());
+  if (scatter != nullptr) {
+    CHECK(scatter->layers.size() == 1);
+    CHECK(scatter->layers[0].scatter);
+    CHECK(scatter->layers[0].variations.size() == 3);
+    CHECK(std::fabs(scatter->layers[0].scatterDuration - 2.0) < 1e-9);
+    CHECK(std::fabs(scatter->layers[0].scatterSpawnRate - 8.0) < 1e-9);
+
+    sprout::preview::PreviewEngine scatterEngine;
+    scatterEngine.prepare(48000);
+    CHECK(scatterEngine.loadBundle(SPROUT_SCATTER_FIXTURE_DIR, error));
+    CHECK(error.empty());
+
+    sprout::preview::PreviewEngine scatterTwin;
+    scatterTwin.prepare(48000);
+    CHECK(scatterTwin.loadBundle(SPROUT_SCATTER_FIXTURE_DIR, error));
+
+    float scatterLeft[256] = {};
+    float scatterRight[256] = {};
+    float scatterTwinLeft[256] = {};
+    float scatterTwinRight[256] = {};
+    float* scatterOutputs[2] = {scatterLeft, scatterRight};
+    float* scatterTwinOutputs[2] = {scatterTwinLeft, scatterTwinRight};
+
+    scatterEngine.start();
+    scatterTwin.start();
+    // Before the first spawn interval elapses the layer is silent.
+    scatterEngine.render(scatterOutputs, 256);
+    scatterTwin.render(scatterTwinOutputs, 256);
+    CHECK(peak(scatterLeft, 256) < 0.0001f);
+
+    float scatterPeak = 0;
+    bool deterministic = true;
+    for (int block = 0; block < 40; block += 1) {
+      scatterEngine.render(scatterOutputs, 256);
+      scatterTwin.render(scatterTwinOutputs, 256);
+      scatterPeak = std::max(scatterPeak, peak(scatterLeft, 256));
+      for (int frame = 0; frame < 256; frame += 1) {
+        if (std::fabs(scatterLeft[frame] - scatterTwinLeft[frame]) > 1e-6f ||
+            std::fabs(scatterRight[frame] - scatterTwinRight[frame]) > 1e-6f) {
+          deterministic = false;
+        }
+      }
+    }
+    CHECK(scatterPeak > 0.001f);
+    CHECK(deterministic);
+
+    const auto scatterStatus = scatterEngine.statusJson();
+    CHECK(scatterStatus.contains("variations") &&
+          !scatterStatus["variations"].empty());
+    if (scatterStatus.contains("variations") &&
+        !scatterStatus["variations"].empty()) {
+      const auto& entry = scatterStatus["variations"][0];
+      CHECK(entry.value("mode", "") == "scatter");
+      CHECK(entry.contains("items") && entry["items"].is_array() &&
+            !entry["items"].empty());
+    }
+
+    // Action scatter ends at the layer span (2 s).
+    for (int block = 0; block < 400; block += 1) {
+      scatterEngine.render(scatterOutputs, 256);
+    }
+    CHECK(peak(scatterLeft, 256) < 0.0001f);
+  }
+
   std::shared_ptr<sprout::preview::BankAudio> concurrent;
   error.clear();
   CHECK(sprout::preview::loadBankAudio(SPROUT_CONCURRENT_FIXTURE_DIR, concurrent,

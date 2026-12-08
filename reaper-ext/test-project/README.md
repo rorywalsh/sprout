@@ -23,8 +23,9 @@ IDs, so the whole session previews and exports without a **Prepare stable IDs** 
 this project is to feel how the workspace and event navigation should behave when the session
 contains many events.
 
-`Scatter Drips` is authoring/export only for now: the Sprout Player preview does not render scatter
-scheduling yet (T099). Playlists, action events and timeline segments do preview.
+`Scatter Drips` previews in the Sprout Player: the pool items spawn across the looping 0–8 s region
+at the track's scatter rate. The three pool items are laid out at 0 s, 1 s and 2 s so their
+boundaries are visible in REAPER; their timeline positions do not affect scatter scheduling.
 
 ## `sprout-layout.rpp` — variations in lanes
 
@@ -176,7 +177,7 @@ Use **Sprout: Event properties...** to set the event's retrigger cooldown. Chang
 
 ```
 Scatter Bank              bank folder
-  Ambience                event folder (timeline)
+  Scatter Drips           event folder (timeline)
     Drips                 scatter layer
 ```
 

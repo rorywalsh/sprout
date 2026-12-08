@@ -143,6 +143,76 @@ void actionBankKeepsPlaylistItems() {
   CHECK(contains(json, "\"id\":\"var_b\",\"audio\":\"b.wav\",\"weight\":1"));
 }
 
+void previewBankWritesScatterLayers() {
+  LayoutBank bank;
+  bank.id = "bank_scatter";
+  bank.name = "Scatter Bank";
+
+  LayoutEvent event;
+  event.id = "evt_scatter";
+  event.name = "Scatter";
+  event.type = "timeline";
+  event.startSegmentId = "seg_loop";
+  event.segments.push_back({"seg_loop", "Loop", "region", 0, 8, true});
+
+  LayoutLayer layer;
+  layer.id = "lyr_drips";
+  layer.name = "Drips";
+  layer.mode = "scatter";
+  layer.scatterRate = 4;
+  layer.scatterRateRandom = 0.25;
+  layer.scatterMaxConcurrent = 6;
+  layer.scatterPanSpread = 0.5;
+  layer.scatterGainRandomDb = 3;
+  layer.scatterPitchRandomSemitones = 0.2;
+  layer.scatterAvoidRepeat = true;
+  layer.variations.push_back(variation("var_a", "a.wav", 0, 0, 0.8));
+  layer.variations.push_back(variation("var_b", "b.wav", 1, 0, 0.8));
+  layer.variations.push_back(variation("var_c", "c.wav", 2, 0, 0.8));
+  event.layers.push_back(layer);
+
+  const std::string json =
+      buildBankJson(bank, event, [](const std::string& path) { return path; });
+
+  // Timeline scatter spans the event length, not the item positions.
+  CHECK(contains(json, "\"duration\":8"));
+  CHECK(contains(json, "\"scatter\":{"));
+  CHECK(contains(json, "\"spawnRate\":4"));
+  CHECK(contains(json, "\"spawnRateRandom\":0.25"));
+  CHECK(contains(json, "\"maxConcurrent\":6"));
+  CHECK(contains(json, "\"panSpread\":0.5"));
+  CHECK(contains(json, "\"gainRandomDb\":3"));
+  CHECK(contains(json, "\"pitchRandomSemitones\":0.2"));
+  CHECK(contains(json, "\"items\":["));
+  CHECK(contains(json, "\"id\":\"var_b\",\"audio\":\"b.wav\",\"weight\":1"));
+  CHECK(!contains(json, "\"playlist\""));
+}
+
+void actionScatterSpansPlacedItems() {
+  LayoutBank bank;
+  bank.id = "bank_scatter_action";
+
+  LayoutEvent event;
+  event.id = "evt_scatter_action";
+  event.type = "action";
+
+  LayoutLayer layer;
+  layer.id = "lyr_scatter_action";
+  layer.mode = "scatter";
+  layer.scatterRate = 8;
+  layer.variations.push_back(variation("var_a", "a.wav", 0, 0, 0.8));
+  layer.variations.push_back(variation("var_b", "b.wav", 1, 0, 0.8));
+  layer.variations.push_back(variation("var_c", "c.wav", 2, 0, 0.8));
+  event.layers.push_back(layer);
+
+  const std::string json =
+      buildBankJson(bank, event, [](const std::string& path) { return path; });
+
+  // Action scatter ends with the last placed item: 2 + 0.8.
+  CHECK(contains(json, "\"duration\":2.8"));
+  CHECK(contains(json, "\"scatter\":{"));
+}
+
 void previewBankPreservesGroupsFxAndParameters() {
   LayoutBank bank;
   bank.id = "bank_parity";
@@ -264,6 +334,8 @@ int main() {
   timelineBankNormalisesSegmentTimes();
   timelineBankAppliesPlayrate();
   actionBankKeepsPlaylistItems();
+  previewBankWritesScatterLayers();
+  actionScatterSpansPlacedItems();
   previewBankPreservesGroupsFxAndParameters();
   sessionJsonEscapesWindowsPaths();
 

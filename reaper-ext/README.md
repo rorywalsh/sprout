@@ -448,8 +448,8 @@ Variation pool and Event/Group FX open in the workspace on supported hosts. Scat
 uses the native slider window: drag a trackbar or type an exact value in its number field, then
 **Apply**.
 **Revert** restores the values from when the window opened; **Close** discards changes. Values are
-validated before anything is written and changes go straight to `P_EXT`, ready for the next export or
-for the Sprout Player plugin once its scatter runtime lands (T099).
+validated before anything is written and changes go straight to `P_EXT`, ready for the next export
+or Sprout Player preview.
 
 macOS currently uses the text prompt for the same fields (slider parity is tracked as T077c).
 

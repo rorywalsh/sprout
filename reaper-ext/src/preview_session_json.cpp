@@ -88,8 +88,25 @@ double eventDuration(const layout::LayoutEvent& event, const TimeMap& map) {
   return duration;
 }
 
+/** End of the placed items, used as the scatter span for action events. */
+double eventContentEnd(const layout::LayoutEvent& event, const TimeMap& map) {
+  double end = 0;
+  const auto visit = [&end, &map](const layout::LayoutLayer& layer) {
+    for (const auto& variation : layer.variations) {
+      const double length =
+          variation.length > 0 ? variation.length : variation.sourceLength;
+      end = std::max(end, fileTime(map, variation.position + length));
+    }
+  };
+  for (const auto& layer : event.layers) visit(layer);
+  for (const auto& group : event.groups) {
+    for (const auto& layer : group.layers) visit(layer);
+  }
+  return std::max(0.0, end);
+}
+
 void writeLayer(std::ostringstream& out, const layout::LayoutLayer& layer,
-                const std::string& groupId, bool& first,
+                const std::string& groupId, double span, bool& first,
                 const AudioPathResolver& resolveAudio) {
   if (layer.variations.empty()) return;
   if (!first) out << ',';
@@ -100,19 +117,15 @@ void writeLayer(std::ostringstream& out, const layout::LayoutLayer& layer,
   if (!groupId.empty()) {
     out << ",\"groupId\":" << jsonString(groupId);
   }
+  if (layer.mode == "scatter") {
+    out << ",\"duration\":" << number(span);
+  }
   if (layer.gainDb != 0) {
     out << ",\"gainDb\":" << number(layer.gainDb);
   }
   if (layer.pan != 0) out << ",\"pan\":" << number(layer.pan);
 
-  if (layer.mode == "audio" && layer.variations.size() == 1) {
-    out << ",\"audio\":" << jsonString(resolveAudio(layer.variations.front().audio));
-  } else {
-    out << ",\"playlist\":{\"mode\":"
-        << jsonString(layer.playlistMode.empty() ? "random" : layer.playlistMode)
-        << ",\"avoidImmediateRepeat\":"
-        << (layer.avoidImmediateRepeat ? "true" : "false");
-    out << ",\"items\":[";
+  const auto writeItems = [&out, &layer, &resolveAudio]() {
     for (std::size_t index = 0; index < layer.variations.size(); index += 1) {
       if (index > 0) out << ',';
       const auto& variation = layer.variations[index];
@@ -124,6 +137,38 @@ void writeLayer(std::ostringstream& out, const layout::LayoutLayer& layer,
           << ",\"weight\":" << number(variation.weight);
       out << '}';
     }
+  };
+
+  if (layer.mode == "audio" && layer.variations.size() == 1) {
+    out << ",\"audio\":" << jsonString(resolveAudio(layer.variations.front().audio));
+  } else if (layer.mode == "scatter") {
+    out << ",\"scatter\":{\"spawnRate\":" << number(layer.scatterRate)
+        << ",\"spawnRateRandom\":" << number(layer.scatterRateRandom)
+        << ",\"maxSpawnCount\":" << layer.scatterMaxCount
+        << ",\"maxConcurrent\":" << layer.scatterMaxConcurrent
+        << ",\"avoidImmediateRepeat\":"
+        << (layer.scatterAvoidRepeat ? "true" : "false")
+        << ",\"panSpread\":" << number(layer.scatterPanSpread);
+    if (layer.scatterCooldownSec > 0) {
+      out << ",\"cooldownSec\":" << number(layer.scatterCooldownSec);
+    }
+    if (layer.scatterGainRandomDb > 0) {
+      out << ",\"gainRandomDb\":" << number(layer.scatterGainRandomDb);
+    }
+    if (layer.scatterPitchRandomSemitones > 0) {
+      out << ",\"pitchRandomSemitones\":"
+          << number(layer.scatterPitchRandomSemitones);
+    }
+    out << ",\"items\":[";
+    writeItems();
+    out << "]}";
+  } else {
+    out << ",\"playlist\":{\"mode\":"
+        << jsonString(layer.playlistMode.empty() ? "random" : layer.playlistMode)
+        << ",\"avoidImmediateRepeat\":"
+        << (layer.avoidImmediateRepeat ? "true" : "false");
+    out << ",\"items\":[";
+    writeItems();
     out << "]}";
   }
   out << '}';
@@ -139,6 +184,12 @@ std::string buildBankJson(const layout::LayoutBank& bank,
       exporting::bankParameterSpecs(bank);
   const std::vector<metadata::ParameterSpec> eventParameters =
       exporting::mergedEventParameters(event);
+
+  // A scatter layer needs a finite span. Timeline events use the event length;
+  // action events use the end of the placed items, matching the export.
+  const double span = event.type == "timeline"
+                          ? eventDuration(event, map)
+                          : eventContentEnd(event, map);
 
   std::ostringstream out;
   out << "{\n";
@@ -224,11 +275,11 @@ std::string buildBankJson(const layout::LayoutBank& bank,
   out << "    \"layers\": [";
   bool first = true;
   for (const auto& layer : event.layers) {
-    writeLayer(out, layer, {}, first, resolveAudio);
+    writeLayer(out, layer, {}, span, first, resolveAudio);
   }
   for (const auto& group : event.groups) {
     for (const auto& layer : group.layers) {
-      writeLayer(out, layer, group.id, first, resolveAudio);
+      writeLayer(out, layer, group.id, span, first, resolveAudio);
     }
   }
   out << "]\n";

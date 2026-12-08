@@ -25,13 +25,16 @@ the UI; all audio is rendered natively by the plugin.
 - Closing the editor stops audition playback (unlike a normal insert effect).
 - Variation pools: one variation per trigger (`random`, `shuffle`, `round_robin`)
   or all at once (`concurrent`), with weights and avoid-repeat.
+- Scatter layers: deterministic spawn scheduling across the layer span with rate
+  jitter, max count/concurrency, pan spread, gain/pitch randomisation, cooldown
+  and avoid-repeat; the schedule is regenerated on each loop pass.
 - Event retrigger cooldown: triggers inside the window are ignored and shown as locked.
 - The UI shows which variation each pool selected while auditioning.
 - Webview event list, segment jump buttons, parameter sliders and a log.
 - Provider registry: scans local packages at instantiation, verifies hashes,
   lazily loads referenced libraries and probes the native ABI.
 
-Not yet: MP3 decoding, scatter, generator playback, timeline
+Not yet: MP3 decoding, generator playback, timeline
 envelopes, parameter targets on layers/events/groups, host automation, host
 transport sync, ARA, and a native file picker.
 

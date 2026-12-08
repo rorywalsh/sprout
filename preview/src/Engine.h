@@ -58,6 +58,15 @@ struct ParameterBinding {
   std::shared_ptr<std::atomic<float>> value;
 };
 
+/** One realised scatter spawn inside a layer pass. */
+struct ScatterSpawn {
+  double at = 0;
+  int variation = 0;
+  double pan = 0;
+  double gainDb = 0;
+  double pitchSemitones = 0;
+};
+
 /** One item in a variation pool (the bank's `playlist`). */
 struct AudioVariation {
   std::string id;
@@ -93,7 +102,28 @@ struct AudioLayer {
   bool avoidImmediateRepeat = true;
   std::vector<AudioVariation> variations;
 
+  /** Scatter layer settings (SCT-1…SCT-10). */
+  bool scatter = false;
+  double scatterDuration = 0;
+  double scatterSpawnRate = 4;
+  double scatterSpawnRateRandom = 0.25;
+  int scatterMaxSpawnCount = 0;
+  int scatterMaxConcurrent = 8;
+  bool scatterAvoidRepeat = true;
+  double scatterCooldownSec = 0;
+  double scatterPanSpread = 0.5;
+  double scatterGainRandomDb = 0;
+  double scatterPitchRandomSemitones = 0;
+
   double duration() const {
+    if (scatter) {
+      if (scatterDuration > 0) return scatterDuration;
+      double longest = 0;
+      for (const auto& variation : variations) {
+        longest = std::max(longest, variation.duration());
+      }
+      return longest;
+    }
     if (!variations.empty()) {
       double longest = 0;
       for (const auto& variation : variations) {
@@ -110,6 +140,7 @@ struct AudioLayer {
 
 struct BankAudio {
   std::string name;
+  std::string eventId;
   std::string bundlePath;
   std::string type = "action";
   double cooldownSec = 0;
@@ -178,10 +209,14 @@ class PreviewEngine {
     bool fadingOut = false;
     double fadeElapsed = 0;
     double fadeTotal = 0;
+    int pass = 0;
+    /** Spawn schedule per bank layer for this voice pass. */
+    std::vector<std::vector<ScatterSpawn>> scatter;
   };
 
   void startRequestedVoice(int segmentIndex);
   void startJump(int segmentIndex);
+  void planScatterVoice(Voice& voice, const BankAudio& bank, int segmentIndex);
   std::shared_ptr<const BankAudio> bankSnapshot() const;
   std::shared_ptr<BankRuntime> runtimeSnapshot() const;
 

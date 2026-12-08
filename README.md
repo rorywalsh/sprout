@@ -24,8 +24,8 @@ with authoring, inspection and multi-bank export, and the native provider SDK un
 Sprout Player plugin in `preview/` (CLAP/VST3/AU via Lattice) is now the audition runtime: **Sprout: Preview in Sprout Player** writes
 an atomic session, opens the plugin and auditions the selected event without manual path entry. It
 currently supports WAV and Ogg Vorbis timeline and action events with multi-layer mixing, grouped
-standard/provider FX, runtime parameter sliders and variation-pool selection; scatter, generator
-sources and native conformance are the next milestones (T099–T110, T079). The external designer trial (T081) and the
+standard/provider FX, runtime parameter sliders, variation-pool selection and scatter layers;
+generator sources and native conformance are the next milestones (T108–T110, T079). The external designer trial (T081) and the
 CsoundUnity adapter (P7) remain outstanding.
 `tasks.md` is the source of truth for what exists **and what is next** (follow the first unchecked
 task); `plan.md` §10 gives the milestone exit criteria.

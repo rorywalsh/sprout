@@ -322,8 +322,10 @@ SproutShowResult sproutShowBrowser(const SproutUiHost& host,
     host.dockWindowAddEx(g_window, "Sprout", "sprout-browser-2", true);
     ShowWindow(g_window, SW_SHOW);
     if (host.dockWindowActivate != nullptr) host.dockWindowActivate(g_window);
+#ifdef _WIN32
     resizeWorkspace(g_window);
     SetTimer(g_window, kResizeTimer, 50, nullptr);
+#endif
     SetFocus(g_window);
     logWindow(host, "docked (DockWindowAddEx)");
     return SproutShowResult::DockedWithEx;
@@ -333,8 +335,10 @@ SproutShowResult sproutShowBrowser(const SproutUiHost& host,
     host.dockWindowAdd(g_window, "Sprout", 0, true);
     ShowWindow(g_window, SW_SHOW);
     if (host.dockWindowActivate != nullptr) host.dockWindowActivate(g_window);
+#ifdef _WIN32
     resizeWorkspace(g_window);
     SetTimer(g_window, kResizeTimer, 50, nullptr);
+#endif
     SetFocus(g_window);
     logWindow(host, "docked (DockWindowAdd)");
     return SproutShowResult::DockedWithLegacy;

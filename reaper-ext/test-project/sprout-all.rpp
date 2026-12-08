@@ -483,7 +483,7 @@
     MAINSEND 1 0
   >
   <TRACK {A1B2C3D4-2222-4222-8333-444455556666}
-    NAME "Ambience"
+    NAME "Scatter Drips"
     PEAKCOL 27703316
     BEAT -1
     AUTOMODE 0

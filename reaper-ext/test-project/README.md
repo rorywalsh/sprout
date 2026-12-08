@@ -11,7 +11,7 @@ track and region from the other six projects, in this order:
 ```
 Core / Footstep (playlist)
 Playlist Bank / Footstep (playlist)
-Scatter Bank / Ambience (timeline)
+Scatter Bank / Scatter Drips (timeline)
 Segment Jump Bank / Pitch Segments (timeline)
 Segments Bank / Adaptive Music (timeline)
 Bank 1 / Timeline 1 (timeline)

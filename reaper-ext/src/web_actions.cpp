@@ -160,7 +160,11 @@ bool findContext(MediaTrack* track, HostContext& context) {
 
 std::string contextLabel(const HostContext& context) {
   if (context.group != nullptr) return "Group \"" + context.group->name + "\"";
-  if (context.event != nullptr) return "Event \"" + context.event->name + "\"";
+  if (context.event != nullptr) {
+    const std::string type =
+        context.event->type.empty() ? "unknown" : context.event->type;
+    return "Event \"" + context.event->name + "\" (" + type + ")";
+  }
   if (context.bank != nullptr) return "Bank \"" + context.bank->name + "\"";
   return {};
 }

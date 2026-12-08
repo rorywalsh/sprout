@@ -80,7 +80,8 @@ The window is added as a tab in REAPER's **Docker**. Drag the tab anywhere you l
 the layout. If the tab is not visible, open the View menu and show the docker; the tab is named
 **Sprout**.
 
-The workspace header has an **Event** dropdown. Selecting an event collapses the other bank/event
+The workspace header has an **Event** dropdown. Each entry starts with `[Action]` or `[Timeline]`,
+and the context line repeats the type. Selecting an event collapses the other bank/event
 folders, opens the selected event and its groups, then selects and scrolls to its folder. It also
 mutes every track outside that event so REAPER timeline playback auditions only the selected event.
 **All events** restores the previous folder-collapse and mute states.

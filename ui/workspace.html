@@ -624,7 +624,13 @@
           }
           const option = document.createElement('option')
           option.value = String(event.trackIndex)
-          option.textContent = `${event.name || event.id || 'Event'} (${event.type})`
+          const type =
+            event.type === 'timeline'
+              ? 'Timeline'
+              : event.type === 'action'
+                ? 'Action'
+                : event.type || 'Unknown'
+          option.textContent = `[${type}] ${event.name || event.id || 'Event'}`
           group.appendChild(option)
         }
         eventSelect.value =

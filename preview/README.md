@@ -22,6 +22,7 @@ the UI; all audio is rendered natively by the plugin.
   bound to the preview bank's `parameters`.
 - Double-click a parameter in the REAPER workspace to edit it.
 - Segment loop and crossfade playback; the session can select the start segment.
+- Closing the editor stops audition playback (unlike a normal insert effect).
 - Variation pools: one variation per trigger (`random`, `shuffle`, `round_robin`)
   or all at once (`concurrent`), with weights and avoid-repeat.
 - Event retrigger cooldown: triggers inside the window are ignored and shown as locked.

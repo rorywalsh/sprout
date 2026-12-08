@@ -19,6 +19,7 @@ class SproutPreviewProcessor : public lattice::Processor {
   void setParameter(int paramId, double value) override;
   void onMessageFromWebView(const nlohmann::json& message) override;
   void onWebViewIsReady() override;
+  void onWebViewClosed() override;
 
   nlohmann::json savePluginState() override;
   void loadPluginState(nlohmann::json state) override;

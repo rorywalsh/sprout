@@ -310,6 +310,11 @@ void SproutPreviewProcessor::onMessageFromWebView(
   sendStatus("Unknown command: " + command);
 }
 
+void SproutPreviewProcessor::onWebViewClosed() {
+  trace("webview closed -> stop");
+  engine_.stop();
+}
+
 void SproutPreviewProcessor::onWebViewIsReady() {
   std::string currentBundle;
   {

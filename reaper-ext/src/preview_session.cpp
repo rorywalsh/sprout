@@ -192,6 +192,8 @@ bool ensurePlugin(std::string& error) {
   if (findPlugin(track, fx)) {
     trace("ensurePlugin found \"" + trackName(track) + "\" fx=" +
           std::to_string(fx));
+    // Event focus mutes non-event tracks, including the preview bus.
+    SetMediaTrackInfo_Value(track, "B_MUTE", 0.0);
     TrackFX_Show(track, fx, 3);
     return true;
   }
@@ -223,6 +225,7 @@ bool ensurePlugin(std::string& error) {
     SetMediaTrackInfo_Value(track, "B_MUTE", 0.0);
     SetMediaTrackInfo_Value(track, "D_VOL", 1.0);
   }
+  if (track != nullptr) SetMediaTrackInfo_Value(track, "B_MUTE", 0.0);
 
   const char* candidates[] = {
       "VST3: Sprout Player (Sprout)",

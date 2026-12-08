@@ -61,7 +61,7 @@ pluginType* LatticeProcessorPluginFactory::createPlugin(const clap_host* host) {
 }
 
 SproutPreviewProcessor::SproutPreviewProcessor() : Processor() {
-  trace("constructor");
+  trace(std::string("constructor build ") + __DATE__ + " " + __TIME__);
   addAudioPortsConfig("Stereo", "2", "2");
   setEditorSize(620, 520);
   setEditorBackgroundColour("#1f2428");

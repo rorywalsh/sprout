@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 #define STB_VORBIS_HEADER_ONLY
@@ -20,6 +21,17 @@ std::string lowerExtension(const std::string& path) {
                    return static_cast<char>(std::tolower(character));
                  });
   return extension;
+}
+
+std::string sniffContainer(const std::string& path) {
+  std::ifstream stream(path, std::ios::binary);
+  if (!stream) return {};
+  char header[4] = {};
+  stream.read(header, sizeof(header));
+  if (stream.gcount() != static_cast<std::streamsize>(sizeof(header))) {
+    return {};
+  }
+  return std::string(header, sizeof(header));
 }
 
 bool decodeOgg(const std::string& path, DecodedAudio& output,
@@ -69,19 +81,26 @@ bool loadAudioFile(const std::string& path, DecodedAudio& output,
   error.clear();
   output = DecodedAudio{};
 
-  const std::string extension = lowerExtension(path);
-  if (extension == ".ogg" || extension == ".oga") {
-    return decodeOgg(path, output, error);
-  }
-
-  if (extension == ".wav" || extension == ".wave") {
+  const auto decodeWav = [&path, &output, &error]() -> bool {
     WavData wav;
     if (!readWav(path, wav, error)) return false;
     output.samples = std::move(wav.samples);
     output.channels = wav.channels;
     output.sampleRate = wav.sampleRate;
     return true;
+  };
+
+  // Prefer the actual container over the filename extension. A mislabelled
+  // file should not silently take the wrong decoder (BANK-13).
+  const std::string container = sniffContainer(path);
+  if (container == "OggS") return decodeOgg(path, output, error);
+  if (container == "RIFF") return decodeWav();
+
+  const std::string extension = lowerExtension(path);
+  if (extension == ".ogg" || extension == ".oga") {
+    return decodeOgg(path, output, error);
   }
+  if (extension == ".wav" || extension == ".wave") return decodeWav();
 
   error = "unsupported audio format \"" + extension +
           "\"; only WAV and Ogg Vorbis are supported";

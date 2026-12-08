@@ -196,6 +196,13 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 | [ ] | T115 | Branding pass: shared logo, colour tokens, typography, icons and control styling across extension and preview plugin. | T113, T114 | DOC-1, DOC-4 | Extension and plugin use the same visual system and assets. |
 | [ ] | T116 | Advanced fixed bus FX: explicit, visible engine-FX mode for fixed processing that must run after summing (e.g. group compressor). Never implicit; preview and export both show it. | T111 | EXP-38, EXP-39, GRP-4 | A fixed bus processor can be authored deliberately, is visible in preview, and is documented as the exception to the baked-fixed rule. |
 
+## P6e — Named variation groups (post-v1)
+
+| | ID | Task | Deps | Requirements | Done when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [ ] | T117 | Variation groups: add optional named groups to a playlist layer and a selector (event parameter or trigger argument) that chooses one group, with defined fallback, weight, cooldown and avoid-repeat semantics within the selected group. | T116, T105 | new PLA-*, PAR-*, EXP-39 | Spec, schema and plan agree; a bank with gravel/wood/metal groups and a selector validates; ungrouped playlists behave exactly as before. |
+| [ ] | T118 | Variation-group runtime and authoring: reference-runtime and preview selection, export, REAPER variation-pool label/group editing, conformance fixtures and docs. | T117, T098 | new PLA-*, CON-2, EXP-39 | Preview and reference runtime choose the same group and variation; a designer can label groups and switch them without editing JSON; fixtures cover selection and fallback. |
+
 ## P7 — CsoundUnity adapter (post-v1 gate)
 
 | | ID | Task | Deps | Requirements | Done when |

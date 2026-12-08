@@ -147,7 +147,7 @@ std::vector<std::string> residualApproximations() {
   return {
       "no 3D placement: preview is stereo, every runtime spatialises spawns",
       "bank FX are approximated by registered providers, never loaded raw",
-      "playlist cooldown/shuffle state starts from a fresh seed",
+      "variation shuffle state starts from a fresh seed",
       "complex jump crossfades reuse one event render per preview session",
   };
 }

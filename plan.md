@@ -1,6 +1,6 @@
 # Sprout — Technical Plan
 
-**Implementation plan for format v1.0.0** — companion to [spec.md](./spec.md)
+**Implementation plan for format v2.0.0** — companion to [spec.md](./spec.md)
 
 This plan answers *how*. Requirement IDs refer to `spec.md`; decisions are numbered `D1…` and are
 referenced from `tasks.md`.
@@ -116,15 +116,15 @@ the requirements would produce an ambiguous or unvalidatable shape.
 | SD-9 | Define the curve of an envelope point as belonging to the **left** point, with explicit maths for `smooth` and `exp`. | Two runtimes would otherwise interpolate differently. | ENV-3 |
 | SD-10 | No `generatedBy`, timestamps or tool version in the bank. | Reproducibility (G4): a bank must be byte-identical across exports. Provenance lives in the export report. | BANK-3, EXP-8, EXP-14 |
 | SD-11 | `additionalProperties: false` throughout, with `$comment` on anything intentionally open (extensions). | Strict validation with useful pointers. | BANK-7 |
-| SD-12 | `$id` is `.../v1/audio-bank.schema.json`, vendored in the repo; `$schema` is advisory. | Offline validation in CI and in the exporter. | VAL-5 |
-| SD-13 | Playlist cooldown: `playlist.cooldownSec` plus optional per-item `cooldownSec`. | Minimal field count while allowing per-variation tuning (e.g. a rare accent). | PLA-8…PLA-10 |
+| SD-12 | `$id` is `.../v2/audio-bank.schema.json`, vendored in the repo; `$schema` is advisory. | Offline validation in CI and in the exporter. | VAL-5 |
+| SD-13 | Event retrigger cooldown: `event.cooldownSec` rejects new action instances inside the window. Variation pools have no cooldown. | Cooldown is a retrigger policy, not a variation-selection rule. It matches FMOD's event cooldown and keeps the pool semantics simple. | EVT-13 |
 | SD-14 | Add `event.defaultCrossfadeSec` and `event.edgeFadeSec`. | Jumps inherit a sensible crossfade without repeating it; the edge fade guarantees no click on hard switches, truncations and stops. | EVT-11, EVT-12, JMP-2 |
 | SD-15 | Audio stays a plain relative path; codec is inferred from the container, and support is a runtime capability, not a schema field. | Keeps the schema neutral and lets a bundle mix codecs. The validator, not the schema, enforces BANK-10…BANK-13. | BANK-4, BANK-10…BANK-13 |
-| SD-16 | `Layer` becomes a three-way `oneOf`: `audio`, `playlist`, `scatter`; scatter requires `startTime` + `duration` and reuses `PlaylistItem`. | One variant instead of a parallel "instrument" concept; the pool, weights and cooldown are already defined. | SCT-1…SCT-8, LAY-2 |
+| SD-16 | `Layer` becomes a three-way `oneOf`: `audio`, `playlist`, `scatter`; scatter requires `startTime` + `duration` and reuses `PlaylistItem`. | One variant instead of a parallel "instrument" concept; the pool and weights are already defined; scatter has its own cooldown. | SCT-1…SCT-8, LAY-2 |
 | SD-17 | Add `layer.spawnRate` to the property vocabulary. | Scatter density must be drivable by a game parameter without timeline edits (SCT-8), and the property table is the only place targets are legal. | PROP-1, SCT-8 |
 | SD-18 | Fix the authoring layout: event = folder, groups = nested folders, layers = child tracks, playlist variations = stacked lanes, scatter pool = items on the layer track. | Preview's conduct mode depends on unambiguous event membership and one-lane-per-variation; export reads the same structure. | EXP-20 … EXP-24 |
 | SD-19 | `Segment.loop` replaces the self-transition loop; `Transition` and `Condition` do not exist in v1.0.0. | A loop is a property of a span, not an edge: sample-accurate and needing no evaluation. Automatic transitions are deferred (spec Appendix A) and re-added additively. | SEG-5, Q26 |
-| SD-20 | Retrigger suppression is host policy, not bank data. | The host knows whether a repeat is a duplicate input or an intentional overlap; a bank that silently dropped triggers would hide gameplay-visible failures. Cooldown remains an authored per-variation constraint (SD-13). | PLA-8…PLA-10 |
+| SD-20 | Retrigger suppression is an explicit event-level cooldown, not variation cooldown and not an implicit host rule. | The designer can suppress spam without hiding intentional overlaps, and the runtime reports a rejected trigger instead of silently changing which variation plays. The game may still suppress calls before `trigger`. | EVT-13 |
 | SD-21 | FX role follows authoring location: event/group folder FX are bank FX; layer/item/take FX are baked. | One unambiguous boundary. Folder FX map directly to the bank's event and group chains, while source FX belong to the rendered asset. Bypassing folder FX during bounce prevents double-processing and preserves the GRP-3 signal order. | EXP-11, EXP-31, AC-56 |
 | SD-22 | Bank FX use canonical processors or registered extension FX; preview providers come from a versioned, hash-pinned registry. | The bank must not contain plugin paths or opaque state. A registry lets stock/JSFX/Cabbage approximate an engine without changing the format; declared public parameters are the only serialised plugin values. | EXP-18, EXP-32, EXP-33, AC-57 |
 
@@ -189,7 +189,7 @@ Design notes:
 | `graph/voice.ts` | Builds a voice graph: sources → layer gains → group buses → group FX → master FX → event gain/pan → out. | GRP-3, FX-1 |
 | `graph/fx.ts` | Maps processor types to Web Audio nodes; single place with the support table. | FX-1…FX-4 |
 | `graph/params.ts` | Parameter table, smoothing via `setTargetAtTime`, envelope evaluation. | PAR-8…PAR-10, ENV-1…ENV-6 |
-| `playlist/select.ts` | Weighted random / shuffle / round-robin cursors, seeded PRNG, cooldown windows. | PLA-1…PLA-10 |
+| `playlist/select.ts` | Weighted random / shuffle / round-robin cursors and seeded PRNG; scatter item cooldown windows. | PLA-1…PLA-7, SCT-9 |
 | `playlist/scatter.ts` | Spawn schedule from rate + jitter, per-spawn item/pan/gain/pitch draws, concurrency cap, tail trimming. | SCT-1…SCT-8 |
 | `timeline/transport.ts` | Segment playhead, linear progression, loop seek, jump crossfade, edge fades. | SEG-*, JMP-*, EVT-10…EVT-12 |
 | `runtime.ts` | Public API: trigger, start, stop, setParameter, query, capabilities, debug dump. | EVT-9, NFR-8 |
@@ -296,7 +296,7 @@ The standard FX profile is optional (`FX-7`): a zero-FX runtime is valid and doc
 capability manifest. Custom effects and generator sources are provider-backed and are not part of the
 reference player's built-in table until a provider host exists.
 
-### 6.7 Randomness, cooldown and determinism
+### 6.7 Randomness, retrigger cooldown and determinism
 
 - One seeded PRNG (`xoshiro128**` or PCG32) per runtime instance; the seed is public API.
 - Selection state lives per `(eventId, layerId)` (`PLA-6`), which is why shuffle semantics survive
@@ -304,13 +304,15 @@ reference player's built-in table until a provider host exists.
 - Weighted selection: cumulative weights over the eligible candidate set, one uniform draw, no
   rejection loop (stable across implementations). Shuffle uses a weighted Fisher–Yates pass at refill.
 - `avoidImmediateRepeat` is enforced inside the candidate set, not by retry.
-- **Cooldown** is a filter applied *before* weighted selection: each item's last-start timestamp gives
-  an `eligibleAt`; items with `eligibleAt > now` are removed for `random`/`shuffle`, and skipped
-  (cursor advanced) for `round_robin`. If the set becomes empty, the full set is used and an
-  observation is logged (PLA-9, AC-17). Cooldown is ignored for `concurrent` (PLA-5).
+- **Event cooldown** is a retrigger gate checked before an action instance starts. After an accepted
+  start, further triggers are rejected and logged until `now - lastStart >= cooldownSec` (EVT-13). It
+  never delays, queues or changes which variation would have played.
+- **Scatter cooldown** is a separate, best-effort filter applied *before* weighted item selection: an
+  item inside its window is excluded; if every candidate is cooling, the full set is used and
+  `cooldown_override` is logged (SCT-9, SCT-10).
 - Per-voice pitch/gain randomisation is drawn once, in a documented order (layer order, then playlist
   item), so a seeded run is reproducible even with multiple layers.
-- Cooldown timestamps are part of selection state and therefore reset on bank reload only.
+- Selection and cooldown state reset on bank reload only.
 - **Scatter** reuses the same PRNG and state, but consumes it in a fixed order per spawn: interval
   jitter, item pick, pan, gain, pitch. Spawn times are computed from the layer start, so a re-seed or a
   changed `spawnRate` produces a new but equally reproducible schedule (SCT-2, AC-41).
@@ -464,7 +466,7 @@ second player, and none of it touches the bank.
 
 **Conduct.** Event isolation is a mute, not a solo, so it composes with whatever the mixer is doing;
 previous mute state is restored on stop (`EXP-19`, AC-46). Playlist variation switching flips the
-active lane, and the pick comes from `src/model/` — weights, cooldown, `avoidImmediateRepeat` — never a
+active lane, and the pick comes from `src/model/` — weights, `avoidImmediateRepeat` — never a
 uniform random mute (`EXP-22`, AC-47). This is the cheapest mode and preserves REAPER's FX and
 monitoring, which is why an action event never leaves it.
 
@@ -492,7 +494,7 @@ Escalation rules:
 
 Residual approximations, reported in the preview (`EXP-24`): bank FX without a stock-plugin equivalent
 (Q22); no 3D placement, because preview is stereo and each engine spatialises spawns itself (SCT-7);
-and cooldown/shuffle state, which is simulated from a fresh seed rather than shared with a running game
+and shuffle state, which is simulated from a fresh seed rather than shared with a running game
 (PLA-6, PLA-8).
 
 If real-time scrubbing later becomes mandatory, the upgrade is a hosted VST/CLAP engine reusing
@@ -611,9 +613,9 @@ CI matrix: Node LTS on Windows/macOS/Linux for validator + player; REAPER-depend
 | Phase | Work | Exit criteria |
 | :--- | :--- | :--- |
 | **P0** Foundations | Register closed (Q21–Q26 recorded); repo skeleton; workspace/tooling; MIT licence | `pnpm build && pnpm test` green on the skeleton; all decisions recorded in §2 and `spec.md` §10. |
-| **P1** Schema | Author `audio-bank.schema.json` + `properties.json` with SD-1…SD-19; showcase, scatter and feature examples | Schema compiles; showcase validates; cooldown, edge fades, scatter, segments/loops and compressed assets are expressible; no `generatedBy`; no preview fields. |
+| **P1** Schema | Author `audio-bank.schema.json` + `properties.json` with SD-1…SD-19; showcase, scatter and feature examples | Schema compiles; showcase validates; event cooldown, edge fades, scatter, segments/loops and compressed assets are expressible; no `generatedBy`; no preview fields. |
 | **P2** Validator | Bundle resolution, structural stage, semantic rule families, codec probing, CLI, codes doc | `AC-1`…`AC-10` pass; every code has a failing fixture; CLI runs offline. |
-| **P3** Player | Loader, graph, FX mapping, playlists + cooldown, scatter spawner, transport, crossfade/edge fades, params, observation log, headless mode | `AC-11`…`AC-31`, `AC-41`…`AC-45` pass; demo bank plays in a browser with WAV and Vorbis assets; 64-voice stress test passes. |
+| **P3** Player | Loader, graph, FX mapping, variation pools + event cooldown, scatter spawner, transport, crossfade/edge fades, params, observation log, headless mode | `AC-11`…`AC-31`, `AC-41`…`AC-45` pass; demo bank plays in a browser with WAV and Vorbis assets; 64-voice stress test passes. |
 | **P4** Conformance | Fixture generator (WAV + Vorbis), runner, TS adapter interface + JSON-lines protocol, CI wiring | `CON-1`…`CON-4`; `AC-6`; a C++ adapter can be driven over the protocol and fails informatively. |
 | **P5** Docs | Designer guide, implementer guide, codes reference, README | `DOC-1`…`DOC-4`; a non-programmer can follow the guide to export and play the demo. |
 | **P6** REAPER | Native extension: CMake/SDK, banks, menus, styling, inspector, conduct/realise/render preview, validator gate, per-bank render, atomic multi-bank export | `EXP-*`, `AC-32`…`AC-40`, `AC-46`…`AC-55`; preview realisation matches the fixture spawn log; first external designer export |
@@ -652,7 +654,7 @@ decision.
 | :--- | :--- | :--- |
 | T1 | Does the player need a worker + `SharedArrayBuffer` for exact scheduling, or is a main-thread lookahead scheduler sufficient? | Main-thread lookahead in v1; revisit only if fixtures show jitter beyond one block. |
 | T2 | Should `packages/core` be published to npm, or stay private to the repo? | Private until the format is stable; the conformance fixtures are the public surface. |
-| T3 | How is the schema versioned in git? | `schema/v1/` directory plus a git tag `schema-v1.0.0`; no submodules. |
+| T3 | How is the schema versioned in git? | the vendored schema file plus a git tag `schema-v2.0.0`; no submodules. |
 | T4 | What is the minimum REAPER version for the front-end? | REAPER 7.x (fixed lanes, stable extension API), documented in the README. |
 | T5 | SWELL or a bundled ReaImGui for the extension UI? | SWELL by default (no install for designers); bundle ReaImGui only if UI velocity outweighs the dependency (Q11 is now native, so ReaPack is optional rather than required). |
 | T6 | Do we need a `--watch` export mode for live iteration during authoring? | Not in v1; export stays explicit. |

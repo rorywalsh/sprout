@@ -11,7 +11,7 @@ const fixture = (name: string): string =>
 type Variation = Extract<Observation, { readonly type: 'variation' }>
 type VoiceStart = Extract<Observation, { readonly type: 'voice_start' }>
 type VoiceStolen = Extract<Observation, { readonly type: 'voice_stolen' }>
-type CooldownOverride = Extract<Observation, { readonly type: 'cooldown_override' }>
+type EventCooldown = Extract<Observation, { readonly type: 'event_cooldown' }>
 
 const run = async (name: string): Promise<readonly Observation[]> =>
   (await runFixture(fixture(name))).actual
@@ -95,12 +95,13 @@ describe('action fixtures', () => {
     expect(of<VoiceStolen>(log, 'voice_stolen')).toHaveLength(0)
   })
 
-  it('excludes cooling variations and logs an override when none are eligible (AC-16, AC-17)', async () => {
+  it('rejects triggers inside the event cooldown (EVT-13, AC-16)', async () => {
     const log = await run('action-cooldown')
-    const variations = of<Variation>(log, 'variation')
+    const starts = of<VoiceStart>(log, 'voice_start')
 
-    // At 0.3 s only "d" is off cooldown, so round-robin skips a/b/c.
-    expect(variations.find((entry) => entry.at === 0.3)?.itemId).toBe('d')
-    expect(of<CooldownOverride>(log, 'cooldown_override').length).toBeGreaterThan(0)
+    expect(starts.map((entry) => entry.at)).toEqual([0, 0.5])
+    expect(of<EventCooldown>(log, 'event_cooldown').map((entry) => entry.at)).toEqual([
+      0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.9,
+    ])
   })
 })

@@ -72,7 +72,7 @@ const stressBank = (): Bank => {
   })
 
   return {
-    schemaVersion: '1.0.0',
+    schemaVersion: '2.0.0',
     bankId: 'bank_stress',
     name: 'Stress',
     events: [

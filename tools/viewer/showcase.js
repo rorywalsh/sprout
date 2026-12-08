@@ -1,8 +1,8 @@
 // Generated from schema/examples/showcase.bank.json by tools/viewer/build.mjs.
 // Do not edit by hand; run `pnpm viewer` to refresh.
 window.SPROUT_BANK = {
-  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
-  "schemaVersion": "1.0.0",
+  "$schema": "https://sprout.example/schema/v2/audio-bank.schema.json",
+  "schemaVersion": "2.0.0",
   "bankId": "bank_demo_showcase",
   "name": "VehicleAndAmbienceShowcase",
   "parameters": [
@@ -37,7 +37,6 @@ window.SPROUT_BANK = {
           "playlist": {
             "mode": "shuffle",
             "avoidImmediateRepeat": true,
-            "cooldownSec": 0.08,
             "items": [
               {
                 "id": "var_gravel_01",

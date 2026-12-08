@@ -186,7 +186,6 @@
       SPROUT_LAYER_ID lyr_footsteps
       SPROUT_LAYER_SLUG footsteps
       SPROUT_PLAYLIST_MODE shuffle
-      SPROUT_PLAYLIST_COOLDOWN 1.0
       SPROUT_PLAYLIST_AVOID_REPEAT 1
     >
     MIDIOUT -1
@@ -242,7 +241,6 @@
         SPROUT_VARIATION_ID var_medium
         SPROUT_VARIATION_SLUG medium
         SPROUT_VARIATION_WEIGHT 1
-        SPROUT_VARIATION_COOLDOWN 1.5
       >
       <SOURCE VORBIS
         FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729197__techspiredminds__footsteps-gravelrockpebbles-28.ogg"

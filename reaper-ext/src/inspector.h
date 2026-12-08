@@ -39,7 +39,7 @@ bool isRuntimeParameterHost(MediaTrack* track);
 /** Manage typed runtime parameters on a bank, event or group folder. */
 Result editRuntimeParameters(MediaTrack* track);
 
-/** Edit playlist mode/cooldown/avoid-repeat and per-variation weights. */
+/** Edit variation-pool mode, avoid-repeat and per-variation weights. */
 Result editPlaylist(MediaTrack* track);
 
 /** Edit scatter rate/jitter/counts/randomisation and cooldown. */

@@ -2,7 +2,7 @@
 
 <!-- Generated from schema/properties.json by scripts/generate-reference.mjs. Do not edit. -->
 
-Schema version 1.0.0. A parameter may target a scope/property pair listed here, or a
+Schema version 2.0.0. A parameter may target a scope/property pair listed here, or a
 `providerParam` declared by a provider manifest (PAR-15); the core validator rejects any other
 core property (`PROP-1`, `PROP-2`).
 

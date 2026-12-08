@@ -149,6 +149,7 @@ export async function createRuntime(
   >()
   const timelines = new Map<string, TimelineInstance>()
   const passes = new Map<string, number>()
+  const eventCooldowns = new Map<string, number>()
   let counter = 0
 
   const nowOf = (at: number | undefined): number => at ?? context.currentTime
@@ -198,7 +199,14 @@ export async function createRuntime(
 
     const now = nowOf(at)
     prune(now)
+
+    const cooldown = event.cooldownSec ?? 0
+    const lastStart = eventCooldowns.get(event.id)
+    if (cooldown > 0 && lastStart !== undefined && now - lastStart < cooldown) {
+      return false
+    }
     if (!steal(event, now)) return false
+    eventCooldowns.set(event.id, now)
 
     const pass = passes.get(event.id) ?? 0
     passes.set(event.id, pass + 1)

@@ -115,6 +115,7 @@ void actionBankKeepsPlaylistItems() {
   event.id = "evt_action";
   event.name = "Action";
   event.type = "action";
+  event.cooldownSec = 2.5;
 
   LayoutLayer layer;
   layer.id = "lyr_action";
@@ -122,11 +123,9 @@ void actionBankKeepsPlaylistItems() {
   layer.mode = "playlist";
   layer.playlistMode = "shuffle";
   layer.avoidImmediateRepeat = false;
-  layer.playlistCooldownSec = 2.5;
   LayoutVariation first = variation("var_a", "a.wav", 0, 0, 2.5);
   first.name = "Soft";
   first.weight = 3;
-  first.cooldownSec = 0.5;
   LayoutVariation second = variation("var_b", "b.wav", 0, 0, 1);
   layer.variations = {first, second};
   event.layers.push_back(layer);
@@ -138,10 +137,9 @@ void actionBankKeepsPlaylistItems() {
   CHECK(contains(json, "\"duration\": 2.5"));
   CHECK(contains(json, "\"mode\":\"shuffle\""));
   CHECK(contains(json, "\"avoidImmediateRepeat\":false"));
-  CHECK(contains(json, "\"cooldownSec\":2.5"));
+  CHECK(contains(json, "\"cooldownSec\": 2.5"));
   CHECK(contains(json, "\"items\":["));
   CHECK(contains(json, "\"id\":\"var_a\",\"name\":\"Soft\",\"audio\":\"a.wav\",\"weight\":3"));
-  CHECK(contains(json, "\"cooldownSec\":0.5"));
   CHECK(contains(json, "\"id\":\"var_b\",\"audio\":\"b.wav\",\"weight\":1"));
 }
 

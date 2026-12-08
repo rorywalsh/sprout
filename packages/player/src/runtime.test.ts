@@ -12,7 +12,7 @@ const loader: AudioLoader = {
 }
 
 const bankOf = (event: Event): Bank => ({
-  schemaVersion: '1.0.0',
+  schemaVersion: '2.0.0',
   bankId: 'bank_runtime',
   name: 'Runtime',
   events: [event],
@@ -189,7 +189,7 @@ describe('web audio runtime', () => {
 })
 
 const timelineBank = (loop = false): Bank => ({
-  schemaVersion: '1.0.0',
+  schemaVersion: '2.0.0',
   bankId: 'bank_timeline',
   name: 'Timeline',
   events: [
@@ -320,7 +320,7 @@ describe('timeline audio', () => {
 
   it('applies a spawnRate parameter on the next pass', async () => {
     const scatterBank: Bank = {
-      schemaVersion: '1.0.0',
+      schemaVersion: '2.0.0',
       bankId: 'bank_scatter_param',
       name: 'Scatter parameter',
       events: [
@@ -372,7 +372,7 @@ describe('timeline audio', () => {
 
   it('caps scatter concurrency', async () => {
     const scatterBank: Bank = {
-      schemaVersion: '1.0.0',
+      schemaVersion: '2.0.0',
       bankId: 'bank_scatter_cap',
       name: 'Scatter cap',
       events: [

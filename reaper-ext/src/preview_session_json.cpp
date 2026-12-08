@@ -112,9 +112,6 @@ void writeLayer(std::ostringstream& out, const layout::LayoutLayer& layer,
         << jsonString(layer.playlistMode.empty() ? "random" : layer.playlistMode)
         << ",\"avoidImmediateRepeat\":"
         << (layer.avoidImmediateRepeat ? "true" : "false");
-    if (layer.playlistCooldownSec > 0) {
-      out << ",\"cooldownSec\":" << number(layer.playlistCooldownSec);
-    }
     out << ",\"items\":[";
     for (std::size_t index = 0; index < layer.variations.size(); index += 1) {
       if (index > 0) out << ',';
@@ -125,9 +122,6 @@ void writeLayer(std::ostringstream& out, const layout::LayoutLayer& layer,
       }
       out << ",\"audio\":" << jsonString(resolveAudio(variation.audio))
           << ",\"weight\":" << number(variation.weight);
-      if (variation.cooldownSec >= 0) {
-        out << ",\"cooldownSec\":" << number(variation.cooldownSec);
-      }
       out << '}';
     }
     out << "]}";
@@ -148,7 +142,7 @@ std::string buildBankJson(const layout::LayoutBank& bank,
 
   std::ostringstream out;
   out << "{\n";
-  out << "  \"schemaVersion\": \"1.0.0\",\n";
+  out << "  \"schemaVersion\": \"2.0.0\",\n";
   out << "  \"bankId\": " << jsonString(bank.id) << ",\n";
   out << "  \"name\": " << jsonString(bank.name) << ",\n";
   if (!bankParameters.empty()) {
@@ -169,6 +163,9 @@ std::string buildBankJson(const layout::LayoutBank& bank,
   out << "    \"defaultCrossfadeSec\": "
       << number(event.defaultCrossfadeSec) << ",\n";
   out << "    \"edgeFadeSec\": " << number(event.edgeFadeSec) << ",\n";
+  if (event.cooldownSec > 0) {
+    out << "    \"cooldownSec\": " << number(event.cooldownSec) << ",\n";
+  }
   out << "    \"segments\": [";
   for (std::size_t index = 0; index < event.segments.size(); index += 1) {
     if (index > 0) out << ',';

@@ -27,12 +27,11 @@ The layer also carries playlist settings in `P_EXT`:
 
 ```
 SPROUT_PLAYLIST_MODE random
-SPROUT_PLAYLIST_COOLDOWN 1.0
 SPROUT_PLAYLIST_AVOID_REPEAT 1
 ```
 
-The playlist mode, cooldown and avoid-repeat flag are authoring metadata exported to `bank.json`; a
-future Sprout Player plugin will use the shared selection model to choose a variation per pass.
+The variation-pool mode and avoid-repeat flag are authoring metadata exported to `bank.json`; the
+Sprout Player uses the shared selection model to choose a variation per trigger.
 
 ## `sprout-timeline.rpp` — a four-stem music bed
 
@@ -135,20 +134,20 @@ Playlist Bank              bank folder
   Footstep                 action event
     Footsteps              playlist layer, three fixed lanes
       soft                 weight 2
-      medium               weight 1, cooldown 1.5 s
+      medium               weight 1
       hard                 weight 1
 ```
 
-All bank/event/layer/variation identity and playlist settings are stored in `P_EXT`. The layer uses
-`shuffle`, cooldown `1.0`, avoid-repeat `1`; `medium` has its own `1.5 s` cooldown and `soft` has
-double weight. These values are exported with the playlist and will drive the runtime's
-weighted/cooldown choice. A future Sprout Player plugin will expose the same selection state during
-auditioning; the REAPER extension only edits the metadata.
+All bank/event/layer/variation identity and variation-pool settings are stored in `P_EXT`. The layer
+uses `shuffle` with avoid-repeat `1`, and `soft` has double weight. These values are exported with the
+pool and drive the runtime's weighted choice. The Sprout Player exposes the same selection state
+during auditioning; the REAPER extension only edits the metadata.
 
-The playlist settings are authoring metadata: they are exported in the bundle for the game runtime
-and will be used by the future Sprout Player plugin. Right-click the `Footsteps` track and choose
-**Sprout: Playlist properties...** to change the mode (for example `round_robin`), layer cooldown and
-per-variation weight/cooldown. Changes are written to `P_EXT`.
+The variation-pool settings are authoring metadata: they are exported in the bundle for the game
+runtime and used by the Sprout Player. Right-click the `Footsteps` track and choose
+**Sprout: Variation pool...** to change the mode (for example `round_robin`) and per-variation weight.
+Use **Sprout: Event properties...** to set the event's retrigger cooldown. Changes are written to
+`P_EXT`.
 
 ## `sprout-scatter.rpp` — a scatter layer
 

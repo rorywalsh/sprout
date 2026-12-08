@@ -1,6 +1,6 @@
 {
-  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
-  "schemaVersion": "1.0.0",
+  "$schema": "https://sprout.example/schema/v2/audio-bank.schema.json",
+  "schemaVersion": "2.0.0",
   "bankId": "fixture_action_cooldown",
   "name": "Action / cooldown",
   "events": [
@@ -9,12 +9,12 @@
       "name": "Play",
       "type": "action",
       "maxVoices": 32,
+      "cooldownSec": 0.5,
       "layers": [
         {
           "id": "lyr",
           "playlist": {
             "mode": "round_robin",
-            "cooldownSec": 0.5,
             "items": [
               {
                 "id": "a",

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { createHeadlessRuntime } from './headless.js'
 
 const actionBank: Bank = {
-  schemaVersion: '1.0.0',
+  schemaVersion: '2.0.0',
   bankId: 'bank_action',
   name: 'Action',
   events: [
@@ -30,7 +30,7 @@ const actionBank: Bank = {
 }
 
 const timelineBank: Bank = {
-  schemaVersion: '1.0.0',
+  schemaVersion: '2.0.0',
   bankId: 'bank_timeline',
   name: 'Timeline',
   events: [
@@ -68,6 +68,19 @@ describe('headless runtime', () => {
     runtime.trigger('evt_step', 0)
 
     expect(runtime.log.entries.map((entry) => entry.type)).toEqual(['variation', 'voice_start'])
+  })
+
+  it('rejects triggers inside the event cooldown', () => {
+    const cooldownBank: Bank = structuredClone(actionBank)
+    cooldownBank.events[0]!.cooldownSec = 0.5
+    const runtime = createHeadlessRuntime(cooldownBank, { seed: 1 })
+
+    expect(runtime.trigger('evt_step', 0)).toBe(true)
+    expect(runtime.trigger('evt_step', 0.1)).toBe(false)
+    expect(runtime.trigger('evt_step', 0.5)).toBe(true)
+
+    const rejections = runtime.log.entries.filter((entry) => entry.type === 'event_cooldown')
+    expect(rejections).toHaveLength(1)
   })
 
   it('logs every concurrent variation', () => {

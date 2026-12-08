@@ -4,7 +4,7 @@ import type { Rng } from './random.js'
 
 /**
  * Per-(event, layer) selection memory. Lives for the runtime's lifetime so shuffle
- * and cooldown survive across one-shot triggers (spec.md PLA-6).
+ * and scatter cooldown survive across triggers (spec.md PLA-6).
  */
 export interface SelectionState {
   readonly lastPickId?: string
@@ -23,22 +23,22 @@ export interface SelectionRequest {
   readonly items: readonly PlaylistItem[]
   readonly mode: PlaylistMode
   readonly avoidImmediateRepeat?: boolean | undefined
+  /** Scatter item cooldown; variation pools leave this at 0. */
   readonly cooldownSec?: number | undefined
-  /** Event timeline position in seconds, used for cooldown windows. */
+  /** Event timeline position in seconds, used for scatter cooldown windows. */
   readonly now: number
 }
 
 export interface SelectionResult {
   readonly picks: readonly PlaylistItem[]
   readonly state: SelectionState
-  /** True when every candidate was cooling down and cooldown was ignored (PLA-9). */
+  /** True when every scatter candidate was cooling down and cooldown was ignored (SCT-9). */
   readonly cooldownOverridden: boolean
 }
 
 const weightOf = (item: PlaylistItem): number => item.weight ?? 1
 
-const cooldownOf = (item: PlaylistItem, fallback: number | undefined): number =>
-  item.cooldownSec ?? fallback ?? 0
+const cooldownOf = (fallback: number | undefined): number => fallback ?? 0
 
 const isCooling = (
   state: SelectionState,
@@ -46,7 +46,7 @@ const isCooling = (
   request: SelectionRequest,
 ): boolean => {
   const last = state.lastStart[item.id]
-  return last !== undefined && last + cooldownOf(item, request.cooldownSec) > request.now
+  return last !== undefined && last + cooldownOf(request.cooldownSec) > request.now
 }
 
 const weightedPick = (items: readonly PlaylistItem[], rng: Rng): PlaylistItem => {
@@ -113,9 +113,9 @@ const withPicks = (
 /**
  * Choose variations for one trigger or one scatter spawn.
  *
- * `concurrent` returns every item; the other modes return one. Cooldown is best
- * effort: when everything is cooling, the request is honoured with the override
- * flag set (PLA-9).
+ * `concurrent` returns every item; the other modes return one. Scatter cooldown
+ * is best effort: when everything is cooling, the request is honoured with the
+ * override flag set (SCT-9).
  */
 export function selectVariations(
   state: SelectionState,

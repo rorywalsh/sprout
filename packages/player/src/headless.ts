@@ -78,6 +78,7 @@ export function createHeadlessRuntime(bank: Bank, options: HeadlessOptions = {})
   // the run ends. Fixtures that exercise stealing trigger rapidly; others raise maxVoices.
   const actions = new Map<string, ActionVoice>()
   const values = new Map<string, number>()
+  const eventCooldowns = new Map<string, number>()
 
   for (const parameter of bank.parameters ?? []) values.set(parameter.name, parameter.defaultValue)
   for (const event of bank.events) {
@@ -247,6 +248,13 @@ export function createHeadlessRuntime(bank: Bank, options: HeadlessOptions = {})
     const event = eventById(eventId)
     if (event === undefined || event.type !== 'action') return false
 
+    const cooldown = event.cooldownSec ?? 0
+    const lastStart = eventCooldowns.get(eventId)
+    if (cooldown > 0 && lastStart !== undefined && at - lastStart < cooldown) {
+      log.record({ type: 'event_cooldown', at, eventId })
+      return false
+    }
+
     const limit = event.maxVoices ?? 8
     const policy = event.stealPolicy ?? 'oldest'
     const active = [...actions.entries()].filter(([, voice]) => voice.eventId === eventId)
@@ -267,6 +275,7 @@ export function createHeadlessRuntime(bank: Bank, options: HeadlessOptions = {})
       actions.delete(victimId)
     }
 
+    eventCooldowns.set(eventId, at)
     actionCount += 1
     const instanceId = `act_${actionCount}`
     actions.set(instanceId, { eventId, startedAt: at })
@@ -301,16 +310,11 @@ export function createHeadlessRuntime(bank: Bank, options: HeadlessOptions = {})
             items: layer.playlist.items,
             mode: layer.playlist.mode,
             avoidImmediateRepeat: layer.playlist.avoidImmediateRepeat,
-            cooldownSec: layer.playlist.cooldownSec,
             now: at,
           },
           rng,
         )
         selection.set(key, result.state)
-
-        if (result.cooldownOverridden) {
-          log.record({ type: 'cooldown_override', at, layerId: layer.id })
-        }
 
         for (const pick of result.picks) {
           log.record({ type: 'variation', at, layerId: layer.id, itemId: pick.id })

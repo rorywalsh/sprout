@@ -2,8 +2,8 @@
 // Do not edit by hand; run `pnpm viewer` to refresh.
 window.SPROUT_SCHEMA = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sprout.example/schema/v1/audio-bank.schema.json",
-  "$comment": "Vendored v1 schema; $id is advisory and never fetched (spec.md VAL-5). Cross-field rules (segment geometry, referential integrity, duplicate parameter targets, file existence) are semantic rules for the validator, not JSON Schema.",
+  "$id": "https://sprout.example/schema/v2/audio-bank.schema.json",
+  "$comment": "Vendored v2 schema; $id is advisory and never fetched (spec.md VAL-5). Cross-field rules (segment geometry, referential integrity, duplicate parameter targets, file existence) are semantic rules for the validator, not JSON Schema.",
   "title": "Sprout Interactive Audio Bank",
   "description": "Declarative, runtime-independent description of interactive game audio: events, layers, variations, scatter, parameters and timeline branching.",
   "type": "object",
@@ -17,7 +17,7 @@ window.SPROUT_SCHEMA = {
     "schemaVersion": {
       "type": "string",
       "pattern": "^\\d+\\.\\d+\\.\\d+$",
-      "description": "Semantic version of the bank format, for example 1.0.0."
+      "description": "Semantic version of the bank format, for example 2.0.0."
     },
     "bankId": {
       "$ref": "#/$defs/Id",
@@ -319,6 +319,12 @@ window.SPROUT_SCHEMA = {
           "default": "oldest",
           "description": "What to do when maxVoices is exceeded (EVT-6)."
         },
+        "cooldownSec": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "Retrigger cooldown: after an action event instance starts, further triggers are rejected until this many seconds have elapsed (EVT-13)."
+        },
         "defaultCrossfadeSec": {
           "type": "number",
           "minimum": 0,
@@ -582,12 +588,6 @@ window.SPROUT_SCHEMA = {
           "default": true,
           "description": "Never choose the same variation twice in a row (PLA-2)."
         },
-        "cooldownSec": {
-          "type": "number",
-          "minimum": 0,
-          "default": 0,
-          "description": "Minimum time before the same variation may play again (PLA-8)."
-        },
         "items": {
           "type": "array",
           "minItems": 1,
@@ -625,11 +625,6 @@ window.SPROUT_SCHEMA = {
           "minimum": -48,
           "maximum": 48,
           "default": 0
-        },
-        "cooldownSec": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Per-variation override of the playlist cooldown (PLA-8)."
         }
       }
     },

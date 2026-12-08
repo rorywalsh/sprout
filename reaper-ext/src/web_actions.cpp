@@ -388,6 +388,42 @@ choc::value::Value standardFxState(MediaTrack* track) {
                                    std::move(typeArray), "fx", std::move(fxArray));
 }
 
+choc::value::Value eventState(MediaTrack* track) {
+  HostContext context;
+  if (!findContext(track, context)) {
+    return errorState("Select a track inside a Sprout event.");
+  }
+  if (context.event == nullptr) {
+    return errorState("Select an action or timeline event folder.");
+  }
+  return choc::value::createObject(
+      {}, "ok", true, "context", contextLabel(context), "name",
+      context.event->name, "type", context.event->type, "cooldown",
+      context.event->cooldownSec);
+}
+
+choc::value::Value updateEvent(MediaTrack* track,
+                               const choc::value::ValueView& payload) {
+  HostContext context;
+  if (!findContext(track, context) || context.event == nullptr) {
+    return errorState("Select an action or timeline event folder.");
+  }
+  if (!payload.isObject()) return errorState("Invalid event payload.");
+
+  const double cooldown = payload["cooldown"].getWithDefault<double>(0);
+  if (!std::isfinite(cooldown) || cooldown < 0) {
+    return errorState("Event cooldown must be zero or positive.");
+  }
+
+  MediaTrack* host =
+      context.event->trackIndex >= 0
+          ? GetTrack(nullptr, context.event->trackIndex)
+          : nullptr;
+  if (host == nullptr) return errorState("The event folder no longer exists.");
+  setTrackString(host, metadata::kEventCooldownKey, formatNumber(cooldown));
+  return eventState(track);
+}
+
 choc::value::Value playlistState(MediaTrack* track) {
   const layout::ProjectLayout project = detectReaperLayout();
   PlaylistRef ref;
@@ -402,14 +438,11 @@ choc::value::Value playlistState(MediaTrack* track) {
 
   auto variationArray = choc::value::createEmptyArray();
   for (const auto& variation : ref.layer->variations) {
-    const bool inherit = variation.cooldownSec < 0;
     const std::string name = variation.name.empty()
                                  ? "Lane " + std::to_string(variation.lane + 1)
                                  : variation.name;
     variationArray.addArrayElement(choc::value::createObject(
-        {}, "lane", variation.lane, "name", name, "weight",
-        variation.weight, "cooldown", inherit ? 0.0 : variation.cooldownSec,
-        "inherit", inherit));
+        {}, "lane", variation.lane, "name", name, "weight", variation.weight));
   }
 
   const std::string context =
@@ -419,8 +452,8 @@ choc::value::Value playlistState(MediaTrack* track) {
 
   return choc::value::createObject(
       {}, "ok", true, "context", context, "mode", ref.layer->playlistMode,
-      "cooldown", ref.layer->playlistCooldownSec, "avoidRepeat",
-      ref.layer->avoidImmediateRepeat, "variations", std::move(variationArray));
+      "avoidRepeat", ref.layer->avoidImmediateRepeat, "variations",
+      std::move(variationArray));
 }
 
 choc::value::Value updatePlaylist(MediaTrack* track,
@@ -438,18 +471,9 @@ choc::value::Value updatePlaylist(MediaTrack* track,
     return errorState(
         "Variation pool mode must be random, shuffle, round_robin or concurrent.");
   }
-  const double cooldown = payload["cooldown"].getWithDefault<double>(0);
-  if (!std::isfinite(cooldown) || cooldown < 0) {
-    return errorState("Layer cooldown must be zero or positive.");
-  }
   const bool avoidRepeat = payload["avoidRepeat"].getWithDefault<bool>(true);
 
-  struct VariationUpdate {
-    double weight = 1;
-    bool inherit = true;
-    double cooldown = 0;
-  };
-  std::map<int, VariationUpdate> updates;
+  std::map<int, double> weights;
   if (payload["variations"].isArray()) {
     const auto variations = payload["variations"];
     for (uint32_t index = 0; index < variations.size(); index += 1) {
@@ -458,39 +482,25 @@ choc::value::Value updatePlaylist(MediaTrack* track,
       const int lane = variation["lane"].getWithDefault<int>(-1);
       if (lane < 0) continue;
 
-      VariationUpdate update;
-      update.weight = variation["weight"].getWithDefault<double>(1);
-      update.inherit = variation["inherit"].getWithDefault<bool>(false);
-      update.cooldown = variation["cooldown"].getWithDefault<double>(0);
-      if (!std::isfinite(update.weight) || update.weight <= 0) {
+      const double weight = variation["weight"].getWithDefault<double>(1);
+      if (!std::isfinite(weight) || weight <= 0) {
         return errorState("Variation weights must be greater than zero.");
       }
-      if (!update.inherit &&
-          (!std::isfinite(update.cooldown) || update.cooldown < 0)) {
-        return errorState("Variation cooldowns must be zero or positive.");
-      }
-      updates[lane] = update;
+      weights[lane] = weight;
     }
   }
 
   setTrackString(track, metadata::kPlaylistModeKey, mode);
-  setTrackString(track, metadata::kPlaylistCooldownKey, formatNumber(cooldown));
   setTrackString(track, metadata::kPlaylistAvoidRepeatKey,
                  avoidRepeat ? "1" : "0");
 
   for (const auto& variation : ref.layer->variations) {
-    const auto update = updates.find(variation.lane);
-    if (update == updates.end()) continue;
+    const auto weight = weights.find(variation.lane);
+    if (weight == weights.end()) continue;
     auto* item = static_cast<MediaItem*>(variation.item);
     if (item == nullptr) continue;
     setItemString(item, metadata::kVariationWeightKey,
-                  formatNumber(update->second.weight));
-    if (update->second.inherit) {
-      setItemString(item, metadata::kVariationCooldownKey, "");
-    } else {
-      setItemString(item, metadata::kVariationCooldownKey,
-                    formatNumber(update->second.cooldown));
-    }
+                  formatNumber(weight->second));
   }
 
   return playlistState(track);

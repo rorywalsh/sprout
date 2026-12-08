@@ -99,21 +99,6 @@ export function validateWarnings(bank: Bank): Diagnostic[] {
         )
       }
     })
-
-    event.layers.forEach((layer, layerIndex) => {
-      const playlist = layer.playlist
-      if (playlist === undefined) return
-      if ((playlist.cooldownSec ?? 0) > 0 && playlist.items.length === 1) {
-        diagnostics.push(
-          warning(
-            'PLA_COOLDOWN_SINGLE_ITEM',
-            pointer(['layers', layerIndex, 'playlist', 'cooldownSec']),
-            `Playlist cooldown on a single-item pool never has an alternative to choose.`,
-            'Add variations, or remove the cooldown (spec.md PLA-10).',
-          ),
-        )
-      }
-    })
   })
 
   return diagnostics

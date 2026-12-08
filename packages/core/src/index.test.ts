@@ -4,6 +4,6 @@ import { FORMAT_VERSION } from './index.js'
 
 describe('core', () => {
   it('exposes the format version it implements', () => {
-    expect(FORMAT_VERSION).toBe('1.0.0')
+    expect(FORMAT_VERSION).toBe('2.0.0')
   })
 })

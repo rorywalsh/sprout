@@ -86,7 +86,7 @@ describe('playlist selection', () => {
     }
   })
 
-  it('skips cooling variations and reports an override when all are cooling', () => {
+  it('skips cooling items and reports an override when all are cooling', () => {
     const items = [item('a'), item('b')]
     const rng = createRng(5)
     let state: SelectionState = initialSelectionState
@@ -114,25 +114,6 @@ describe('playlist selection', () => {
       rng,
     )
     expect(third.cooldownOverridden).toBe(true)
-  })
-
-  it('honours a per-item cooldown override', () => {
-    const items = [item('a', { cooldownSec: 5 }), item('b')]
-    const rng = createRng(6)
-
-    const first = selectVariations(
-      initialSelectionState,
-      { items, mode: 'round_robin', cooldownSec: 0, now: 0 },
-      rng,
-    )
-    expect(first.picks[0]!.id).toBe('a')
-
-    const second = selectVariations(
-      first.state,
-      { items, mode: 'round_robin', cooldownSec: 0, now: 1 },
-      rng,
-    )
-    expect(second.picks[0]!.id).toBe('b')
   })
 
   it('returns every item in concurrent mode', () => {

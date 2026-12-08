@@ -204,37 +204,32 @@ Result editPlaylistText(MediaTrack* track) {
 
   std::string mode = trackString(track, metadata::kPlaylistModeKey);
   if (mode.empty()) mode = "random";
-  const std::string cooldown = trackString(track, metadata::kPlaylistCooldownKey);
   const std::string avoid = trackString(track, metadata::kPlaylistAvoidRepeatKey);
 
   std::ostringstream captions;
-  captions << "Mode (random/shuffle/round_robin/concurrent),Cooldown seconds,"
-              "Avoid repeat (yes/no)";
+  captions << "Mode (random/shuffle/round_robin/concurrent),Avoid repeat (yes/no)";
   std::ostringstream values;
-  values << mode << ',' << (cooldown.empty() ? "0" : cooldown) << ','
-         << (avoid.empty() || avoid != "0" ? "yes" : "no");
+  values << mode << ',' << (avoid.empty() || avoid != "0" ? "yes" : "no");
 
   for (const auto& ref : items) {
     const std::string captionName =
         ref.name.size() > 32 ? ref.name.substr(0, 32) : ref.name;
-    captions << ",Weight: " << captionName << ",Cooldown: " << captionName;
+    captions << ",Weight: " << captionName;
     const std::string weight = itemString(ref.item, metadata::kVariationWeightKey);
-    const std::string itemCooldown =
-        itemString(ref.item, metadata::kVariationCooldownKey);
-    values << ',' << (weight.empty() ? "1" : weight) << ',' << itemCooldown;
+    values << ',' << (weight.empty() ? "1" : weight);
   }
 
   const std::string valueText = values.str();
   std::vector<char> buffer(valueText.begin(), valueText.end());
   buffer.push_back('\0');
   if (!GetUserInputs("Sprout: Variation pool",
-                     static_cast<int>(3 + items.size() * 2), captions.str().c_str(),
+                     static_cast<int>(2 + items.size()), captions.str().c_str(),
                      buffer.data(), static_cast<int>(buffer.size()))) {
     return {true, "Sprout: variation pool unchanged."};
   }
 
   const std::vector<std::string> fields = splitCsv(buffer.data());
-  if (fields.size() < 3 + items.size() * 2) {
+  if (fields.size() < 2 + items.size()) {
     return {false, "Sprout: the variation pool dialog returned an unexpected value."};
   }
 
@@ -243,32 +238,20 @@ Result editPlaylistText(MediaTrack* track) {
       newMode != "round_robin" && newMode != "concurrent") {
     return {false, "Sprout: variation pool mode must be random, shuffle, round_robin or concurrent."};
   }
-  const double newCooldown = parseNumber(fields[1], 0);
-  if (newCooldown < 0) {
-    return {false, "Sprout: variation pool cooldown must be zero or positive."};
-  }
 
   for (std::size_t index = 0; index < items.size(); index += 1) {
-    const std::string weightText = fields[3 + index * 2];
-    const std::string cooldownText = fields[4 + index * 2];
-    if (parseNumber(weightText, 1) <= 0) {
+    if (parseNumber(fields[2 + index], 1) <= 0) {
       return {false, "Sprout: variation pool weights must be greater than zero."};
-    }
-    if (!cooldownText.empty() && parseNumber(cooldownText, 0) < 0) {
-      return {false, "Sprout: variation cooldowns must be zero or positive."};
     }
   }
 
   setTrackString(track, metadata::kPlaylistModeKey, newMode);
-  setTrackString(track, metadata::kPlaylistCooldownKey, formatNumber(newCooldown));
   setTrackString(track, metadata::kPlaylistAvoidRepeatKey,
-                 isYes(fields[2]) ? "1" : "0");
+                 isYes(fields[1]) ? "1" : "0");
 
   for (std::size_t index = 0; index < items.size(); index += 1) {
     setItemString(items[index].item, metadata::kVariationWeightKey,
-                  formatNumber(parseNumber(fields[3 + index * 2], 1)));
-    setItemString(items[index].item, metadata::kVariationCooldownKey,
-                  fields[4 + index * 2]);
+                  formatNumber(parseNumber(fields[2 + index], 1)));
   }
 
   std::string message = "Sprout: variation pool updated (" +
@@ -376,8 +359,6 @@ struct VariationState {
   MediaItem* item = nullptr;
   std::string label;
   double weight = 1;
-  bool useLayerCooldown = true;
-  double cooldownSec = 0;
 };
 
 enum class RowType {
@@ -470,31 +451,14 @@ std::string sliderText(const SliderSpec& slider) {
 
 void loadVariationIntoRows(Dialog& dialog);
 
-void updateCooldownEnabled(Dialog& dialog) {
-  if (!dialog.showVariations || dialog.sliders.size() < 3 ||
-      dialog.inheritCheckbox == nullptr || dialog.sliderTracks.size() < 3 ||
-      dialog.sliderReadouts.size() < 3) {
-    return;
-  }
-  const bool inherit =
-      SendMessageW(dialog.inheritCheckbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
-  EnableWindow(dialog.sliderTracks[2], inherit ? FALSE : TRUE);
-  EnableWindow(dialog.sliderReadouts[2], inherit ? FALSE : TRUE);
-  SetWindowTextW(dialog.sliderReadouts[2],
-                 inherit ? L"inherit" : wide(sliderText(dialog.sliders[2])).c_str());
-}
-
 void saveVariationFromRows(Dialog& dialog) {
   if (!dialog.showVariations || dialog.variations.empty() ||
-      dialog.sliders.size() < 3) {
+      dialog.sliders.empty()) {
     return;
   }
   VariationState& variation =
       dialog.variations[static_cast<std::size_t>(dialog.selectedVariation)];
-  variation.weight = dialog.sliders[1].value;
-  variation.cooldownSec = dialog.sliders[2].value;
-  variation.useLayerCooldown =
-      SendMessageW(dialog.inheritCheckbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
+  variation.weight = dialog.sliders[0].value;
 }
 
 void setSliderVisual(Dialog& dialog, std::size_t index) {
@@ -508,17 +472,11 @@ void setSliderVisual(Dialog& dialog, std::size_t index) {
                  wide(sliderText(dialog.sliders[index])).c_str());
 }
 
-bool cooldownInherited(const Dialog& dialog) {
-  return dialog.showVariations && dialog.inheritCheckbox != nullptr &&
-         SendMessageW(dialog.inheritCheckbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
-}
-
 void updateValueFromReadout(Dialog& dialog, std::size_t index) {
   if (index >= dialog.sliders.size() || index >= dialog.sliderTracks.size() ||
       index >= dialog.sliderReadouts.size()) {
     return;
   }
-  if (index == 2 && cooldownInherited(dialog)) return;
 
   wchar_t buffer[128] = {};
   GetWindowTextW(dialog.sliderReadouts[index], buffer,
@@ -536,11 +494,9 @@ void updateValueFromReadout(Dialog& dialog, std::size_t index) {
   SetWindowTextW(dialog.sliderReadouts[index],
                  wide(sliderText(slider)).c_str());
 
-  if (dialog.showVariations && !dialog.variations.empty()) {
-    VariationState& variation =
-        dialog.variations[static_cast<std::size_t>(dialog.selectedVariation)];
-    if (index == 1) variation.weight = slider.value;
-    if (index == 2) variation.cooldownSec = slider.value;
+  if (index == 0 && dialog.showVariations && !dialog.variations.empty()) {
+    dialog.variations[static_cast<std::size_t>(dialog.selectedVariation)].weight =
+        slider.value;
   }
 }
 
@@ -574,18 +530,13 @@ void readModeCombo(Dialog& dialog) {
 
 void loadVariationIntoRows(Dialog& dialog) {
   if (!dialog.showVariations || dialog.variations.empty() ||
-      dialog.sliders.size() < 3) {
+      dialog.sliders.empty()) {
     return;
   }
   const VariationState& variation =
       dialog.variations[static_cast<std::size_t>(dialog.selectedVariation)];
-  dialog.sliders[1].value = variation.weight;
-  dialog.sliders[2].value = variation.cooldownSec;
-  setSliderVisual(dialog, 1);
-  setSliderVisual(dialog, 2);
-  SendMessageW(dialog.inheritCheckbox, BM_SETCHECK,
-               variation.useLayerCooldown ? BST_CHECKED : BST_UNCHECKED, 0);
-  updateCooldownEnabled(dialog);
+  dialog.sliders[0].value = variation.weight;
+  setSliderVisual(dialog, 0);
 }
 
 void applyDialog(Dialog& dialog) {
@@ -652,21 +603,14 @@ LRESULT CALLBACK dialogProc(HWND window, UINT message, WPARAM wParam,
           dialog->sliders[static_cast<std::size_t>(index)].value =
               valueFromPosition(dialog->sliders[static_cast<std::size_t>(index)],
                                 position);
-          if (index == 2 && dialog->showVariations &&
+          SetWindowTextW(
+              dialog->sliderReadouts[static_cast<std::size_t>(index)],
+              wide(sliderText(dialog->sliders[static_cast<std::size_t>(index)]))
+                  .c_str());
+          if (index == 0 && dialog->showVariations &&
               !dialog->variations.empty()) {
             dialog->variations[static_cast<std::size_t>(dialog->selectedVariation)]
-                .cooldownSec = dialog->sliders[2].value;
-            updateCooldownEnabled(*dialog);
-          } else {
-            SetWindowTextW(
-                dialog->sliderReadouts[static_cast<std::size_t>(index)],
-                wide(sliderText(dialog->sliders[static_cast<std::size_t>(index)]))
-                    .c_str());
-            if (index == 1 && dialog->showVariations &&
-                !dialog->variations.empty()) {
-              dialog->variations[static_cast<std::size_t>(dialog->selectedVariation)]
-                  .weight = dialog->sliders[1].value;
-            }
+                .weight = dialog->sliders[0].value;
           }
         }
       }
@@ -701,16 +645,6 @@ LRESULT CALLBACK dialogProc(HWND window, UINT message, WPARAM wParam,
       if (id == kIdCheckbox) {
         dialog->checkboxValue =
             SendMessageW(dialog->checkbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
-        return 0;
-      }
-      if (id == kIdInherit) {
-        if (dialog->showVariations && !dialog->variations.empty()) {
-          dialog->variations[static_cast<std::size_t>(dialog->selectedVariation)]
-              .useLayerCooldown =
-              SendMessageW(dialog->inheritCheckbox, BM_GETCHECK, 0, 0) ==
-              BST_CHECKED;
-        }
-        updateCooldownEnabled(*dialog);
         return 0;
       }
       if (id == kIdVariation && notification == CBN_SELCHANGE) {
@@ -1053,20 +987,7 @@ Result editPlaylistDialog(MediaTrack* track) {
   dialog.checkboxValue = avoid != "0" && avoid != "false";
   dialog.showVariations = !items.empty();
 
-  SliderSpec layerCooldown;
-  layerCooldown.label = "Layer cooldown";
-  layerCooldown.min = 0;
-  layerCooldown.max = 60;
-  layerCooldown.step = 0.01;
-  layerCooldown.decimals = 2;
-  layerCooldown.suffix = " s";
-  layerCooldown.value = std::clamp(
-      parseNumber(trackString(track, metadata::kPlaylistCooldownKey), 0), 0.0,
-      60.0);
-  dialog.sliders.push_back(layerCooldown);
-
   dialog.rows.push_back({RowType::ModeCombo, -1, "Mode"});
-  dialog.rows.push_back({RowType::Slider, 0, {}});
   dialog.rows.push_back(
       {RowType::Checkbox, -1, "Avoid immediate repeat"});
 
@@ -1078,11 +999,6 @@ Result editPlaylistDialog(MediaTrack* track) {
       variation.weight = std::clamp(
           parseNumber(itemString(ref.item, metadata::kVariationWeightKey), 1),
           0.1, 16.0);
-      const std::string cooldownText =
-          itemString(ref.item, metadata::kVariationCooldownKey);
-      variation.useLayerCooldown = cooldownText.empty();
-      variation.cooldownSec =
-          cooldownText.empty() ? 0 : std::clamp(parseNumber(cooldownText, 0), 0.0, 60.0);
       dialog.variations.push_back(variation);
     }
 
@@ -1095,22 +1011,9 @@ Result editPlaylistDialog(MediaTrack* track) {
     weight.value = dialog.variations.front().weight;
     dialog.sliders.push_back(weight);
 
-    SliderSpec variationCooldown;
-    variationCooldown.label = "Variation cooldown";
-    variationCooldown.min = 0;
-    variationCooldown.max = 60;
-    variationCooldown.step = 0.01;
-    variationCooldown.decimals = 2;
-    variationCooldown.suffix = " s";
-    variationCooldown.value = dialog.variations.front().cooldownSec;
-    dialog.sliders.push_back(variationCooldown);
-
     dialog.rows.push_back({RowType::Heading, -1, "Variations"});
     dialog.rows.push_back({RowType::VariationCombo, -1, "Variation"});
-    dialog.rows.push_back({RowType::Slider, 1, {}});
-    dialog.rows.push_back({RowType::Slider, 2, {}});
-    dialog.rows.push_back(
-        {RowType::InheritCheckbox, -1, "Use layer cooldown"});
+    dialog.rows.push_back({RowType::Slider, 0, {}});
   }
 
   dialog.onApply = [&dialog, track](std::string& message) {
@@ -1125,20 +1028,12 @@ Result editPlaylistDialog(MediaTrack* track) {
     }
 
     setTrackString(track, metadata::kPlaylistModeKey, mode);
-    setTrackString(track, metadata::kPlaylistCooldownKey,
-                   formatNumber(dialog.sliders[0].value));
     setTrackString(track, metadata::kPlaylistAvoidRepeatKey,
                    dialog.checkboxValue ? "1" : "0");
 
     for (const VariationState& variation : dialog.variations) {
       setItemString(variation.item, metadata::kVariationWeightKey,
                     formatNumber(variation.weight));
-      if (variation.useLayerCooldown) {
-        setItemString(variation.item, metadata::kVariationCooldownKey, "");
-      } else {
-        setItemString(variation.item, metadata::kVariationCooldownKey,
-                      formatNumber(variation.cooldownSec));
-      }
     }
 
     message = "Sprout: variation pool updated (" +

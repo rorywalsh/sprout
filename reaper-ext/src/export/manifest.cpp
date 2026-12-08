@@ -142,7 +142,7 @@ bool writeRequirements(const layout::LayoutBank& bank,
 
   std::ostringstream json;
   json << "{\n";
-  json << "  \"schemaVersion\": \"1.0.0\",\n";
+  json << "  \"schemaVersion\": \"2.0.0\",\n";
   json << "  \"bankId\": " << jsonString(bank.id) << ",\n";
   json << "  \"codecs\": [\"wav\"],\n";
   json << "  \"standardFx\": [";
@@ -249,7 +249,7 @@ bool writeBankManifest(const layout::LayoutBank& bank,
 
   std::ostringstream json;
   json << "{\n";
-  json << "  \"schemaVersion\": \"1.0.0\",\n";
+  json << "  \"schemaVersion\": \"2.0.0\",\n";
   json << "  \"bankId\": " << jsonString(bank.id) << ",\n";
   json << "  \"name\": " << jsonString(bank.name) << ",\n";
   const std::vector<metadata::ParameterSpec> bankParameterList =
@@ -400,10 +400,6 @@ bool writeBankManifest(const layout::LayoutBank& bank,
             layerJson << ",\n" << indent << "    \"gainDb\": "
                       << number(variation.gainDb);
           }
-          if (variation.cooldownSec >= 0) {
-            layerJson << ",\n" << indent << "    \"cooldownSec\": "
-                      << number(variation.cooldownSec);
-          }
           layerJson << "\n" << indent << "  }";
           if (index + 1 < layer.variations.size()) layerJson << ',';
           layerJson << "\n";
@@ -420,10 +416,6 @@ bool writeBankManifest(const layout::LayoutBank& bank,
         layerJson << "          \"mode\": " << jsonString(layer.playlistMode) << ",\n";
         layerJson << "          \"avoidImmediateRepeat\": "
                   << (layer.avoidImmediateRepeat ? "true" : "false") << ",\n";
-        if (layer.playlistCooldownSec > 0) {
-          layerJson << "          \"cooldownSec\": " << number(layer.playlistCooldownSec)
-                    << ",\n";
-        }
         layerJson << "          \"items\": [\n";
         if (!writeItems("            ")) return false;
         layerJson << "          ]\n        }\n";
@@ -515,6 +507,9 @@ bool writeBankManifest(const layout::LayoutBank& bank,
     }
     if (event.edgeFadeSec > 0) {
       json << "      \"edgeFadeSec\": " << number(event.edgeFadeSec) << ",\n";
+    }
+    if (event.cooldownSec > 0) {
+      json << "      \"cooldownSec\": " << number(event.cooldownSec) << ",\n";
     }
     if (event.type == "timeline") {
       json << "      \"duration\": " << number(duration) << ",\n";

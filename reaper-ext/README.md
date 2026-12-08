@@ -150,8 +150,8 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Bank/Event/Group | `SPROUT_PARAMS` | Typed runtime parameters: `key=value` fields separated by `,`, records by `;` (PAR-1…PAR-11) |
 | Layer | `SPROUT_LAYER_ID` | Stable generated id, unique within the event |
 | Layer | `SPROUT_LAYER_SLUG` | Stable export slug, unique within the event |
+| Event | `SPROUT_EVENT_COOLDOWN` | Retrigger cooldown in seconds (EVT-13) |
 | Layer | `SPROUT_PLAYLIST_MODE` | `random`, `shuffle`, `round_robin` or `concurrent` |
-| Layer | `SPROUT_PLAYLIST_COOLDOWN` | Playlist cooldown in seconds |
 | Layer | `SPROUT_PLAYLIST_AVOID_REPEAT` | `1` or `0` |
 | Layer | `SPROUT_SCATTER_RATE` | Spawns per second |
 | Layer | `SPROUT_SCATTER_RATE_RANDOM` | Interval jitter fraction, 0..1 |
@@ -164,8 +164,7 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Layer | `SPROUT_SCATTER_AVOID_REPEAT` | `1` or `0` |
 | Variation (item) | `SPROUT_VARIATION_ID` | Stable generated id, unique within the layer |
 | Variation (item) | `SPROUT_VARIATION_SLUG` | Stable export slug, unique within the layer |
-| Variation (item) | `SPROUT_VARIATION_WEIGHT` | Playlist weight, greater than zero |
-| Variation (item) | `SPROUT_VARIATION_COOLDOWN` | Per-variation cooldown override |
+| Variation (item) | `SPROUT_VARIATION_WEIGHT` | Variation-pool weight, greater than zero |
 
 `SPROUT_PARAMS` records carry `id`, `name`, `min`, `max`, `default`, an optional `label`, and an
 optional target: `scope` (`bank`, `event`, `layer`, `group` or `fx`), the owner ids for that scope,
@@ -432,17 +431,18 @@ Right-click a folder or layer track in the track control panel to edit it withou
 - **Sprout: Bank properties...** on bank folders.
 - **Sprout: Event/Group FX (standard)...** and **Sprout: Event/Group FX (provider)...** on event and group folders.
 - **Sprout: Runtime parameters...** on bank, event and group folders.
+- **Sprout: Event properties...** — the action event's retrigger cooldown (EVT-13).
 - **Sprout: Variation pool...** — selection mode (`random`, `shuffle`, `round_robin`,
-  `concurrent`), layer cooldown, avoid-repeat, and per-variation weight/cooldown. Pick a variation
-  from the selector; **Use layer cooldown** leaves that variation inheriting the layer value.
+  `concurrent`), avoid-repeat, and per-variation weight.
 - **Sprout: Scatter properties...** — spawn rate, rate jitter, max count/concurrent, pan spread,
   gain/pitch randomisation, cooldown and avoid-repeat.
 
-The same dialogs are available under **Extensions > Sprout**. On Windows they are slider windows:
-drag a trackbar or type an exact value in its number field, then **Apply**. **Revert** restores the
-values from when the window opened; **Close** discards changes. Values are validated before anything
-is written and changes go straight to `P_EXT`, ready for the next export or for the Sprout Player
-plugin once its scatter runtime lands (T099).
+The same editors are available under **Extensions > Sprout**. On Windows, Runtime parameters, Event
+properties, Variation pool and Event/Group FX open in the workspace. Scatter properties still uses the
+native slider window: drag a trackbar or type an exact value in its number field, then **Apply**.
+**Revert** restores the values from when the window opened; **Close** discards changes. Values are
+validated before anything is written and changes go straight to `P_EXT`, ready for the next export or
+for the Sprout Player plugin once its scatter runtime lands (T099).
 
 macOS currently uses the text prompt for the same fields (slider parity is tracked as T077c).
 

@@ -1,6 +1,6 @@
 {
   "$comment": "Normative property vocabulary for spec.md §6.7. A parameter may only target a (scope, property) pair listed here. Any addition must also update $defs/PropertyRef in audio-bank.schema.json; packages/validator/src/schema.test.ts enforces that the two lists agree.",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "scopes": {
     "bank": {
       "ownerIds": [],

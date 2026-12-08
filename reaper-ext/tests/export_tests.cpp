@@ -238,8 +238,8 @@ void testManifest() {
   steps.mode = "playlist";
   steps.gainDb = -1;
   steps.playlistMode = "shuffle";
-  steps.playlistCooldownSec = 2;
   steps.avoidImmediateRepeat = false;
+  action.cooldownSec = 2;
   for (int index = 0; index < 2; index += 1) {
     layout::LayoutVariation variation;
     variation.id = "var_" + std::to_string(index);
@@ -250,7 +250,6 @@ void testManifest() {
     variation.length = 0.8;
     variation.gainDb = index == 0 ? 0 : -6;
     variation.weight = index == 0 ? 2 : 0.5;
-    variation.cooldownSec = index == 0 ? -1 : 1.5;
     steps.variations.push_back(variation);
   }
   action.layers.push_back(steps);
@@ -314,12 +313,10 @@ void testManifest() {
   CHECK(parsed.events[0].layers[0].playlist.has_value());
   CHECK(parsed.events[0].layers[0].playlist->mode ==
         sprout::model::PlaylistMode::Shuffle);
-  CHECK(parsed.events[0].layers[0].playlist->cooldownSec == 2);
+  CHECK(parsed.events[0].cooldownSec == 2);
   CHECK(!parsed.events[0].layers[0].playlist->avoidImmediateRepeat);
   CHECK(parsed.events[0].layers[0].playlist->items.size() == 2);
   CHECK(parsed.events[0].layers[0].playlist->items[0].weight == 2);
-  CHECK(parsed.events[0].layers[0].playlist->items[1].cooldownSec.has_value());
-  CHECK(*parsed.events[0].layers[0].playlist->items[1].cooldownSec == 1.5);
   CHECK(parsed.events[0].layers[0].playlist->items[1].gainDb == -6);
   CHECK(parsed.events[1].segments.size() == 1);
   CHECK(parsed.events[1].segments[0].loop);
@@ -500,8 +497,8 @@ layout::LayoutBank buildReproducibleBank() {
   steps.name = "Footsteps";
   steps.mode = "playlist";
   steps.playlistMode = "shuffle";
-  steps.playlistCooldownSec = 2;
   steps.avoidImmediateRepeat = false;
+  action.cooldownSec = 2;
   for (int index = 0; index < 2; index += 1) {
     layout::LayoutVariation variation;
     variation.id = "var_" + std::to_string(index);
@@ -512,7 +509,6 @@ layout::LayoutBank buildReproducibleBank() {
     variation.length = 0.5;
     variation.gainDb = index == 0 ? 0 : -6;
     variation.weight = index == 0 ? 2 : 0.5;
-    variation.cooldownSec = index == 0 ? -1 : 1.5;
     steps.variations.push_back(variation);
   }
   action.layers.push_back(steps);
@@ -1078,7 +1074,7 @@ void testStagedSetGate() {
   CHECK(stageReproducibleBundle(music, staging, error));
   {
     std::ofstream out(staging / "music" / "bank.json", std::ios::trunc);
-    out << "{\n  \"schemaVersion\": \"1.0.0\",\n  \"bankId\": \"bank_music\",\n"
+    out << "{\n  \"schemaVersion\": \"2.0.0\",\n  \"bankId\": \"bank_music\",\n"
            "  \"name\": \"Music\",\n  \"events\": []\n}\n";
   }
 
@@ -1393,7 +1389,7 @@ void testRuntimeParametersAndRequirements() {
     const std::filesystem::path path = directory / name;
     std::ofstream out(path, std::ios::trunc);
     out << "{\n"
-        << "  \"schemaVersion\": \"1.0.0\",\n"
+        << "  \"schemaVersion\": \"2.0.0\",\n"
         << "  \"name\": \"Target\",\n"
         << "  \"kind\": \"runtime\",\n"
         << "  \"codecs\": [\"wav\", \"ogg\"],\n"

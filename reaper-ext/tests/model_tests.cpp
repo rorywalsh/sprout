@@ -145,39 +145,7 @@ void testBankLoading() {
   CHECK(bank.events[0].layers.size() == 1);
   CHECK(bank.events[0].layers[0].playlist.has_value());
   CHECK(bank.events[0].layers[0].playlist->items.size() == 4);
-  CHECK_NEAR(bank.events[0].layers[0].playlist->cooldownSec, 0.5, 1e-9);
-}
-
-void testSelectionMirrorsCooldownFixture() {
-  Bank bank;
-  std::string error;
-  CHECK(sprout::model::loadBankFile(fixturePath("action-cooldown/bank.json"), bank, error));
-
-  const Event& event = bank.events[0];
-  const auto& playlist = *event.layers[0].playlist;
-  const std::vector<std::string> expected =
-      readVariations(fixturePath("action-cooldown/expected.json"));
-
-  SelectionState state;
-  Rng rng(9);  // fixture script seed
-  std::vector<std::string> picks;
-  std::vector<bool> overrides;
-
-  for (int index = 0; index < 10; index += 1) {
-    const double now = index * 0.1;
-    const auto result = sprout::model::selectVariations(
-        state,
-        {&playlist.items, playlist.mode, playlist.avoidImmediateRepeat, playlist.cooldownSec, now},
-        rng);
-    state = result.state;
-    CHECK(result.picks.size() == 1);
-    picks.push_back(result.picks.front().id);
-    overrides.push_back(result.cooldownOverridden);
-  }
-
-  CHECK(picks == expected);
-  CHECK(!overrides[0] && !overrides[1] && !overrides[2] && !overrides[3]);
-  CHECK(overrides[4] && overrides[5] && overrides[6]);
+  CHECK_NEAR(bank.events[0].cooldownSec, 0.5, 1e-9);
 }
 
 void testSelectionMirrorsShuffleFixture() {
@@ -197,7 +165,7 @@ void testSelectionMirrorsShuffleFixture() {
   for (int index = 0; index < 12; index += 1) {
     const auto result = sprout::model::selectVariations(
         state,
-        {&playlist.items, playlist.mode, playlist.avoidImmediateRepeat, playlist.cooldownSec,
+        {&playlist.items, playlist.mode, playlist.avoidImmediateRepeat, 0.0,
          static_cast<double>(index)},
         rng);
     state = result.state;
@@ -293,66 +261,6 @@ void testTransportJumpAndUnknown() {
   CHECK(unknown.state.pass == start.pass);
 }
 
-void testPlaylistCooldownSpacing() {
-  std::vector<sprout::model::PlaylistItem> items;
-  sprout::model::PlaylistItem soft;
-  soft.id = "soft";
-  soft.weight = 2;
-  items.push_back(soft);
-
-  sprout::model::PlaylistItem medium;
-  medium.id = "medium";
-  medium.weight = 1;
-  medium.cooldownSec = 1.5;
-  items.push_back(medium);
-
-  sprout::model::PlaylistItem hard;
-  hard.id = "hard";
-  hard.weight = 1;
-  items.push_back(hard);
-
-  constexpr double kLayerCooldown = 0.5;
-  constexpr double kLoopDuration = 0.8;
-
-  SelectionState state;
-  Rng rng(42);
-  std::map<std::string, double> lastPick;
-  std::string previousPick;
-  bool consecutiveMedium = false;
-  bool immediateRepeat = false;
-
-  for (int pass = 0; pass < 40; pass += 1) {
-    const double now = pass * kLoopDuration;
-    const auto result = sprout::model::selectVariations(
-        state,
-        {&items, PlaylistMode::Shuffle, true, kLayerCooldown, now}, rng);
-    state = result.state;
-    CHECK(result.picks.size() == 1);
-    const auto& pick = result.picks.front();
-
-    const auto previous = lastPick.find(pick.id);
-    if (previous != lastPick.end()) {
-      const double cooldown = pick.cooldownSec.value_or(kLayerCooldown);
-      const double elapsed = now - previous->second;
-      if (elapsed + 1e-9 < cooldown && !result.cooldownOverridden) {
-        std::fprintf(stderr,
-                     "FAIL cooldown: %s picked after %.3fs with %.3fs cooldown\n",
-                     pick.id.c_str(), elapsed, cooldown);
-        g_failures += 1;
-      }
-      if (pick.id == "medium" && elapsed < kLoopDuration - 1e-9) {
-        consecutiveMedium = true;
-      }
-    }
-    if (pick.id == previousPick) immediateRepeat = true;
-    previousPick = pick.id;
-    lastPick[pick.id] = now;
-  }
-
-  CHECK(!consecutiveMedium);
-  CHECK(!immediateRepeat);
-}
-
 void testEnvelopeMirrorsExample() {
   Bank bank;
   std::string error;
@@ -373,13 +281,11 @@ void testEnvelopeMirrorsExample() {
 
 int main() {
   testBankLoading();
-  testSelectionMirrorsCooldownFixture();
   testSelectionMirrorsShuffleFixture();
   testScatterMirrorsFixture();
   testScatterPanSpread();
   testTransportLoop();
   testTransportJumpAndUnknown();
-  testPlaylistCooldownSpacing();
   testEnvelopeMirrorsExample();
 
   if (g_failures != 0) {

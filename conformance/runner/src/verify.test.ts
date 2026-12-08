@@ -45,7 +45,7 @@ describe('fixture verification', () => {
     writeFileSync(
       join(root, 'broken', 'bank.json'),
       JSON.stringify({
-        schemaVersion: '1.0.0',
+        schemaVersion: '2.0.0',
         bankId: 'fixture_broken',
         name: 'Broken',
         events: [{ id: 'evt', name: 'Event', type: 'action', layers: [] }],

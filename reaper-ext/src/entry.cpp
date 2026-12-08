@@ -32,6 +32,7 @@ int g_render_bank_command = 0;
 int g_export_banks_command = 0;
 int g_preview_player_command = 0;
 int g_bank_properties_command = 0;
+int g_event_properties_command = 0;
 int g_bank_fx_command = 0;
 int g_extension_fx_command = 0;
 int g_playlist_properties_command = 0;
@@ -102,6 +103,8 @@ void populateTrackMenu(HMENU handle) {
   }
   if (sprout::inspector::isInsideEvent(track)) {
     items.push_back(
+        {&g_event_properties_command, "Sprout: Event properties..."});
+    items.push_back(
         {&g_preview_player_command, "Sprout: Preview in Sprout Player"});
   }
   if (sprout::inspector::isBank(track)) {
@@ -154,6 +157,7 @@ void menuHook(const char* menu_id, void* menu, int flag) {
     items.push_back({&g_extension_fx_command, "Sprout: Event/Group FX (provider)..."});
   }
   const std::vector<MenuItem> remaining = {
+      {&g_event_properties_command, "Sprout: Event properties..."},
       {&g_runtime_params_command, "Sprout: Runtime parameters..."},
       {&g_target_capabilities_command, "Sprout: Runtime profile..."},
       {&g_assign_segment_command, "Sprout: Assign selected region as segment"},
@@ -197,6 +201,7 @@ void dispatchWorkspaceCommand(const char* name) {
   else if (std::strcmp(name, "providerFx") == 0) id = g_extension_fx_command;
   else if (std::strcmp(name, "playlist") == 0) id = g_playlist_properties_command;
   else if (std::strcmp(name, "bankProperties") == 0) id = g_bank_properties_command;
+  else if (std::strcmp(name, "eventProperties") == 0) id = g_event_properties_command;
   else if (std::strcmp(name, "profile") == 0) id = g_target_capabilities_command;
   else if (std::strcmp(name, "preview") == 0) id = g_preview_player_command;
   else if (std::strcmp(name, "export") == 0) id = g_export_banks_command;
@@ -351,6 +356,21 @@ int commandHook(int command, int flag) {
     return 1;
   }
 
+  if (command == g_event_properties_command) {
+#ifdef _WIN32
+    switch (sproutShowBrowser(g_host, dispatchWorkspaceCommand, "event")) {
+      case SproutShowResult::DockedWithEx:
+      case SproutShowResult::DockedWithLegacy:
+        logLine("Sprout: event properties opened in the workspace.\n");
+        return 1;
+      default:
+        break;
+    }
+#endif
+    logLine("Sprout: event properties are available in the workspace.\n");
+    return 1;
+  }
+
   if (command == g_playlist_properties_command) {
 #ifdef _WIN32
     switch (sproutShowBrowser(g_host, dispatchWorkspaceCommand, "playlist")) {
@@ -403,6 +423,7 @@ void registerActions() {
   static gaccel_register_t export_banks_accelerator{};
   static gaccel_register_t preview_player_accelerator{};
   static gaccel_register_t bank_properties_accelerator{};
+  static gaccel_register_t event_properties_accelerator{};
   static gaccel_register_t bank_fx_accelerator{};
   static gaccel_register_t extension_fx_accelerator{};
   static gaccel_register_t playlist_properties_accelerator{};
@@ -438,6 +459,8 @@ void registerActions() {
                  &g_preview_player_command, &preview_player_accelerator);
   registerAction("SPROUT_BANK_PROPERTIES", "Sprout: Bank properties...",
                  &g_bank_properties_command, &bank_properties_accelerator);
+  registerAction("SPROUT_EVENT_PROPERTIES", "Sprout: Event properties...",
+                 &g_event_properties_command, &event_properties_accelerator);
   registerAction("SPROUT_BANK_FX", "Sprout: Event/Group FX (standard)...", &g_bank_fx_command,
                  &bank_fx_accelerator);
   registerAction("SPROUT_EXTENSION_FX", "Sprout: Event/Group FX (provider)...",

@@ -27,7 +27,8 @@ Implement these before the formatter/authoring side:
 1. Parse `bank.json` and resolve bundle-relative audio paths (`BANK-1`, `BANK-6`).
 2. Decode WAV and Ogg Vorbis at 48 kHz (`BANK-4`, `BANK-10`).
 3. Build one voice per event instance, mixing layers through group buses and FX (`GRP-3`, `LAY-4`).
-4. Action events: weighted playlist selection, four modes, cooldown (PLA-1…PLA-10).
+4. Action events: weighted variation-pool selection, four modes and the event retrigger cooldown
+   (`PLA-1…PLA-7`, `EVT-13`).
 5. `maxVoices` with `oldest`/`newest`/`quietest`/`reject` and a voice-stolen observation (`EVT-6`).
 6. Timeline transport: segments, loops, linear progression, jumps and completion (`SEG-1…SEG-7`,
    `JMP-1…JMP-6`).
@@ -59,8 +60,13 @@ validator's pointer and code (`BANK-7`).
 
 ## Triggering events
 
-An action event fires and forgets (`EVT-1`). Its return value is the rejection signal for the
-`reject` steal policy: `true` when a voice started, `false` when it was refused (`EVT-6`).
+An action event fires and forgets (`EVT-1`). Its return value is the rejection signal: `true` when a
+voice started, `false` when it was refused by the `reject` steal policy (`EVT-6`) or by the event
+retrigger cooldown (`EVT-13`).
+
+`cooldownSec` is shared across every caller of the event. After an accepted start, further triggers
+return `false` until the window elapses; an existing voice keeps playing, and the rejected trigger is
+never delayed or queued. Log an `event_cooldown` observation when this happens.
 
 A timeline event starts an instance and returns an instance id (`EVT-2`, `EVT-3`). Each instance owns
 its voices, parameters and FX state; playlist selection state is shared per `(eventId, layerId)` for
@@ -81,24 +87,21 @@ the runtime's lifetime (`EVT-5`, `PLA-6`).
 Log a `voice_stolen` observation before the replacement starts. `stopVoice`/`stopTimeline` fade out
 (50 ms in the reference) and must be idempotent for unknown ids (`EVT-8`).
 
-## Layers, playlists and cooldown
+## Layers and variation pools
 
-A layer is exactly one of `audio`, `playlist` or `scatter` (`LAY-2`). Run all layers concurrently,
-within their `[startTime, startTime + duration)` span (`LAY-1`, `LAY-3`).
+A layer is exactly one of `audio`, `playlist`, `scatter` or `generator` (`LAY-2`). Run all layers
+concurrently, within their `[startTime, startTime + duration)` span (`LAY-1`, `LAY-3`).
 
-Playlist modes (`PLA-1…PLA-5`):
+Variation-pool modes (`PLA-1…PLA-7`):
 
 - `random` — weighted pick; `avoidImmediateRepeat` removes the last item while alternatives exist.
 - `shuffle` — weighted shuffle dealt without replacement, reshuffled when empty, no boundary repeat.
 - `round_robin` — declared order, cycling, weights ignored.
-- `concurrent` — start every item; weights and cooldown are ignored.
+- `concurrent` — start every item; weights and avoid-repeat are ignored.
 
-Cooldown (`playlist.cooldownSec`, item override) excludes a variation until its window passes. If
-every candidate is cooling, ignore cooldown, pick normally and log `cooldown_override`
-(`PLA-8`, `PLA-9`). Selection state survives one-shot triggers (`PLA-6`).
-
-The bank does not suppress triggers. If the game needs debounce or duplicate-input rejection, it
-decides that before calling `trigger`; cooldown only changes which variation is selected.
+Selection state survives one-shot triggers (`PLA-6`). Trigger suppression is event-level: reject a
+new action instance inside `cooldownSec` (`EVT-13`). The game may also suppress calls before calling
+`trigger`; the bank never queues or delays them.
 
 ## Scatter
 
@@ -254,7 +257,8 @@ declarative; the runner still runs every applicable conformance profile (`CON-5`
 Emit semantic observations, not samples (`CON-2`):
 
 `segment_enter`, `segment_loop`, `segment_exit`, `timeline_end`, `jump`, `variation`, `spawn`,
-`spawn_skipped`, `voice_start`, `voice_stolen`, `cooldown_override`, `diagnostic`.
+`spawn_skipped`, `voice_start`, `voice_stolen`, `cooldown_override`, `event_cooldown`,
+`diagnostic`.
 
 The exact fields and the process protocol are in
 [`conformance/PROTOCOL.md`](../conformance/PROTOCOL.md). Point your adapter at the suite in

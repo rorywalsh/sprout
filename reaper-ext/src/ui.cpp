@@ -129,6 +129,16 @@ void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
           if (request == "standardFxState") {
             return sprout::web_actions::standardFxState(track);
           }
+          if (request == "eventState") {
+            return sprout::web_actions::eventState(track);
+          }
+          if (request == "updateEvent") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing event payload.");
+            }
+            return sprout::web_actions::updateEvent(track, args[1]);
+          }
           if (request == "playlistState") {
             return sprout::web_actions::playlistState(track);
           }

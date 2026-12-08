@@ -27,6 +27,10 @@ set parameters and jump between segments.
 
 Choose action when the sound is a moment; choose timeline when the sound has structure over time.
 
+Action events can also set a **retrigger cooldown**. After a trigger starts, further triggers are
+ignored until the cooldown elapses. It never delays or queues a trigger; the event simply refuses to
+start again yet.
+
 ## Layers, variations and scatter
 
 Every layer is exactly one of these:
@@ -44,8 +48,6 @@ Variation pool options:
 
 - **Weight** makes a variation more or less likely; weights are relative inside the layer.
 - **Avoid immediate repeat** keeps the same variation from following itself.
-- **Cooldown** is the minimum time before the same variation may return. If every variation is still
-  cooling, Sprout plays one anyway and notes the override rather than going silent.
 
 Scatter options:
 
@@ -135,10 +137,11 @@ and **Prepare stable IDs** while authoring, then **Export banks...** to publish 
 
 To audition the current event, select a track inside it and run **Sprout: Preview in Sprout
 Player**. The extension writes a preview session, opens the plugin on a dedicated **Sprout Player**
-track and starts playback automatically. The plugin currently supports WAV and Ogg Vorbis timeline
-events with multi-layer mixing; variation pools, scatter, FX, parameters and action-only generator sources
-are still being completed. A generator source previews only when its provider package is installed;
-if it is missing, the plugin reports it unsupported instead of launching the game engine. The preview
+track and starts playback automatically. The plugin supports WAV and Ogg Vorbis timeline and action
+events, multi-layer mixing, variation pools, grouped FX, runtime parameters and event retrigger
+cooldowns. Scatter and action-only generator sources are still being completed. A generator source
+previews only when its provider package is installed; if it is missing, the plugin reports it
+unsupported instead of launching the game engine. The preview
 plugin is optional — export never requires it. The Web Audio player (`pnpm demo`) remains the
 reference runtime and can be used to check an exported bundle against it.
 
@@ -171,18 +174,18 @@ The exported folder plus its audio is the bank your game loads.
 - No parameter-domain envelopes or parameter units; parameters use `min`/`max`/default and either a core property binding or a provider parameter.
 - No generator seeking, looping or offline baking in v1; generator sources are action-only and one-shot.
 - No implicit layer looping: shorten a layer with a duration or provide looped audio for segments.
-- No trigger debounce: the game decides whether a repeated trigger should be ignored. Cooldown only
-  spaces variation reuse; it never silences a trigger.
+- No hidden trigger debounce: an action event's retrigger cooldown is explicit, and the game may
+  still decide not to call `play()`. The cooldown rejects a trigger; it never delays or queues one.
 
 ## Field cheat sheet
 
 | Concept | What to set | Notes |
 | :--- | :--- | :--- |
 | Bank | ID, name, optional reverb send | IDs are stable across renames and exports |
-| Event | ID, name, type | Action or timeline; timeline also needs a duration |
+| Event | ID, name, type, cooldown | Action or timeline; action events can set a retrigger cooldown |
 | Layer | ID, mode | Exactly one of file, variation pool (`playlist`), scatter, generator |
 | Layer timing | start time, duration | Absolute on the event timeline; duration truncates |
-| Variation pool | mode, weights, cooldown | Weights must be positive |
+| Variation pool | mode, weights | Weights must be positive |
 | Scatter | rate, jitter, concurrency, spread | Needs a finite layer duration |
 | Generator | provider, public params | Action events only in v1; provider must be installed |
 | Segment | ID, name, start, end, loop | Half-open spans; gaps are allowed |

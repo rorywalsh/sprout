@@ -1,5 +1,5 @@
 /**
- * TypeScript view of the v1.0.0 bank document (spec.md §6). It mirrors the JSON
+ * TypeScript view of the v2.0.0 bank document (spec.md §6). It mirrors the JSON
  * Schema; the schema remains normative and `packages/validator/src/schema.test.ts`
  * guards the property vocabulary. Optional fields are absent-or-defaulted per spec.
  */
@@ -90,13 +90,11 @@ export interface PlaylistItem {
   weight?: number
   gainDb?: number
   pitchSemitones?: number
-  cooldownSec?: number
 }
 
 export interface Playlist {
   mode: PlaylistMode
   avoidImmediateRepeat?: boolean
-  cooldownSec?: number
   items: PlaylistItem[]
 }
 
@@ -166,6 +164,7 @@ export interface Event {
   duration?: number
   maxVoices?: number
   stealPolicy?: StealPolicy
+  cooldownSec?: number
   defaultCrossfadeSec?: number
   edgeFadeSec?: number
   startSegmentId?: string

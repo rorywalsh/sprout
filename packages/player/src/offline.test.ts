@@ -117,7 +117,7 @@ const highRatio = (samples: Float32Array, startSeconds: number): number => {
 }
 
 const actionBank = (layer: Event['layers'][number], extra: Partial<Event> = {}): Bank => ({
-  schemaVersion: '1.0.0',
+  schemaVersion: '2.0.0',
   bankId: 'bank_offline',
   name: 'Offline',
   events: [
@@ -147,7 +147,7 @@ describe('offline render', () => {
 
   it('raises the spectral centroid as an FX cutoff envelope sweeps (AC-29)', async () => {
     const bank: Bank = {
-      schemaVersion: '1.0.0',
+      schemaVersion: '2.0.0',
       bankId: 'bank_sweep',
       name: 'Sweep',
       events: [
@@ -224,7 +224,7 @@ describe('offline render', () => {
 
   it('keeps a crossfadeSec: 0 jump below the click threshold (AC-22)', async () => {
     const bank: Bank = {
-      schemaVersion: '1.0.0',
+      schemaVersion: '2.0.0',
       bankId: 'bank_hard_switch',
       name: 'Hard switch',
       events: [

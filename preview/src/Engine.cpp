@@ -132,7 +132,6 @@ struct PlaylistRuntime {
   std::vector<int> shuffleDeck;
   std::size_t roundRobinCursor = 0;
   int lastPick = -1;
-  std::vector<double> lastStart;
 };
 
 }  // namespace
@@ -183,8 +182,10 @@ struct BankRuntime {
   std::vector<PlaylistRuntime> playlists;
   /** Selected variation index per layer, one vector per voice. */
   std::array<std::vector<int>, 2> voiceSelections;
-  /** Monotonic audition clock used for cooldowns, in seconds. */
+  /** Monotonic audition clock used for event cooldowns, in seconds. */
   double clock = 0;
+  double lastEventStart = -1e9;
+  bool lastTriggerRejected = false;
   std::mt19937 rng{std::random_device{}()};
 };
 
@@ -202,21 +203,6 @@ void computeLayerGain(const AudioLayer& layer, double gainDb, double pan,
     leftGain = gain * (pan > 0.0 ? 1.0 - pan : 1.0);
     rightGain = gain * (pan < 0.0 ? 1.0 + pan : 1.0);
   }
-}
-
-double variationCooldown(const AudioLayer& layer,
-                         const AudioVariation& variation) {
-  return variation.cooldownSec >= 0 ? variation.cooldownSec
-                                    : layer.playlistCooldownSec;
-}
-
-bool isCooling(const PlaylistRuntime& state, const AudioLayer& layer,
-               int index, double clock) {
-  if (index < 0 || index >= static_cast<int>(state.lastStart.size())) {
-    return false;
-  }
-  return clock - state.lastStart[index] <
-         variationCooldown(layer, layer.variations[index]);
 }
 
 int weightedPick(const std::vector<int>& candidates, const AudioLayer& layer,
@@ -267,56 +253,17 @@ void refillShuffle(const AudioLayer& layer, PlaylistRuntime& state,
 }
 
 int selectVariation(const AudioLayer& layer, PlaylistRuntime& state,
-                    double clock, std::mt19937& rng) {
+                    std::mt19937& rng) {
   const int count = static_cast<int>(layer.variations.size());
   if (count <= 0) return -1;
 
-  // PLA-9: exclude cooling variations, but fall back to the whole pool when
-  // every candidate is still cooling.
-  std::vector<int> available;
-  for (int index = 0; index < count; index += 1) {
-    if (!isCooling(state, layer, index, clock)) available.push_back(index);
-  }
-  if (available.empty()) {
-    for (int index = 0; index < count; index += 1) available.push_back(index);
-  }
-
-  const auto isAvailable = [&available](int index) {
-    return std::find(available.begin(), available.end(), index) !=
-           available.end();
-  };
-
   int chosen = -1;
   if (layer.playlistMode == "round_robin") {
-    for (int step = 0; step < count; step += 1) {
-      const int index = static_cast<int>(
-          (state.roundRobinCursor + static_cast<std::size_t>(step)) % count);
-      if (isAvailable(index)) {
-        chosen = index;
-        state.roundRobinCursor = static_cast<std::size_t>((index + 1) % count);
-        break;
-      }
-    }
-    if (chosen < 0) {
-      chosen = static_cast<int>(state.roundRobinCursor % count);
-      state.roundRobinCursor = static_cast<std::size_t>((chosen + 1) % count);
-    }
+    chosen = static_cast<int>(state.roundRobinCursor % count);
+    state.roundRobinCursor = static_cast<std::size_t>((chosen + 1) % count);
   } else if (layer.playlistMode == "shuffle") {
-    std::vector<int> deck;
-    for (const int index : state.shuffleDeck) {
-      if (isAvailable(index)) deck.push_back(index);
-    }
-    state.shuffleDeck = std::move(deck);
-
     if (state.shuffleDeck.empty()) {
       refillShuffle(layer, state, rng);
-      if (available.size() < layer.variations.size()) {
-        std::vector<int> filtered;
-        for (const int index : state.shuffleDeck) {
-          if (isAvailable(index)) filtered.push_back(index);
-        }
-        if (!filtered.empty()) state.shuffleDeck = std::move(filtered);
-      }
     } else if (layer.avoidImmediateRepeat && state.shuffleDeck.size() > 1 &&
                state.shuffleDeck.front() == state.lastPick) {
       std::uniform_int_distribution<std::size_t> distribution(
@@ -329,20 +276,22 @@ int selectVariation(const AudioLayer& layer, PlaylistRuntime& state,
     state.shuffleDeck.erase(state.shuffleDeck.begin());
   } else {
     // PLA-2: weighted random, with avoid-immediate-repeat when possible.
-    std::vector<int> candidates = available;
+    std::vector<int> candidates(static_cast<std::size_t>(count));
+    std::iota(candidates.begin(), candidates.end(), 0);
     if (layer.avoidImmediateRepeat && candidates.size() > 1) {
       candidates.erase(
           std::remove(candidates.begin(), candidates.end(), state.lastPick),
           candidates.end());
     }
     chosen = weightedPick(candidates, layer, rng);
-    if (chosen < 0) chosen = weightedPick(available, layer, rng);
+    if (chosen < 0) {
+      candidates.resize(static_cast<std::size_t>(count));
+      std::iota(candidates.begin(), candidates.end(), 0);
+      chosen = weightedPick(candidates, layer, rng);
+    }
   }
 
   if (chosen < 0) chosen = 0;
-  if (chosen < static_cast<int>(state.lastStart.size())) {
-    state.lastStart[chosen] = clock;
-  }
   state.lastPick = chosen;
   return chosen;
 }
@@ -361,7 +310,7 @@ void selectVoiceVariations(const std::shared_ptr<const BankAudio>& bank,
     }
     if (index >= runtime->playlists.size()) continue;
     selection[index] = selectVariation(
-        layer, runtime->playlists[index], runtime->clock, runtime->rng);
+        layer, runtime->playlists[index], runtime->rng);
   }
 }
 
@@ -408,10 +357,6 @@ bool prepareRuntime(const std::shared_ptr<const BankAudio>& bank,
   }
 
   runtime->playlists.resize(bank->layers.size());
-  for (std::size_t index = 0; index < bank->layers.size(); index += 1) {
-    runtime->playlists[index].lastStart.assign(
-        bank->layers[index].variations.size(), -1e9);
-  }
   for (auto& selection : runtime->voiceSelections) {
     selection.assign(bank->layers.size(), -1);
   }
@@ -616,6 +561,8 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
   auto bank = std::make_shared<BankAudio>();
   bank->name = event->value("name", root.value("name", "Sprout event"));
   bank->bundlePath = bankPath.string();
+  bank->type = event->value("type", "action");
+  bank->cooldownSec = std::max(0.0, event->value("cooldownSec", 0.0));
   bank->defaultCrossfadeSec =
       std::clamp(event->value("defaultCrossfadeSec", 0.05), 0.0, 10.0);
   bank->startSegmentId = event->value("startSegmentId", "");
@@ -674,7 +621,6 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
       layer.playlistMode = playlist.value("mode", "random");
       layer.avoidImmediateRepeat =
           playlist.value("avoidImmediateRepeat", true);
-      layer.playlistCooldownSec = playlist.value("cooldownSec", 0.0);
 
       if (!playlist.contains("items") || !playlist["items"].is_array()) {
         continue;
@@ -697,9 +643,6 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
         variation.sampleRate = audio.sampleRate;
         variation.weight = item.value("weight", 1.0);
         if (!(variation.weight > 0)) variation.weight = 1.0;
-        if (item.contains("cooldownSec") && item["cooldownSec"].is_number()) {
-          variation.cooldownSec = item["cooldownSec"].get<double>();
-        }
         layer.variations.push_back(std::move(variation));
       }
       if (layer.variations.empty()) continue;
@@ -968,7 +911,22 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
     if (bank) {
       int segmentIndex = pendingStartSegment_.exchange(-1);
       if (segmentIndex < 0) segmentIndex = bank->segmentIndex(bank->startSegmentId);
-      startRequestedVoice(segmentIndex);
+
+      const auto runtime = runtimeSnapshot();
+      bool allowed = true;
+      if (runtime != nullptr && bank->type == "action" &&
+          bank->cooldownSec > 0 &&
+          runtime->clock - runtime->lastEventStart < bank->cooldownSec) {
+        allowed = false;
+        runtime->lastTriggerRejected = true;
+      }
+      if (allowed) {
+        startRequestedVoice(segmentIndex);
+        if (runtime != nullptr && segmentIndex >= 0) {
+          runtime->lastEventStart = runtime->clock;
+          runtime->lastTriggerRejected = false;
+        }
+      }
     }
   }
   if (jumpRequested_.exchange(false)) {
@@ -1292,8 +1250,12 @@ nlohmann::json PreviewEngine::statusJson() const {
   if (!bank) return status;
 
   status["event"] = bank->name;
+  status["eventType"] = bank->type;
   status["bundle"] = bank->bundlePath;
   status["defaultCrossfadeSec"] = bank->defaultCrossfadeSec;
+  status["eventCooldownSec"] = bank->cooldownSec;
+  status["cooldownRemaining"] = 0.0;
+  status["triggerRejected"] = false;
   status["activeSegment"] = "";
   const int activeIndex = activeSegmentIndex_.load();
   if (activeIndex >= 0 &&
@@ -1316,6 +1278,12 @@ nlohmann::json PreviewEngine::statusJson() const {
   status["variations"] = nlohmann::json::array();
   const auto runtime = runtimeSnapshot();
   if (runtime != nullptr) {
+    status["cooldownRemaining"] =
+        bank->cooldownSec > 0
+            ? std::max(0.0, bank->cooldownSec -
+                                (runtime->clock - runtime->lastEventStart))
+            : 0.0;
+    status["triggerRejected"] = runtime->lastTriggerRejected;
     for (const BankRuntime::ParameterRuntime& parameter : runtime->parameters) {
       if (parameter.binding == nullptr) continue;
       const float value = parameter.binding->value != nullptr

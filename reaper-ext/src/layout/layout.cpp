@@ -61,7 +61,6 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
   layer.gainDb = track.gainDb;
   layer.pan = track.pan;
   layer.playlistMode = track.playlistMode;
-  layer.playlistCooldownSec = track.playlistCooldownSec;
   layer.avoidImmediateRepeat = track.avoidImmediateRepeat;
   layer.scatterRate = track.scatterRate;
   layer.scatterRateRandom = track.scatterRateRandom;
@@ -108,11 +107,6 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
       layout.errors.push_back("layer \"" + track.name + "\": " +
                               metadata::kPlaylistModeKey + " \"" + mode +
                               "\" must be random, shuffle, round_robin or concurrent");
-    }
-    if (layer.playlistCooldownSec < 0) {
-      layout.errors.push_back("layer \"" + track.name + "\": " +
-                              metadata::kPlaylistCooldownKey +
-                              " must be zero or positive");
     }
   }
 
@@ -177,12 +171,6 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
                               metadata::kVariationWeightKey +
                               " must be greater than zero");
     }
-    if (source.cooldownSec != -1 && source.cooldownSec < 0) {
-      layout.errors.push_back(variationContext + ": " +
-                              metadata::kVariationCooldownKey +
-                              " must be zero or positive (omit to inherit)");
-    }
-
     if (layer.mode == "playlist" && !lanes.insert(variation.lane).second) {
       layout.warnings.push_back("layer \"" + track.name + "\" has more than one item in "
                                 "lane " +
@@ -482,6 +470,7 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
         parsed.startSegmentId = entry.startSegmentId;
         parsed.defaultCrossfadeSec = entry.defaultCrossfadeSec;
         parsed.edgeFadeSec = entry.edgeFadeSec;
+        parsed.cooldownSec = entry.eventCooldownSec;
         parsed.parameters = eventMetadata.parameters;
         parsed.trackIndex = static_cast<int>(child);
         if (parsed.defaultCrossfadeSec < 0) {
@@ -493,6 +482,11 @@ ProjectLayout detectLayout(const std::vector<TrackSnapshot>& tracks,
           layout.warnings.push_back(
               "event \"" + entry.name + "\": edge fade must be between 0 and 0.1 s");
           parsed.edgeFadeSec = std::clamp(parsed.edgeFadeSec, 0.0, 0.1);
+        }
+        if (parsed.cooldownSec < 0) {
+          layout.warnings.push_back("event \"" + entry.name +
+                                    "\": cooldown must be zero or positive");
+          parsed.cooldownSec = 0;
         }
         parsed.slug = effectiveSlug(entry.eventSlug, entry.name,
                                     "event \"" + entry.name + "\"",

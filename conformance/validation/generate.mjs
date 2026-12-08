@@ -40,7 +40,7 @@ const silentWav = () => {
 }
 
 const action = (event = {}) => ({
-  schemaVersion: '1.0.0',
+  schemaVersion: '2.0.0',
   bankId: 'fixture_invalid',
   name: 'Invalid',
   events: [
@@ -55,7 +55,7 @@ const action = (event = {}) => ({
 })
 
 const timeline = (event = {}) => ({
-  schemaVersion: '1.0.0',
+  schemaVersion: '2.0.0',
   bankId: 'fixture_invalid',
   name: 'Invalid',
   events: [
@@ -391,22 +391,6 @@ add('PAR_SPAWN_RATE_NOT_SCATTER', {
     action({
       parameters: [
         parameter({ target: { scope: 'layer', layerId: 'lyr', property: 'spawnRate' } }),
-      ],
-    }),
-})
-add('PLA_COOLDOWN_SINGLE_ITEM', {
-  severity: 'warning',
-  build: () =>
-    action({
-      layers: [
-        {
-          id: 'lyr',
-          playlist: {
-            mode: 'random',
-            cooldownSec: 1,
-            items: [{ id: 'a', audio: 'audio/tone.wav' }],
-          },
-        },
       ],
     }),
 })

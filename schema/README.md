@@ -1,6 +1,6 @@
 # Schema
 
-`schema/audio-bank.schema.json` is the normative, vendored v1.0.0 contract (spec.md VAL-5).
+`schema/audio-bank.schema.json` is the normative, vendored v2.0.0 contract (spec.md VAL-5).
 `schema/properties.json` is the normative property vocabulary from spec.md §6.7 — the `(scope,
 property)` pairs a parameter target may address, with units and legal ranges.
 

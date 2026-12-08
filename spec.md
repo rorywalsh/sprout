@@ -1,10 +1,10 @@
 # Sprout — Engine-Agnostic Interactive Audio Bank
 
-**Specification** — target format version `1.0.0`
+**Specification** — target format version `2.0.0`
 
 | | |
 | :--- | :--- |
-| Status | Approved for implementation (format v1.0.0) |
+| Status | Approved for implementation (format v2.0.0) |
 | Licence | MIT |
 | Machine-readable contract | `schema/audio-bank.schema.json` (to be authored; see `plan.md` §4) |
 | Companion docs | `plan.md` (how), `tasks.md` (order of work) |
@@ -104,7 +104,7 @@ Explicitly out of scope. Each is either deferred or belongs to a different layer
 | **Provider** | A versioned, content-hashed local implementation of an effect or generator source. The bank stores only its stable id and declared public values. |
 | **Capability manifest** | A runtime's declaration of codecs, standard FX types and provider ids; compared against a bank's requirements when a target is selected. |
 | **Extension block** | A namespaced, runtime-specific payload that core runtimes must ignore. |
-| **Cooldown** | A minimum time during which a playlist variation will not be chosen again. |
+| **Cooldown** | A minimum time during which a scatter item will not be chosen again. Variation pools have no cooldown; action retrigger control is event-level (EVT-13). |
 | **Conformance** | Passing schema validation, semantic validation and the behavioural fixtures in §8. |
 
 ## 5. System context
@@ -181,6 +181,7 @@ Three layers, strictly separated:
 | EVT-10 | A timeline instance stops when the playhead reaches the end of the timeline, unless the final segment loops. Stopping is a normal completion, not an error. |
 | EVT-11 | `defaultCrossfadeSec` is the crossfade used by jumps that do not pass an override (JMP-2). |
 | EVT-12 | `edgeFadeSec` (0 … 0.1 s) is a short fade applied to the start and end of every voice, so that hard switches, truncations and stops cannot click. It is suspended for the duration of a jump crossfade, where JMP-2's ramps already shape the handover. |
+| EVT-13 | `cooldownSec` (default 0) is an FMOD-style retrigger cooldown for **action** events. After an instance starts, further triggers of the same event are rejected until the cooldown elapses, measured from the last accepted start. It is shared across all callers, never delays or queues a trigger, and zero disables it. Timeline instances are started explicitly by the host and are not gated by this field. |
 
 ### 6.3 Layers, playlists, scatter and generator sources (`LAY-*`, `PLA-*`, `SCT-*`, `SRC-*`)
 
@@ -197,12 +198,9 @@ Three layers, strictly separated:
 | PLA-2 | `random` picks a weighted-random item each time, honouring `avoidImmediateRepeat` when the pool has more than one item. |
 | PLA-3 | `shuffle` deals the pool in a weighted-shuffled order and reshuffles once exhausted, never repeating the boundary item when `avoidImmediateRepeat` is true. |
 | PLA-4 | `round_robin` advances through items in declared order, cycling, ignoring `weight`. |
-| PLA-5 | `concurrent` starts **all** items simultaneously at layer start; `weight`, `avoidImmediateRepeat` and cooldown are ignored. All items are expected to be the same length (Q7). |
-| PLA-6 | Selection state (shuffle order, round-robin cursor, last pick, cooldown timestamps) is per **event ID and layer ID**, shared by all instances and voices of that event for the runtime's lifetime, and reset only when the bank is (re)loaded. This is what makes variation avoidance meaningful for one-shot action events. |
+| PLA-5 | `concurrent` starts **all** items simultaneously at layer start; `weight` and `avoidImmediateRepeat` are ignored. All items are expected to be the same length (Q7). |
+| PLA-6 | Selection state (shuffle order, round-robin cursor, last pick) is per **event ID and layer ID**, shared by all instances and voices of that event for the runtime's lifetime, and reset only when the bank is (re)loaded. This is what makes variation avoidance meaningful for one-shot action events. |
 | PLA-7 | A playlist item's `weight` is relative within its playlist and must be > 0. Weights are not renormalised across layers. |
-| PLA-8 | `playlist.cooldownSec` (default 0) sets a minimum interval before the **same** variation may be selected again, measured from its last start. An item may override it with its own `cooldownSec`. Cooldown is tracked per item per PLA-6 state. |
-| PLA-9 | Cooldown is **best effort**: items inside their cooldown window are excluded from selection for `random`, `shuffle` and `round_robin`; `round_robin` skips them and advances its cursor. If every candidate is cooling down, cooldown is ignored, the normal mode decides, and an observation is logged. |
-| PLA-10 | Cooldown subsumes `avoidImmediateRepeat` when both are set; designers do not need both. Setting a cooldown on a single-item playlist makes repeated triggers deterministic but still spaced, never silent. |
 
 **Scatter (`SCT-*`).** A variation pool (the `playlist` layer mode) chooses one variation per
 trigger, like a multi-instrument. A
@@ -217,11 +215,13 @@ them. Scatter is part of v1.0.0 (Q24): it adds a layer variant rather than a new
 | SCT-1 | `scatter` is a layer mode for generative layers: instead of one variation per trigger, it spawns variations repeatedly while the playhead is inside the layer's span. A scatter layer requires `startTime` and a finite `duration`, and carries an `items` pool reusing `PlaylistItem`. |
 | SCT-2 | Spawn scheduling is deterministic: spawn times derive from the runtime seed plus event, layer and pass identity, never from wall-clock time. The nominal interval is `1 / spawnRate`; `spawnRateRandom` jitters each interval by ± that fraction, uniformly. The first spawn of a pass occurs one interval after the entry point, so entering a layer never fires a spawn immediately. `maxSpawnCount` (0 = unlimited) caps the total for the pass. |
 | SCT-3 | Spawns occur only while the playhead is inside `[startTime, startTime + duration)`. A voice entering mid-span spawns for the remainder, consistent with LAY-3. A spawn's audio may ring past the span but is truncated at the event end. |
-| SCT-4 | Each spawn selects an item using the playlist rules (weights, `avoidImmediateRepeat`, `cooldownSec`, PLA-6 state) and samples pan from `±panSpread`, gain from `0 … -gainRandomDb`, and pitch from `±pitchRandomSemitones`, once per spawn, in a documented order (item, pan, gain, pitch). |
+| SCT-4 | Each spawn selects an item using the scatter's weights, `avoidImmediateRepeat`, `cooldownSec` and the shared selection state, and samples pan from `±panSpread`, gain from `0 … -gainRandomDb`, and pitch from `±pitchRandomSemitones`, once per spawn, in a documented order (item, pan, gain, pitch). |
 | SCT-5 | `maxConcurrent` bounds simultaneously sounding spawns within the layer. When it is reached, the spawn is skipped and logged; spawns are never stolen, because a stolen raindrop is more noticeable than a missing one. |
 | SCT-6 | Spawns are sources inside the layer's voice, not new event voices: they do not consume `event.maxVoices`, but they do count against the runtime's global source budget (NFR-4). |
 | SCT-7 | The bank carries no position, emitter or listener data. Each spawn is an independent, addressable source with its own lifecycle, so a runtime may attach spatialisation or a game object to it. A 3D runtime may use `panSpread` as stereo width around the emitter or ignore it; per-spawn gain and pitch remain normative. |
 | SCT-8 | `spawnRate` is a layer property (§6.7), so a game parameter can thin or thicken a scatter at runtime without editing the timeline. Driving it to 0 silences the layer: no spawn is scheduled and preview realises no items (EXP-23). Intervals that elapsed while the rate was 0 are dropped, never fired retroactively, so enabling a scatter cannot produce a burst. That is the supported way to gate a scatter on a game parameter. The schedule stays anchored to the layer's timeline start, so gating changes density without restarting the phase (Q25). |
+| SCT-9 | `cooldownSec` (default 0) sets a minimum interval before the **same** scatter item may spawn again, measured from its last spawn. Cooldown is **best effort**: items inside their window are excluded from selection; if every candidate is cooling down, cooldown is ignored, the normal mode decides, and a `cooldown_override` observation is logged. |
+| SCT-10 | Scatter cooldown subsumes `avoidImmediateRepeat` when both are set. Setting a cooldown on a single-item scatter makes repeated spawns deterministic but still spaced, never silent. |
 
 **Generator sources (`SRC-*`).** A generator layer produces its audio at runtime through a registered
 provider instead of an audio file. This is how a procedural animal call, synth or physically modelled
@@ -647,7 +647,7 @@ v1; §9's phase table maps them to milestones.
 | Phase | Deliverable | Requirements satisfied |
 | :--- | :--- | :--- |
 | P0 | Decisions closed (§10), repository skeleton | — |
-| P1 | `schema/audio-bank.schema.json` v1.0.0 + design decisions | BANK-*, EVT-*, LAY-*, PLA-*, SCT-*, PAR-*, ENV-*, PROP-*, GRP-*, FX-*, SEG-*, JMP-*, EXT-* |
+| P1 | `schema/audio-bank.schema.json` v2.0.0 + design decisions | BANK-*, EVT-*, LAY-*, PLA-*, SCT-*, PAR-*, ENV-*, PROP-*, GRP-*, FX-*, SEG-*, JMP-*, EXT-* |
 | P2 | Semantic validator + CLI + documented codes | VAL-*, AC-1 … AC-10 |
 | P3 | Web Audio reference runtime with observation log | EVT-9, JMP-4, CON-3, SCT-*, AC-11 … AC-31, AC-41 … AC-45 |
 | P4 | Conformance fixtures + CI | CON-1 … CON-4, AC-6 |

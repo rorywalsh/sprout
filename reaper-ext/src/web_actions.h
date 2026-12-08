@@ -27,6 +27,13 @@ choc::value::Value addStandardFx(MediaTrack* track,
 /** State for the web Standard FX editor. */
 choc::value::Value standardFxState(MediaTrack* track);
 
+/** State for the web event-properties editor. */
+choc::value::Value eventState(MediaTrack* track);
+
+/** Update event-level properties such as the retrigger cooldown. */
+choc::value::Value updateEvent(MediaTrack* track,
+                               const choc::value::ValueView& payload);
+
 /** State for the web playlist editor on the selected playlist layer. */
 choc::value::Value playlistState(MediaTrack* track);
 

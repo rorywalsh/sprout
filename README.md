@@ -18,7 +18,7 @@ adapter.
 
 ## Status
 
-Working: the v1.0.0 schema (tag `schema-v1.0.0`), the validator, the Web Audio reference runtime,
+Working: the v2.0.0 schema (tag `schema-v2.0.0`), the validator, the Web Audio reference runtime,
 the player demo, the conformance runner with its adapter protocol, the native REAPER extension
 with authoring, inspection and multi-bank export, and the native provider SDK under `sdk/`. The
 Sprout Player plugin in `preview/` (CLAP/VST3/AU via Lattice) is now the audition runtime: **Sprout: Preview in Sprout Player** writes
@@ -111,7 +111,7 @@ pnpm viewer
 
 That regenerates `tools/viewer/showcase.js` and `tools/viewer/schema.js` and prints the path to
 `tools/viewer/index.html` — open it directly in a browser, no server required. It has a **Bank
-example** / **Schema** switch: the bank view shows the showcase, the schema view shows the v1.0.0
+example** / **Schema** switch: the bank view shows the showcase, the schema view shows the v2.0.0
 contract and its `$defs`. Both support filtering by key or value, copying JSON pointers, and dragging
 any exported `bank.json` or JSON Schema onto the page. `pnpm viewer:check` fails CI if either embedded
 document is stale.

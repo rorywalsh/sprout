@@ -135,6 +135,8 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
         extensionString(track, metadata::kDefaultCrossfadeKey), 0.05);
     snapshot.edgeFadeSec =
         parseDouble(extensionString(track, metadata::kEdgeFadeKey), 0.005);
+    snapshot.eventCooldownSec =
+        parseDouble(extensionString(track, metadata::kEventCooldownKey), 0.0);
     snapshot.groupId = extensionString(track, metadata::kGroupIdKey);
     snapshot.fxSpec = extensionString(track, metadata::kFxKey);
     snapshot.extFxSpec = extensionString(track, metadata::kExtFxKey);
@@ -149,8 +151,6 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     const std::string playlistMode =
         extensionString(track, metadata::kPlaylistModeKey);
     snapshot.playlistMode = playlistMode.empty() ? "random" : playlistMode;
-    snapshot.playlistCooldownSec = parseDouble(
-        extensionString(track, metadata::kPlaylistCooldownKey), 0.0);
     const std::string avoidRepeat =
         extensionString(track, metadata::kPlaylistAvoidRepeatKey);
     snapshot.avoidImmediateRepeat =
@@ -238,9 +238,6 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
         const std::string weight =
             itemExtensionString(item, metadata::kVariationWeightKey);
         if (!weight.empty()) variation.weight = parseDouble(weight, 1.0);
-        const std::string cooldown =
-            itemExtensionString(item, metadata::kVariationCooldownKey);
-        if (!cooldown.empty()) variation.cooldownSec = parseDouble(cooldown, -1.0);
       }
       snapshot.variations.push_back(variation);
     }

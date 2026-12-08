@@ -18,7 +18,6 @@ struct PlaylistItem {
   std::string id;
   std::string audio;
   double weight = 1;
-  std::optional<double> cooldownSec;
   double gainDb = 0;
   double pitchSemitones = 0;
 };
@@ -26,7 +25,6 @@ struct PlaylistItem {
 struct Playlist {
   PlaylistMode mode = PlaylistMode::Random;
   bool avoidImmediateRepeat = true;
-  double cooldownSec = 0;
   std::vector<PlaylistItem> items;
 };
 
@@ -129,6 +127,7 @@ struct Event {
   std::optional<std::string> startSegmentId;
   int maxVoices = 8;
   StealPolicy stealPolicy = StealPolicy::Oldest;
+  double cooldownSec = 0;
   std::vector<Segment> segments;
   std::vector<Layer> layers;
   std::vector<Group> groups;

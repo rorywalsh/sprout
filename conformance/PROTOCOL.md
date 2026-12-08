@@ -114,7 +114,8 @@ the fixture clock. The log is semantic, never audio samples (`CON-2`).
 | `spawn_skipped` | `at`, `layerId`, `itemId`, `reason` (`maxConcurrent`) |
 | `voice_start` | `at`, `eventId`, `instanceId`, `layerId`, `itemId?`, `gainDb`, `pitchSemitones` |
 | `voice_stolen` | `at`, `eventId`, `instanceId`, `victimInstanceId`, `policy` |
-| `cooldown_override` | `at`, `layerId` |
+| `cooldown_override` | `at`, `layerId` (scatter item cooldown) |
+| `event_cooldown` | `at`, `eventId` |
 | `diagnostic` | `at`, `code`, `message` |
 
 Semantic fixtures are reviewed by hand; `--update` exists to pin regressions, not to define expected

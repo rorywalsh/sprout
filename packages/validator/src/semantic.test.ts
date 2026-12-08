@@ -34,7 +34,7 @@ const parameter = (overrides: Partial<Parameter> = {}): Parameter => ({
 })
 
 const bank = (events: Event[], parameters: Parameter[] = []): Bank => ({
-  schemaVersion: '1.0.0',
+  schemaVersion: '2.0.0',
   bankId: 'bank_test',
   name: 'Test',
   events,
@@ -283,25 +283,6 @@ describe('warnings', () => {
     ])
 
     expect(codes(validateWarnings(value))).toContain('PAR_SPAWN_RATE_NOT_SCATTER')
-  })
-
-  it('warns about a cooldown on a single-item playlist', () => {
-    const value = bank([
-      timeline({
-        layers: [
-          {
-            id: 'lyr_a',
-            playlist: {
-              mode: 'shuffle',
-              cooldownSec: 0.2,
-              items: [{ id: 'v', audio: 'audio/a.wav' }],
-            },
-          },
-        ],
-      }),
-    ])
-
-    expect(codes(validateWarnings(value))).toContain('PLA_COOLDOWN_SINGLE_ITEM')
   })
 
   it('warns about exp interpolation across a non-positive value', () => {

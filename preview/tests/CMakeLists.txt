@@ -6,6 +6,7 @@ target_compile_definitions(sprout_preview_tests PRIVATE
   SPROUT_MUSIC_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../conformance/fixtures/music-stems"
   SPROUT_PLAYLIST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../conformance/fixtures/action-round-robin"
   SPROUT_CONCURRENT_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../conformance/fixtures/action-concurrent"
+  SPROUT_COOLDOWN_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../conformance/fixtures/action-cooldown"
 )
 
 add_test(NAME sprout_preview_runtime COMMAND sprout_preview_tests)

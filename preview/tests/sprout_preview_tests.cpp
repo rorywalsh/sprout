@@ -156,6 +156,40 @@ int main() {
   }
   CHECK(peak(poolLeft, 256) < 0.0001f);
 
+  // Event retrigger cooldown: a second trigger inside the window is rejected.
+  std::shared_ptr<sprout::preview::BankAudio> cooldownBank;
+  error.clear();
+  CHECK(sprout::preview::loadBankAudio(SPROUT_COOLDOWN_FIXTURE_DIR, cooldownBank,
+                                       error));
+  CHECK(error.empty());
+  if (cooldownBank != nullptr) {
+    CHECK(cooldownBank->type == "action");
+    CHECK(std::fabs(cooldownBank->cooldownSec - 0.5) < 1e-9);
+
+    sprout::preview::PreviewEngine cooldownEngine;
+    cooldownEngine.prepare(48000);
+    CHECK(cooldownEngine.loadBundle(SPROUT_COOLDOWN_FIXTURE_DIR, error));
+    float cooldownLeft[256] = {};
+    float cooldownRight[256] = {};
+    float* cooldownOutputs[2] = {cooldownLeft, cooldownRight};
+
+    cooldownEngine.start();
+    cooldownEngine.render(cooldownOutputs, 256);
+    CHECK(!cooldownEngine.statusJson().value("triggerRejected", true));
+
+    cooldownEngine.start();
+    cooldownEngine.render(cooldownOutputs, 256);
+    CHECK(cooldownEngine.statusJson().value("triggerRejected", false));
+    CHECK(cooldownEngine.statusJson().value("cooldownRemaining", 0.0) > 0.0);
+
+    for (int block = 0; block < 100; block += 1) {
+      cooldownEngine.render(cooldownOutputs, 256);
+    }
+    cooldownEngine.start();
+    cooldownEngine.render(cooldownOutputs, 256);
+    CHECK(!cooldownEngine.statusJson().value("triggerRejected", true));
+  }
+
   std::shared_ptr<sprout::preview::BankAudio> concurrent;
   error.clear();
   CHECK(sprout::preview::loadBankAudio(SPROUT_CONCURRENT_FIXTURE_DIR, concurrent,

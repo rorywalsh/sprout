@@ -65,7 +65,7 @@ serial number are pinned, so regenerating yields byte-identical files (T051, pla
 | `action-random-gain` | 100 triggers sampling `gainRandomDb`/`pitchRandomSemitones` in range (`AC-13`, `LAY-5`) |
 | `action-steal-oldest` | `maxVoices` with `oldest` logs a stolen voice (`AC-14`) |
 | `action-steal-reject` | `reject` leaves sounding voices unchanged (`AC-15`) |
-| `action-cooldown` | Cooldown exclusion, then override when all items cool (`AC-16`, `AC-17`) |
+| `action-cooldown` | Event retrigger cooldown rejects triggers inside the window (`EVT-13`, `AC-16`) |
 | `scatter-seed` | Fixed seed reproduces the spawn log; a different seed differs (`AC-41`) |
 | `scatter-mid-span` | Entry at 6.5 s into a 5–8 s layer: no spawn before entry or past the end (`AC-42`) |
 | `scatter-concurrency` | `maxConcurrent: 4` with 1 s spawns; every skipped spawn is logged (`AC-43`) |

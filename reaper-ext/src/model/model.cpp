@@ -55,9 +55,6 @@ PlaylistItem parseItem(const Json* value) {
   item.id = stringValue(member(value, "id"));
   item.audio = stringValue(member(value, "audio"));
   item.weight = numberValue(member(value, "weight"), 1.0);
-  if (member(value, "cooldownSec") != nullptr) {
-    item.cooldownSec = numberValue(member(value, "cooldownSec"), 0.0);
-  }
   item.gainDb = numberValue(member(value, "gainDb"), 0.0);
   item.pitchSemitones = numberValue(member(value, "pitchSemitones"), 0.0);
   return item;
@@ -74,7 +71,6 @@ Playlist parsePlaylist(const Json* value) {
   Playlist playlist;
   playlist.mode = parseMode(stringValue(member(value, "mode"), "random"));
   playlist.avoidImmediateRepeat = boolValue(member(value, "avoidImmediateRepeat"), true);
-  playlist.cooldownSec = numberValue(member(value, "cooldownSec"), 0.0);
 
   const Json* items = member(value, "items");
   for (int index = 0; index < arraySize(items); index += 1) {
@@ -242,6 +238,7 @@ Event parseEvent(const Json* value) {
   }
   event.maxVoices = integerValue(member(value, "maxVoices"), 8);
   event.stealPolicy = parseStealPolicy(stringValue(member(value, "stealPolicy"), "oldest"));
+  event.cooldownSec = numberValue(member(value, "cooldownSec"), 0.0);
 
   const Json* segments = member(value, "segments");
   for (int index = 0; index < arraySize(segments); index += 1) {
@@ -305,15 +302,11 @@ bool parseBank(const Json* root, Bank& bank, std::string& error) {
 
 double weightOf(const PlaylistItem& item) { return item.weight; }
 
-double cooldownOf(const PlaylistItem& item, double fallback) {
-  return item.cooldownSec.has_value() ? *item.cooldownSec : fallback;
-}
-
 bool isCooling(const SelectionState& state, const PlaylistItem& item,
                const SelectionRequest& request) {
   const auto found = state.lastStart.find(item.id);
   if (found == state.lastStart.end()) return false;
-  return found->second + cooldownOf(item, request.cooldownSec) > request.now;
+  return found->second + request.cooldownSec > request.now;
 }
 
 PlaylistItem weightedPick(const std::vector<PlaylistItem>& items, Rng& rng) {

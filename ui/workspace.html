@@ -305,6 +305,7 @@
           <button data-command="runtimeParameters">Runtime parameters...</button>
           <button data-command="standardFx" class="secondary">Event/Group FX (standard)...</button>
           <button data-command="providerFx" class="secondary">Event/Group FX (provider)...</button>
+          <button data-command="eventProperties" class="secondary">Event properties...</button>
           <button data-command="playlist" class="secondary">Variation pool...</button>
           <button data-command="bankProperties" class="secondary">Bank properties...</button>
           <button data-command="profile" class="secondary">Runtime profile...</button>
@@ -452,9 +453,6 @@
               <option value="concurrent">concurrent</option>
             </select></label
           >
-          <label
-            >Layer cooldown (s)<input id="playlistCooldown" type="number" min="0" step="0.01"
-          /></label>
         </div>
         <label class="checkbox"
           ><input id="playlistAvoidRepeat" type="checkbox" /> Avoid immediate repeat</label
@@ -465,8 +463,8 @@
           <button id="refreshPlaylist" class="secondary">Refresh</button>
         </div>
         <div class="hint">
-          A variation pool picks one variation per trigger. Weight is relative inside the layer; a
-          per-variation cooldown overrides the layer cooldown.
+          A variation pool picks one variation per trigger. Weight is relative inside the layer.
+          Event retrigger cooldown lives in Event properties.
         </div>
       </div>
 
@@ -474,6 +472,36 @@
         <h2>Variations</h2>
         <div id="playlistVariations"></div>
         <div id="playlistVariationsEmpty" class="empty">No variations on this layer.</div>
+      </div>
+    </div>
+
+    <div id="eventPage" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1>Event Properties</h1>
+          <div id="eventContext" class="context">Select an event folder or a layer inside one.</div>
+        </div>
+        <button id="backFromEvent" class="secondary">Back</button>
+      </div>
+
+      <div class="panel">
+        <h2>Event</h2>
+        <div class="form-grid">
+          <label>Name<input id="eventName" type="text" readonly /></label>
+          <label>Type<input id="eventType" type="text" readonly /></label>
+          <label
+            >Retrigger cooldown (s)<input id="eventCooldown" type="number" min="0" step="0.01"
+          /></label>
+        </div>
+        <div id="eventError" class="error"></div>
+        <div class="actions">
+          <button id="saveEvent">Save event</button>
+          <button id="refreshEvent" class="secondary">Refresh</button>
+        </div>
+        <div class="hint">
+          After an action event starts, further triggers are ignored for this many seconds. The
+          cooldown never delays or queues a trigger.
+        </div>
       </div>
     </div>
 
@@ -501,8 +529,13 @@
       const playlistPage = document.getElementById('playlistPage')
       const playlistContext = document.getElementById('playlistContext')
       const playlistMode = document.getElementById('playlistMode')
-      const playlistCooldown = document.getElementById('playlistCooldown')
       const playlistAvoidRepeat = document.getElementById('playlistAvoidRepeat')
+      const eventPage = document.getElementById('eventPage')
+      const eventContext = document.getElementById('eventContext')
+      const eventName = document.getElementById('eventName')
+      const eventType = document.getElementById('eventType')
+      const eventCooldown = document.getElementById('eventCooldown')
+      const eventError = document.getElementById('eventError')
       const playlistVariations = document.getElementById('playlistVariations')
       const playlistVariationsEmpty = document.getElementById('playlistVariationsEmpty')
       const playlistError = document.getElementById('playlistError')
@@ -542,6 +575,7 @@
         if (!parametersPage.classList.contains('hidden')) openParametersPage()
         else if (!standardFxPage.classList.contains('hidden')) openStandardFxPage()
         else if (!playlistPage.classList.contains('hidden')) openPlaylistPage()
+        else if (!eventPage.classList.contains('hidden')) openEventPage()
       }
 
       function showPage(page) {
@@ -557,10 +591,15 @@
           openPlaylistPage()
           return
         }
+        if (page === 'event') {
+          openEventPage()
+          return
+        }
         launcher.classList.remove('hidden')
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
+        eventPage.classList.add('hidden')
       }
       window.sproutOpenPage = showPage
 
@@ -681,6 +720,7 @@
         launcher.classList.add('hidden')
         standardFxPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
+        eventPage.classList.add('hidden')
         parametersPage.classList.remove('hidden')
         const state = await request('parametersState')
         renderParameterState(state)
@@ -777,6 +817,7 @@
         launcher.classList.add('hidden')
         parametersPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
+        eventPage.classList.add('hidden')
         standardFxPage.classList.remove('hidden')
         const state = await request('standardFxState')
         renderStandardFxState(state)
@@ -795,7 +836,6 @@
 
         playlistContext.textContent = state.context || ''
         playlistMode.value = state.mode || 'random'
-        playlistCooldown.value = String(state.cooldown ?? 0)
         playlistAvoidRepeat.checked = Boolean(state.avoidRepeat)
 
         playlistVariations.replaceChildren()
@@ -824,29 +864,7 @@
           weight.dataset.role = 'weight'
           weightLabel.appendChild(weight)
 
-          const cooldownLabel = document.createElement('label')
-          cooldownLabel.textContent = 'Cooldown (s)'
-          const cooldown = document.createElement('input')
-          cooldown.type = 'number'
-          cooldown.min = '0'
-          cooldown.step = '0.01'
-          cooldown.value = String(variation.inherit ? 0 : (variation.cooldown ?? 0))
-          cooldown.disabled = Boolean(variation.inherit)
-          cooldown.dataset.role = 'cooldown'
-          cooldownLabel.appendChild(cooldown)
-
-          const inheritLabel = document.createElement('label')
-          inheritLabel.className = 'checkbox'
-          const inherit = document.createElement('input')
-          inherit.type = 'checkbox'
-          inherit.checked = Boolean(variation.inherit)
-          inherit.dataset.role = 'inherit'
-          inherit.addEventListener('change', () => {
-            cooldown.disabled = inherit.checked
-          })
-          inheritLabel.append(inherit, document.createTextNode('Use layer cooldown'))
-
-          row.append(name, weightLabel, cooldownLabel, inheritLabel)
+          row.append(name, weightLabel)
           playlistVariations.appendChild(row)
         }
       }
@@ -855,9 +873,38 @@
         launcher.classList.add('hidden')
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
+        eventPage.classList.add('hidden')
         playlistPage.classList.remove('hidden')
         const state = await request('playlistState')
         renderPlaylistState(state)
+      }
+
+      function renderEventState(state) {
+        eventError.textContent = ''
+        if (!state || !state.ok) {
+          eventContext.textContent = 'No editable context.'
+          eventName.value = ''
+          eventType.value = ''
+          eventCooldown.value = '0'
+          eventError.textContent =
+            state && state.error ? state.error : 'Could not load event properties.'
+          return
+        }
+
+        eventContext.textContent = state.context || ''
+        eventName.value = state.name || ''
+        eventType.value = state.type || ''
+        eventCooldown.value = String(state.cooldown ?? 0)
+      }
+
+      async function openEventPage() {
+        launcher.classList.add('hidden')
+        parametersPage.classList.add('hidden')
+        standardFxPage.classList.add('hidden')
+        playlistPage.classList.add('hidden')
+        eventPage.classList.remove('hidden')
+        const state = await request('eventState')
+        renderEventState(state)
       }
 
       targetSelect.addEventListener('change', populateBindings)
@@ -887,19 +934,31 @@
         launcher.classList.remove('hidden')
       })
       document.getElementById('refreshPlaylist').addEventListener('click', openPlaylistPage)
+      document.getElementById('backFromEvent').addEventListener('click', () => {
+        eventPage.classList.add('hidden')
+        launcher.classList.remove('hidden')
+      })
+      document.getElementById('refreshEvent').addEventListener('click', openEventPage)
+      document.getElementById('saveEvent').addEventListener('click', async () => {
+        const next = await request('updateEvent', {
+          cooldown: Number(eventCooldown.value),
+        })
+        if (next && next.ok) renderEventState(next)
+        else {
+          eventError.textContent =
+            next && next.error ? next.error : 'Could not save event properties.'
+        }
+      })
       document.getElementById('savePlaylist').addEventListener('click', async () => {
         const variations = []
         for (const row of playlistVariations.querySelectorAll('.variation-row')) {
           variations.push({
             lane: Number(row.dataset.lane),
             weight: Number(row.querySelector('input[data-role="weight"]').value),
-            inherit: row.querySelector('input[data-role="inherit"]').checked,
-            cooldown: Number(row.querySelector('input[data-role="cooldown"]').value),
           })
         }
         const next = await request('updatePlaylist', {
           mode: playlistMode.value,
-          cooldown: Number(playlistCooldown.value),
           avoidRepeat: playlistAvoidRepeat.checked,
           variations,
         })
@@ -958,6 +1017,10 @@
           }
           if (command === 'standardFx') {
             openStandardFxPage()
+            return
+          }
+          if (command === 'eventProperties') {
+            openEventPage()
             return
           }
           if (command === 'playlist') {

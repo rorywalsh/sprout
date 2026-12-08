@@ -18,6 +18,8 @@ inline constexpr const char* kEventSlugKey = "SPROUT_EVENT_SLUG";
 // the schema defaults (0.05 s crossfade, 0.005 s edge fade).
 inline constexpr const char* kDefaultCrossfadeKey = "SPROUT_EVENT_DEFAULT_CROSSFADE";
 inline constexpr const char* kEdgeFadeKey = "SPROUT_EVENT_EDGE_FADE";
+// Event retrigger cooldown in seconds (EVT-13); absent/zero disables it.
+inline constexpr const char* kEventCooldownKey = "SPROUT_EVENT_COOLDOWN";
 inline constexpr const char* kLayerIdKey = "SPROUT_LAYER_ID";
 inline constexpr const char* kLayerSlugKey = "SPROUT_LAYER_SLUG";
 inline constexpr const char* kGroupIdKey = "SPROUT_GROUP_ID";
@@ -31,9 +33,7 @@ inline constexpr const char* kExtFxKey = "SPROUT_EXT_FX";
 inline constexpr const char* kVariationIdKey = "SPROUT_VARIATION_ID";
 inline constexpr const char* kVariationSlugKey = "SPROUT_VARIATION_SLUG";
 inline constexpr const char* kVariationWeightKey = "SPROUT_VARIATION_WEIGHT";
-inline constexpr const char* kVariationCooldownKey = "SPROUT_VARIATION_COOLDOWN";
 inline constexpr const char* kPlaylistModeKey = "SPROUT_PLAYLIST_MODE";
-inline constexpr const char* kPlaylistCooldownKey = "SPROUT_PLAYLIST_COOLDOWN";
 inline constexpr const char* kPlaylistAvoidRepeatKey = "SPROUT_PLAYLIST_AVOID_REPEAT";
 inline constexpr const char* kScatterRateKey = "SPROUT_SCATTER_RATE";
 inline constexpr const char* kScatterRateRandomKey = "SPROUT_SCATTER_RATE_RANDOM";

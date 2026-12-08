@@ -231,7 +231,7 @@
       <div class="meta">
         <span>Name</span><strong id="eventName">—</strong> <span>Active segment</span
         ><strong id="activeSegment">—</strong> <span>Crossfade</span
-        ><strong id="crossfade">—</strong>
+        ><strong id="crossfade">—</strong> <span>Cooldown</span><strong id="cooldown">—</strong>
       </div>
       <div class="transport">
         <button id="start" disabled>Play</button>
@@ -270,6 +270,7 @@
       const eventName = document.getElementById('eventName')
       const activeSegment = document.getElementById('activeSegment')
       const crossfade = document.getElementById('crossfade')
+      const cooldown = document.getElementById('cooldown')
       const segments = document.getElementById('segments')
       const variations = document.getElementById('variations')
       const noVariations = document.getElementById('noVariations')
@@ -278,6 +279,7 @@
       const log = document.getElementById('log')
       const copyLogButton = document.getElementById('copyLog')
       let loaded = false
+      let lastRejected = false
       let parameterSignature = ''
       const parameterElements = new Map()
 
@@ -430,6 +432,13 @@
         crossfade.textContent = data.loaded
           ? `${(data.defaultCrossfadeSec || 0).toFixed(2)} s`
           : '—'
+        const eventCooldown = Number(data.eventCooldownSec || 0)
+        const remaining = Number(data.cooldownRemaining || 0)
+        cooldown.textContent =
+          eventCooldown > 0 ? (remaining > 0 ? `${remaining.toFixed(2)} s locked` : 'ready') : '—'
+        const rejected = Boolean(data.triggerRejected)
+        if (rejected && !lastRejected) appendLog('Trigger ignored: event cooldown')
+        lastRejected = rejected
         startButton.disabled = !loaded
         stopButton.disabled = !loaded
         renderSegments(data)

@@ -14,7 +14,7 @@ const schema = loadBankSchema() as Record<string, unknown>
 const createValidator = () => createBankValidator(schema)
 
 const actionBank = {
-  schemaVersion: '1.0.0',
+  schemaVersion: '2.0.0',
   bankId: 'bank_min',
   name: 'Minimal bank',
   events: [
@@ -37,7 +37,7 @@ const actionBank = {
 }
 
 const timelineBank = {
-  schemaVersion: '1.0.0',
+  schemaVersion: '2.0.0',
   bankId: 'bank_timeline',
   name: 'Timeline bank',
   parameters: [{ id: 'param_throttle', name: 'throttle', defaultValue: 0, min: 0, max: 1 }],
@@ -133,7 +133,7 @@ describe('audio-bank.schema.json', () => {
   it('accepts a provider parameter target and an action generator layer', () => {
     const validate = createValidator()
     const bank = {
-      schemaVersion: '1.0.0',
+      schemaVersion: '2.0.0',
       bankId: 'bank_provider',
       name: 'Provider bank',
       events: [
@@ -182,7 +182,7 @@ describe('audio-bank.schema.json', () => {
   it('rejects parameter-domain envelopes and property/providerParam together', () => {
     const validate = createValidator()
     const bank = {
-      schemaVersion: '1.0.0',
+      schemaVersion: '2.0.0',
       bankId: 'bank_bad_parameter',
       name: 'Bad parameter bank',
       events: [

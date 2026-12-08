@@ -66,8 +66,6 @@ struct AudioVariation {
   int channels = 0;
   int sampleRate = 0;
   double weight = 1;
-  /** -1 means inherit the layer's playlist cooldown. */
-  double cooldownSec = -1;
 
   double duration() const {
     if (channels <= 0 || sampleRate <= 0) return 0;
@@ -93,7 +91,6 @@ struct AudioLayer {
   /** Variation pool. Empty for a single-file layer or a scatter layer. */
   std::string playlistMode = "random";
   bool avoidImmediateRepeat = true;
-  double playlistCooldownSec = 0;
   std::vector<AudioVariation> variations;
 
   double duration() const {
@@ -114,6 +111,8 @@ struct AudioLayer {
 struct BankAudio {
   std::string name;
   std::string bundlePath;
+  std::string type = "action";
+  double cooldownSec = 0;
   std::string startSegmentId;
   double defaultCrossfadeSec = 0.05;
   std::vector<Segment> segments;

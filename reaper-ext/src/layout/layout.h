@@ -43,9 +43,8 @@ struct LayoutVariation {
   /** Item/take gain and take pan, applied by the runtime. */
   double gainDb = 0;
   double pan = 0;
-  /** Playlist weight and optional per-variation cooldown (-1 = inherit). */
+  /** Playlist selection weight. */
   double weight = 1;
-  double cooldownSec = -1;
   /** Opaque MediaItem* for the extension; null in portable tests. */
   void* item = nullptr;
 };
@@ -89,7 +88,6 @@ struct TrackSnapshot {
   double pan = 0;
   /** Playlist settings, defaulted when the track has no metadata. */
   std::string playlistMode = "random";
-  double playlistCooldownSec = 0;
   bool avoidImmediateRepeat = true;
   double scatterRate = 4;
   double scatterRateRandom = 0.25;
@@ -105,6 +103,8 @@ struct TrackSnapshot {
   /** Event jump timing in seconds (EVT-11, EVT-12). */
   double defaultCrossfadeSec = 0.05;
   double edgeFadeSec = 0.005;
+  /** Event retrigger cooldown in seconds (EVT-13). */
+  double eventCooldownSec = 0;
   /** Project track index; -1 when unavailable. */
   int trackIndex = -1;
 };
@@ -123,7 +123,6 @@ struct LayoutLayer {
   double gainDb = 0;
   double pan = 0;
   std::string playlistMode = "random";
-  double playlistCooldownSec = 0;
   bool avoidImmediateRepeat = true;
   double scatterRate = 4;
   double scatterRateRandom = 0.25;
@@ -179,6 +178,8 @@ struct LayoutEvent {
   /** Jump crossfade and click-safe edge fade in seconds (EVT-11, EVT-12). */
   double defaultCrossfadeSec = 0.05;
   double edgeFadeSec = 0.005;
+  /** Retrigger cooldown in seconds (EVT-13). */
+  double cooldownSec = 0;
   std::vector<LayoutSegment> segments;
   std::vector<LayoutLayer> layers;
   std::vector<LayoutGroup> groups;

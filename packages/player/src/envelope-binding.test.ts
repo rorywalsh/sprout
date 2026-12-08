@@ -17,7 +17,7 @@ const target = { scope: 'layer' as const, layerId: 'lyr', property: 'gainDb' as 
 describe('envelope bindings', () => {
   it('applies a direct parameter value to the layer gain (AC-26)', async () => {
     const bank: Bank = {
-      schemaVersion: '1.0.0',
+      schemaVersion: '2.0.0',
       bankId: 'bank_param_direct',
       name: 'Direct parameter',
       events: [
@@ -61,7 +61,7 @@ describe('envelope bindings', () => {
 
   it('keeps a timeline envelope advancing through loop boundaries (AC-27)', async () => {
     const bank: Bank = {
-      schemaVersion: '1.0.0',
+      schemaVersion: '2.0.0',
       bankId: 'bank_timeline_envelope',
       name: 'Timeline envelope',
       events: [

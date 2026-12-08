@@ -1,6 +1,6 @@
 {
-  "$schema": "https://sprout.example/schema/v1/audio-bank.schema.json",
-  "schemaVersion": "1.0.0",
+  "$schema": "https://sprout.example/schema/v2/audio-bank.schema.json",
+  "schemaVersion": "2.0.0",
   "bankId": "fixture_voice_phrase",
   "name": "Voice / phrase",
   "events": [

@@ -573,7 +573,7 @@
       >
     >
     <ITEM
-      POSITION 0.5
+      POSITION 1
       SNAPOFFS 0
       LENGTH 0.8
       LOOP 0
@@ -595,7 +595,7 @@
       >
     >
     <ITEM
-      POSITION 1
+      POSITION 2
       SNAPOFFS 0
       LENGTH 0.8
       LOOP 0

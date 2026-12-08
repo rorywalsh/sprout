@@ -35,10 +35,7 @@ set(FETCHCONTENT_UPDATES_DISCONNECTED_LATTICE ON)
 FetchContent_Declare(
   lattice
   GIT_REPOSITORY https://github.com/rorywalsh/lattice.git
-  GIT_TAG 0c4e016bc0d56066896e699b431f5271f40b9334
-  # Notify the processor when the host closes the editor so the preview can stop.
-  PATCH_COMMAND git apply --ignore-whitespace
-    "${CMAKE_CURRENT_SOURCE_DIR}/patches/lattice-editor-close.patch"
+  GIT_TAG fae6d0b709b9d8520aca7e7ec341461a862e13c5
 )
 FetchContent_MakeAvailable(lattice)
 

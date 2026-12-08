@@ -15,6 +15,11 @@
 namespace sprout::preview_session {
 namespace {
 
+void trace(const std::string& text) {
+  std::ofstream stream("/tmp/sprout-preview-handoff.log", std::ios::app);
+  stream << text << '\n';
+}
+
 std::string trackName(MediaTrack* track) {
   if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return {};
   char buffer[512] = {};
@@ -185,6 +190,8 @@ bool ensurePlugin(std::string& error) {
   MediaTrack* track = nullptr;
   int fx = -1;
   if (findPlugin(track, fx)) {
+    trace("ensurePlugin found \"" + trackName(track) + "\" fx=" +
+          std::to_string(fx));
     TrackFX_Show(track, fx, 3);
     return true;
   }
@@ -201,10 +208,12 @@ bool ensurePlugin(std::string& error) {
     }
   }
   if (track == nullptr) {
+    trace("ensurePlugin creating Sprout Player track");
     InsertTrackAtIndex(count, true);
     track = GetTrack(nullptr, count);
     if (track == nullptr) {
       error = "could not create the Sprout Player track";
+      trace("ensurePlugin failed: " + error);
       return false;
     }
     if (GetSetMediaTrackInfo_String != nullptr) {
@@ -232,6 +241,8 @@ bool ensurePlugin(std::string& error) {
     const int added = TrackFX_AddByName(track, candidate, false, 1);
     if (added >= 0) {
       fx = added;
+      trace(std::string("ensurePlugin added \"") + candidate +
+            "\" fx=" + std::to_string(fx));
       break;
     }
   }
@@ -239,6 +250,7 @@ bool ensurePlugin(std::string& error) {
     error =
         "could not add Sprout Player. Install the CLAP/VST3/AU plugin, then run "
         "Preview in Sprout Player again.";
+    trace("ensurePlugin failed: " + error);
     return false;
   }
 
@@ -250,8 +262,10 @@ bool ensurePlugin(std::string& error) {
 }  // namespace
 
 Result previewInPlugin() {
+  trace("previewInPlugin start");
   if (CountTracks == nullptr || GetTrack == nullptr || GetSelectedTrack == nullptr ||
       GetSetMediaTrackInfo_String == nullptr || GetProjectPath == nullptr) {
+    trace("previewInPlugin failed: missing preview APIs");
     return {false, "Sprout: this REAPER build is missing the preview APIs."};
   }
 
@@ -264,20 +278,29 @@ Result previewInPlugin() {
       break;
     }
   }
+  trace("selected index=" + std::to_string(selected) + " track=\"" +
+        trackName(selectedTrack) + "\"");
 
   const layout::ProjectLayout project = detectReaperLayout();
+  trace("layout banks=" + std::to_string(project.banks.size()) +
+        " errors=" + std::to_string(project.errors.size()));
   if (project.banks.empty()) {
+    trace("previewInPlugin failed: no banks");
     return {false, "Sprout: no banks found. Create a bank first."};
   }
   if (!project.errors.empty()) {
+    trace("previewInPlugin failed: " + project.errors.front());
     return {false, "Sprout: fix the layout before previewing: " +
                        project.errors.front()};
   }
 
   const Choice choice = chooseEvent(project, selected);
   if (choice.bank == nullptr || choice.event == nullptr) {
+    trace("previewInPlugin failed: no event choice");
     return {false, "Sprout: could not find an event to preview."};
   }
+  trace("choice bank=\"" + choice.bank->name + "\" event=\"" +
+        choice.event->name + "\"");
 
   const std::filesystem::path root = sessionRoot();
   if (root.empty()) {
@@ -304,8 +327,10 @@ Result previewInPlugin() {
   const std::string bankJson =
       buildBankJson(*choice.bank, *choice.event, absoluteAudioPath);
   if (!writeAtomic(bankFile, bankJson, error)) {
+    trace("previewInPlugin failed writing bank: " + error);
     return {false, "Sprout: " + error};
   }
+  trace("wrote bank " + bankFile.string());
 
   std::string segmentId = choice.event->startSegmentId;
   if (segmentId.empty() && !choice.event->segments.empty()) {
@@ -318,9 +343,11 @@ Result previewInPlugin() {
   }
 
   if (!ensurePlugin(error)) {
+    trace("previewInPlugin failed ensuring plugin: " + error);
     return {false, "Sprout: preview bank written to " + bankFile.string() +
                        ", but " + error};
   }
+  trace("plugin ready");
 
   // Write the session last so an existing plugin instance notices the change
   // and plays. A plugin created while opening a project records the old mtime
@@ -328,10 +355,13 @@ Result previewInPlugin() {
   const std::string sessionJson =
       buildSessionJson(bankFile.string(), choice.event->id, segmentId, true);
   if (!writeAtomic(sessionFile, sessionJson, error)) {
+    trace("previewInPlugin failed writing session: " + error);
     return {false, "Sprout: the plugin is open, but " + error};
   }
+  trace("wrote session " + sessionFile.string());
 
   if (UpdateArrange != nullptr) UpdateArrange();
+  trace("previewInPlugin ok");
   return {true, "Sprout: previewing \"" + choice.event->name +
                     "\" in Sprout Player (" + choice.bank->name + ")."};
 }

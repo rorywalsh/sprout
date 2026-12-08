@@ -81,8 +81,9 @@ the layout. If the tab is not visible, open the View menu and show the docker; t
 **Sprout**.
 
 The workspace header has an **Event** dropdown. Selecting an event collapses the other bank/event
-folders, opens the selected event and its groups, then selects and scrolls to its folder. **All
-events** restores the previous folder-collapse state.
+folders, opens the selected event and its groups, then selects and scrolls to its folder. It also
+mutes every track outside that event so REAPER timeline playback auditions only the selected event.
+**All events** restores the previous folder-collapse and mute states.
 
 Open **Extensions → Sprout: Inspect layout** to dump the detected authoring tree to the REAPER
 console. A hand-built project follows this shape:

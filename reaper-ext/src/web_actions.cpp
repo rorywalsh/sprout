@@ -166,6 +166,7 @@ std::string contextLabel(const HostContext& context) {
 }
 
 std::vector<int> g_savedCompact;
+std::vector<double> g_savedMute;
 int g_savedTrackCount = -1;
 bool g_focusActive = false;
 
@@ -198,7 +199,6 @@ void saveCompactStates() {
 void restoreCompactStates() {
   if (g_savedTrackCount != CountTracks(nullptr)) {
     g_savedCompact.clear();
-    g_savedTrackCount = -1;
     return;
   }
   for (std::size_t index = 0; index < g_savedCompact.size(); index += 1) {
@@ -206,7 +206,55 @@ void restoreCompactStates() {
     setCompact(static_cast<int>(index), g_savedCompact[index]);
   }
   g_savedCompact.clear();
-  g_savedTrackCount = -1;
+}
+
+void saveMuteStates() {
+  const int count = CountTracks(nullptr);
+  g_savedMute.assign(static_cast<std::size_t>(count), 0.0);
+  for (int index = 0; index < count; index += 1) {
+    MediaTrack* track = GetTrack(nullptr, index);
+    if (track == nullptr) continue;
+    g_savedMute[static_cast<std::size_t>(index)] =
+        GetMediaTrackInfo_Value(track, "B_MUTE");
+  }
+}
+
+void restoreMuteStates() {
+  if (g_savedTrackCount != CountTracks(nullptr)) {
+    g_savedMute.clear();
+    return;
+  }
+  for (std::size_t index = 0; index < g_savedMute.size(); index += 1) {
+    MediaTrack* track = GetTrack(nullptr, static_cast<int>(index));
+    if (track == nullptr) continue;
+    SetMediaTrackInfo_Value(track, "B_MUTE", g_savedMute[index]);
+  }
+  g_savedMute.clear();
+}
+
+std::vector<int> trackDepths(int count) {
+  std::vector<int> depths(static_cast<std::size_t>(count), 0);
+  int depth = 0;
+  for (int index = 0; index < count; index += 1) {
+    MediaTrack* track = GetTrack(nullptr, index);
+    if (track == nullptr) continue;
+    depths[static_cast<std::size_t>(index)] = depth;
+    depth += static_cast<int>(GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH"));
+    if (depth < 0) depth = 0;
+  }
+  return depths;
+}
+
+int subtreeEnd(const std::vector<int>& depths, int start) {
+  if (start < 0 || start >= static_cast<int>(depths.size())) return start;
+  const int depth = depths[static_cast<std::size_t>(start)];
+  int end = start;
+  for (std::size_t index = static_cast<std::size_t>(start + 1);
+       index < depths.size(); index += 1) {
+    if (depths[index] <= depth) break;
+    end = static_cast<int>(index);
+  }
+  return end;
 }
 
 choc::value::Value eventListValue(const layout::ProjectLayout& project,
@@ -366,7 +414,10 @@ choc::value::Value focusEvent(MediaTrack* track,
   if (event == nullptr) return errorState("The selected event no longer exists.");
 
   const int count = CountTracks(nullptr);
-  if (g_savedTrackCount != count) saveCompactStates();
+  if (!g_focusActive || g_savedTrackCount != count) {
+    saveCompactStates();
+    saveMuteStates();
+  }
 
   for (int index = 0; index < count; index += 1) {
     if (isFolderTrack(index)) setCompact(index, 2);
@@ -377,6 +428,20 @@ choc::value::Value focusEvent(MediaTrack* track,
   if (event->trackIndex >= 0) setCompact(event->trackIndex, 0);
   for (const auto& group : event->groups) {
     if (group.trackIndex >= 0) setCompact(group.trackIndex, 0);
+  }
+
+  // Mute every track outside the selected event, including other banks and
+  // preview-player tracks, so timeline playback auditions only this event.
+  const std::vector<int> depths = trackDepths(count);
+  const int first = event->trackIndex;
+  const int last = subtreeEnd(depths, first);
+  for (int index = 0; index < count; index += 1) {
+    MediaTrack* candidate = GetTrack(nullptr, index);
+    if (candidate == nullptr) continue;
+    const bool selected =
+        (index >= first && index <= last) ||
+        (bank != nullptr && index == bank->trackIndex);
+    SetMediaTrackInfo_Value(candidate, "B_MUTE", selected ? 0.0 : 1.0);
   }
 
   MediaTrack* host =
@@ -393,6 +458,8 @@ choc::value::Value focusEvent(MediaTrack* track,
 
 choc::value::Value showAllEvents(MediaTrack* track) {
   restoreCompactStates();
+  restoreMuteStates();
+  g_savedTrackCount = -1;
   g_focusActive = false;
   return eventListState(track);
 }

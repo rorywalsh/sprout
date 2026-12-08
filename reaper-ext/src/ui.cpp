@@ -103,6 +103,19 @@ void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
           if (request == "context") {
             return sprout::web_actions::contextState(track);
           }
+          if (request == "eventList") {
+            return sprout::web_actions::eventListState(track);
+          }
+          if (request == "focusEvent") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing event payload.");
+            }
+            return sprout::web_actions::focusEvent(track, args[1]);
+          }
+          if (request == "showAllEvents") {
+            return sprout::web_actions::showAllEvents(track);
+          }
           if (request == "addParameter") {
             if (args.size() < 2) {
               return choc::value::createObject({}, "ok", false, "error",

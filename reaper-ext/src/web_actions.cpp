@@ -7,6 +7,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "export_reaper.h"
@@ -164,6 +165,66 @@ std::string contextLabel(const HostContext& context) {
   return {};
 }
 
+std::vector<int> g_savedCompact;
+int g_savedTrackCount = -1;
+bool g_focusActive = false;
+
+bool isFolderTrack(int index) {
+  if (GetTrack == nullptr || GetMediaTrackInfo_Value == nullptr) return false;
+  MediaTrack* track = GetTrack(nullptr, index);
+  return track != nullptr &&
+         GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH") > 0;
+}
+
+void setCompact(int index, int value) {
+  if (GetTrack == nullptr || SetMediaTrackInfo_Value == nullptr) return;
+  MediaTrack* track = GetTrack(nullptr, index);
+  if (track == nullptr) return;
+  SetMediaTrackInfo_Value(track, "I_FOLDERCOMPACT", value);
+}
+
+void saveCompactStates() {
+  const int count = CountTracks(nullptr);
+  g_savedCompact.assign(static_cast<std::size_t>(count), -1);
+  g_savedTrackCount = count;
+  for (int index = 0; index < count; index += 1) {
+    if (!isFolderTrack(index)) continue;
+    MediaTrack* track = GetTrack(nullptr, index);
+    g_savedCompact[static_cast<std::size_t>(index)] =
+        static_cast<int>(GetMediaTrackInfo_Value(track, "I_FOLDERCOMPACT"));
+  }
+}
+
+void restoreCompactStates() {
+  if (g_savedTrackCount != CountTracks(nullptr)) {
+    g_savedCompact.clear();
+    g_savedTrackCount = -1;
+    return;
+  }
+  for (std::size_t index = 0; index < g_savedCompact.size(); index += 1) {
+    if (g_savedCompact[index] < 0) continue;
+    setCompact(static_cast<int>(index), g_savedCompact[index]);
+  }
+  g_savedCompact.clear();
+  g_savedTrackCount = -1;
+}
+
+choc::value::Value eventListValue(const layout::ProjectLayout& project,
+                                  int currentTrackIndex) {
+  auto events = choc::value::createEmptyArray();
+  for (const auto& bank : project.banks) {
+    for (const auto& event : bank.events) {
+      events.addArrayElement(choc::value::createObject(
+          {}, "bank", bank.name, "bankId", bank.id, "id", event.id, "name",
+          event.name, "type", event.type, "trackIndex", event.trackIndex,
+          "current", event.trackIndex == currentTrackIndex));
+    }
+  }
+  return choc::value::createObject({}, "ok", true, "events",
+                                   std::move(events), "currentTrackIndex",
+                                   currentTrackIndex, "focused", g_focusActive);
+}
+
 std::vector<parameters::InstanceOption> buildTargets(
     const HostContext& context, const providers::Catalog& catalog) {
   std::vector<parameters::InstanceOption> options;
@@ -271,6 +332,69 @@ choc::value::Value contextState(MediaTrack* track) {
   }
   return choc::value::createObject({}, "ok", true, "context",
                                    contextLabel(context));
+}
+
+choc::value::Value eventListState(MediaTrack* track) {
+  const layout::ProjectLayout project = detectReaperLayout();
+  HostContext context;
+  const int current =
+      findContext(track, context) && context.event != nullptr
+          ? context.event->trackIndex
+          : -1;
+  return eventListValue(project, current);
+}
+
+choc::value::Value focusEvent(MediaTrack* track,
+                              const choc::value::ValueView& payload) {
+  (void)track;
+  if (!payload.isObject()) return errorState("Invalid event payload.");
+  const int trackIndex = payload["trackIndex"].getWithDefault<int>(-1);
+  if (trackIndex < 0) return errorState("Missing event track index.");
+
+  const layout::ProjectLayout project = detectReaperLayout();
+  const layout::LayoutBank* bank = nullptr;
+  const layout::LayoutEvent* event = nullptr;
+  for (const auto& candidate : project.banks) {
+    for (const auto& candidateEvent : candidate.events) {
+      if (candidateEvent.trackIndex != trackIndex) continue;
+      bank = &candidate;
+      event = &candidateEvent;
+      break;
+    }
+    if (event != nullptr) break;
+  }
+  if (event == nullptr) return errorState("The selected event no longer exists.");
+
+  const int count = CountTracks(nullptr);
+  if (g_savedTrackCount != count) saveCompactStates();
+
+  for (int index = 0; index < count; index += 1) {
+    if (isFolderTrack(index)) setCompact(index, 2);
+  }
+  if (bank != nullptr && bank->trackIndex >= 0) {
+    setCompact(bank->trackIndex, 0);
+  }
+  if (event->trackIndex >= 0) setCompact(event->trackIndex, 0);
+  for (const auto& group : event->groups) {
+    if (group.trackIndex >= 0) setCompact(group.trackIndex, 0);
+  }
+
+  MediaTrack* host =
+      event->trackIndex >= 0 ? GetTrack(nullptr, event->trackIndex) : nullptr;
+  if (host != nullptr) SetOnlyTrackSelected(host);
+  if (Main_OnCommand != nullptr) {
+    Main_OnCommand(40914, 0);  // first selected becomes last touched
+    Main_OnCommand(40913, 0);  // scroll selected tracks into view
+  }
+
+  g_focusActive = true;
+  return eventListValue(project, event->trackIndex);
+}
+
+choc::value::Value showAllEvents(MediaTrack* track) {
+  restoreCompactStates();
+  g_focusActive = false;
+  return eventListState(track);
 }
 
 choc::value::Value parametersState(MediaTrack* track) {

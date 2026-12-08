@@ -76,9 +76,13 @@ track: selecting a layer resolves to its owning event or group, the header updat
 Parameters or Standard FX page reloads for the new context. `DockWindowAddEx` is preferred; the older
 `DockWindowAdd` is used when the newer function is absent.
 
-The window is added as a tab in REAPER's **Docker**. If it is not visible, open the View menu and
-choose to show the docker at the bottom of the main window (or the equivalent docked-window toggle
-for your REAPER version); the tab is named **Sprout**.
+The window is added as a tab in REAPER's **Docker**. Drag the tab anywhere you like; REAPER remembers
+the layout. If the tab is not visible, open the View menu and show the docker; the tab is named
+**Sprout**.
+
+The workspace header has an **Event** dropdown. Selecting an event collapses the other bank/event
+folders, opens the selected event and its groups, then selects and scrolls to its folder. **All
+events** restores the previous folder-collapse state.
 
 Open **Extensions → Sprout: Inspect layout** to dump the detected authoring tree to the REAPER
 console. A hand-built project follows this shape:

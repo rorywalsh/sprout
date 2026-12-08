@@ -12,6 +12,19 @@ choc::value::Value parametersState(MediaTrack* track);
 /** Selected bank/event/group context. */
 choc::value::Value contextState(MediaTrack* track);
 
+/** All events in the current project, grouped by bank, plus the active event. */
+choc::value::Value eventListState(MediaTrack* track);
+
+/**
+ * Collapse every bank/event folder except the requested event, open the
+ * selected event and select/scroll to it. Restorable with showAllEvents().
+ */
+choc::value::Value focusEvent(MediaTrack* track,
+                              const choc::value::ValueView& payload);
+
+/** Restore the folder-collapse state captured before focusEvent(). */
+choc::value::Value showAllEvents(MediaTrack* track);
+
 /** Add a parameter from a web payload; returns the new state or an error. */
 choc::value::Value addParameter(MediaTrack* track,
                                 const choc::value::ValueView& payload);

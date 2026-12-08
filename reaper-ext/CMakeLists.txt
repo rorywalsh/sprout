@@ -81,6 +81,11 @@ set(SPROUT_SOURCES
   src/web_actions.cpp
 )
 
+# choc's WKWebView wrapper uses Objective-C runtime calls and `nil`.
+if(APPLE)
+  set_source_files_properties(src/ui.cpp PROPERTIES LANGUAGE OBJCXX)
+endif()
+
 add_library(sprout_model STATIC src/model/model.cpp)
 target_compile_definitions(sprout_model PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(sprout_model SYSTEM PRIVATE
@@ -190,6 +195,7 @@ if(APPLE)
     sprout_export
     "-framework Cocoa"
     "-framework Foundation"
+    "-framework WebKit"
   )
   set_target_properties(reaper_sprout PROPERTIES
     PREFIX ""

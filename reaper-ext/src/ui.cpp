@@ -7,10 +7,8 @@
 #include "inspector.h"
 #include "web_actions.h"
 
-#ifdef _WIN32
 #include <choc/gui/choc_WebView.h>
 #include "workspace_assets.h"
-#endif
 
 #ifdef __APPLE__
 #include "swell-dlggen.h"
@@ -19,14 +17,14 @@
 namespace {
 HWND g_window = nullptr;
 SproutWorkspaceDispatch g_workspaceDispatch = nullptr;
-#ifdef _WIN32
 std::unique_ptr<choc::ui::WebView> g_webview;
 std::string g_pendingPage;
+// SWELL uses the same timer API on macOS; keep the IDs shared so the dialog
+// proc can handle both hosts.
 constexpr UINT_PTR kSelectionTimer = 1;
 constexpr UINT_PTR kResizeTimer = 2;
 MediaTrack* g_lastTrack = nullptr;
 bool g_webviewReady = false;
-#endif
 
 #ifdef __APPLE__
 constexpr int kBrowserDialogId = 1001;
@@ -47,7 +45,6 @@ SWELL_DialogRegHelper g_browser_dialog(&SWELL_curmodule_dialogresource_head,
 #define SPROUT_WINDOW_PROC INT_PTR
 #endif
 
-#ifdef _WIN32
 void showPage(choc::ui::WebView& webview, const std::string& page) {
   if (page.empty()) return;
   // setHTML is asynchronous on some platforms; wait until the page defines
@@ -65,7 +62,8 @@ void resizeWorkspace(HWND window) {
   GetClientRect(window, &area);
   auto* child = static_cast<HWND>(g_webview->getViewHandle());
   if (child != nullptr) {
-    MoveWindow(child, 0, 0, area.right - area.left, area.bottom - area.top, TRUE);
+    SetWindowPos(child, nullptr, 0, 0, area.right - area.left,
+                 area.bottom - area.top, SWP_NOZORDER | SWP_NOACTIVATE);
   }
 }
 
@@ -184,7 +182,6 @@ void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
   };
   g_webview = std::make_unique<choc::ui::WebView>(options);
 }
-#endif
 
 void paint(HWND window) {
   PAINTSTRUCT paint_state{};
@@ -209,19 +206,12 @@ void paint(HWND window) {
 SPROUT_WINDOW_PROC browserProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
   switch (message) {
     case WM_PAINT:
-#ifdef _WIN32
       if (g_webview == nullptr) paint(window);
-#else
-      paint(window);
-#endif
       return 0;
     case WM_SIZE:
-#ifdef _WIN32
       resizeWorkspace(window);
-#endif
       return 0;
     case WM_TIMER:
-#ifdef _WIN32
       if (wParam == kSelectionTimer && g_webviewReady && g_webview) {
         MediaTrack* track = sprout::inspector::activeTrack();
         if (track != g_lastTrack) {
@@ -233,18 +223,15 @@ SPROUT_WINDOW_PROC browserProc(HWND window, UINT message, WPARAM wParam, LPARAM 
         KillTimer(window, kResizeTimer);
         resizeWorkspace(window);
       }
-#endif
       return 0;
     case WM_CLOSE:
       ShowWindow(window, SW_HIDE);
       return 0;
     case WM_DESTROY:
-#ifdef _WIN32
       KillTimer(window, kSelectionTimer);
       KillTimer(window, kResizeTimer);
       g_webviewReady = false;
       g_webview.reset();
-#endif
       return 0;
     default:
       return DefWindowProc(window, message, wParam, lParam);
@@ -276,10 +263,13 @@ void ensureWindow(HWND parent, HINSTANCE instance,
   }
 #else
   (void)instance;
-  (void)dispatch;
   // REAPER dock windows are child dialogs of the main window.
   g_window = CreateDialog(nullptr, MAKEINTRESOURCE(kBrowserDialogId), parent,
                           reinterpret_cast<DLGPROC>(browserProc));
+  if (g_window != nullptr) {
+    createWorkspace(g_window, dispatch);
+    SetTimer(g_window, kSelectionTimer, 250, nullptr);
+  }
 #endif
 }
 void logWindow(const SproutUiHost& host, const char* stage) {
@@ -301,18 +291,15 @@ SproutShowResult sproutShowBrowser(const SproutUiHost& host,
                                    const char* initialPage) {
 #ifdef _WIN32
   HINSTANCE instance = GetModuleHandleW(nullptr);
-  g_pendingPage = initialPage != nullptr ? initialPage : "";
 #else
   HINSTANCE instance = nullptr;
-  (void)initialPage;
 #endif
+  g_pendingPage = initialPage != nullptr ? initialPage : "";
   ensureWindow(host.mainWindow, instance, dispatch);
 
-#ifdef _WIN32
-  if (g_webview && g_pendingPage.empty() == false) {
+  if (g_webview && !g_pendingPage.empty()) {
     showPage(*g_webview, g_pendingPage);
   }
-#endif
 
   if (g_window == nullptr) return SproutShowResult::NoWindow;
 
@@ -322,10 +309,8 @@ SproutShowResult sproutShowBrowser(const SproutUiHost& host,
     host.dockWindowAddEx(g_window, "Sprout", "sprout-browser-2", true);
     ShowWindow(g_window, SW_SHOW);
     if (host.dockWindowActivate != nullptr) host.dockWindowActivate(g_window);
-#ifdef _WIN32
     resizeWorkspace(g_window);
     SetTimer(g_window, kResizeTimer, 50, nullptr);
-#endif
     SetFocus(g_window);
     logWindow(host, "docked (DockWindowAddEx)");
     return SproutShowResult::DockedWithEx;
@@ -335,10 +320,8 @@ SproutShowResult sproutShowBrowser(const SproutUiHost& host,
     host.dockWindowAdd(g_window, "Sprout", 0, true);
     ShowWindow(g_window, SW_SHOW);
     if (host.dockWindowActivate != nullptr) host.dockWindowActivate(g_window);
-#ifdef _WIN32
     resizeWorkspace(g_window);
     SetTimer(g_window, kResizeTimer, 50, nullptr);
-#endif
     SetFocus(g_window);
     logWindow(host, "docked (DockWindowAdd)");
     return SproutShowResult::DockedWithLegacy;

@@ -1,7 +1,26 @@
 # Sprout test projects
 
-Six hand-built REAPER projects for the authoring-layout inspector. Open one and run
+Seven hand-built REAPER projects for the authoring-layout inspector. Open one and run
 **Extensions → Sprout: Inspect layout**; the console should report the tree below.
+
+## `sprout-all.rpp` — all test banks in one session
+
+A merged session for trying navigation with several banks and events in one project. It contains every
+track and region from the other six projects, in this order:
+
+```
+Core / Footstep (playlist)
+Playlist Bank / Footstep (playlist)
+Scatter Bank / Ambience (timeline)
+Segment Jump Bank / Pitch Segments (timeline)
+Segments Bank / Adaptive Music (timeline)
+Bank 1 / Timeline 1 (timeline)
+```
+
+Track and region GUIDs are preserved, media paths stay relative, and marker/region IDs are
+renumbered so the sessions do not collide. `Core` still has no Sprout metadata; run **Sprout:
+Prepare stable IDs** once to adopt it. The point of this project is to feel how the workspace and
+event navigation should behave when the session contains many events.
 
 ## `sprout-layout.rpp` — variations in lanes
 

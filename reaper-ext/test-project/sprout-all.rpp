@@ -120,6 +120,10 @@
     FX 1
     TRACKID {92492E30-39CF-49EA-A41E-829CE34E0B82}
     PERF 0
+    <EXT
+      SPROUT_BANK_ID 01a24040-0000-7000-8000-000000000001
+      SPROUT_BANK_NAME "Core"
+    >
     MIDIOUT -1
     MAINSEND 1 0
   >
@@ -145,6 +149,11 @@
     FX 1
     TRACKID {721B5CD2-6C10-41AB-9C83-E95AA93C8E83}
     PERF 0
+    <EXT
+      SPROUT_EVENT_ID 01a24040-0000-7000-8000-000000000002
+      SPROUT_EVENT_TYPE action
+      SPROUT_EVENT_SLUG footstep
+    >
     MIDIOUT -1
     MAINSEND 1 0
   >
@@ -174,6 +183,8 @@
       SPROUT_PLAYLIST_MODE random
       SPROUT_PLAYLIST_COOLDOWN 1.0
       SPROUT_PLAYLIST_AVOID_REPEAT 1
+      SPROUT_LAYER_ID 01a24040-0000-7000-8000-000000000003
+      SPROUT_LAYER_SLUG footsteps
     >
     MIDIOUT -1
     MAINSEND 1 0
@@ -196,6 +207,11 @@
       PLAYRATE 1 1 0 -1 0 0.0025
       CHANMODE 0
       GUID {59A99F7B-F65C-497E-BC4D-E21166E2389E}
+      <EXT
+        SPROUT_VARIATION_ID 01a24040-0000-7000-8000-000000000011
+        SPROUT_VARIATION_SLUG variation-18
+        SPROUT_VARIATION_WEIGHT 1
+      >
       <SOURCE VORBIS
         FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729196__techspiredminds__footsteps-gravelrockpebbles-18.ogg"
       >
@@ -219,6 +235,11 @@
       PLAYRATE 1 1 0 -1 0 0.0025
       CHANMODE 0
       GUID {48D52A1A-9575-48F4-BA77-E224EDDF94C5}
+      <EXT
+        SPROUT_VARIATION_ID 01a24040-0000-7000-8000-000000000012
+        SPROUT_VARIATION_SLUG variation-28
+        SPROUT_VARIATION_WEIGHT 1
+      >
       <SOURCE VORBIS
         FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729197__techspiredminds__footsteps-gravelrockpebbles-28.ogg"
       >
@@ -242,6 +263,11 @@
       PLAYRATE 1 1 0 -1 0 0.0025
       CHANMODE 0
       GUID {5760978E-8D63-47A7-8193-69928AE4E58B}
+      <EXT
+        SPROUT_VARIATION_ID 01a24040-0000-7000-8000-000000000013
+        SPROUT_VARIATION_SLUG variation-38
+        SPROUT_VARIATION_WEIGHT 1
+      >
       <SOURCE VORBIS
         FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729198__techspiredminds__footsteps-gravelrockpebbles-38.ogg"
       >

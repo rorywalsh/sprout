@@ -18,9 +18,10 @@ Bank 1 / Timeline 1 (timeline)
 ```
 
 Track and region GUIDs are preserved, media paths stay relative, and marker/region IDs are
-renumbered so the sessions do not collide. `Core` still has no Sprout metadata; run **Sprout:
-Prepare stable IDs** once to adopt it. The point of this project is to feel how the workspace and
-event navigation should behave when the session contains many events.
+renumbered so the sessions do not collide. `Core` is pre-adopted with stable bank/event/layer/item
+IDs, so the whole session previews and exports without a **Prepare stable IDs** run. The point of
+this project is to feel how the workspace and event navigation should behave when the session
+contains many events.
 
 ## `sprout-layout.rpp` — variations in lanes
 

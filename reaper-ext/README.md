@@ -94,8 +94,8 @@ Top-level folder                 = bank
   Folder inside the bank         = event (action or timeline)
     Folder inside the event      = group
     Track inside event/group     = layer
-      Fixed lanes with items     = playlist variations (one item per lane)
-      Items on an ordinary track = source items / scatter pool
+      Fixed lanes with items     = playlist variations or scatter pool
+                                   (scatter marked by SPROUT_SCATTER_*)
 ```
 
 Example output:
@@ -253,8 +253,10 @@ group ids, writes the bank name from the track name, and defaults a missing even
 
 Ids and slugs are never derived from names once assigned. **Sprout: Prepare stable IDs** fills in any
 missing event/layer/variation id and slug, plus a group id for each event's group folder, resolving
-collisions with `-2`, `-3`, … within the bank, event or layer. Re-running it is safe: existing values
-are left untouched. Renaming a track or item afterwards does not change its exported id or filename.
+collisions with `-2`, `-3`, … within the bank, event or layer. A stored slug that is not a valid
+kebab-case slug (for example an underscore) is repaired from the name, because it could never be
+exported. Re-running it is safe: existing valid values are left untouched. Renaming a track or item
+afterwards does not change its exported id or filename.
 
 This is the manual acceptance step for T067/T068: create a bank and both event types, optionally
 hand-edit a key to a bad value, then inspect the layout and confirm the console names the exact
@@ -307,9 +309,10 @@ source to fill the item length. Identical sources within the bank are staged onc
 deduplicated. No tail padding or normalisation is applied.
 
 **Layer-track and take FX are baked** with REAPER's stock **Apply track/take FX to items** action, in
-one undo block that restores the item, its takes, gain and selection. Item and take gain are
-neutralised for the bake because the bank carries those as layer/variation gain. This excludes
-master FX and track sends.
+one undo block that restores the item and selection. Item/take volume, pan and pitch are baked with
+them, as are the item's fade-in and fade-out handles. They are fixed trims, not bank runtime
+parameters. Only the layer track fader/pan become `layer.gainDb`/`layer.pan`; event and group faders
+are also runtime gain. This excludes master FX and track sends.
 
 **Group and event folder FX are declarative bank FX** (EXP-31): they are written to `bank.json` as
 `groups[].fx` / `event.fx` and are **not** baked, so the bounce is dry and an effect is never applied
@@ -424,7 +427,10 @@ For real-time auditioning, select a track inside an event and run **Sprout: Prev
 Player**. The extension writes a single-event preview bank and an atomic
 `preview-session.json`, then inserts or reuses **SproutPreview** on a dedicated **Sprout Player**
 track and opens its window. The plugin watches the session file and reloads automatically, so the
-current event auditions with no path entry.
+current event auditions with no path entry. While the preview runs, the extension also mirrors the
+event, group and layer track faders plus each playlist/scatter item's volume into
+`preview-live.json` about ten times per second; the plugin applies those gain/pan changes in place,
+so fader and item-trim moves are audible without reloading the bank.
 
 The plugin currently reads the project media directly and supports WAV and Ogg Vorbis with
 multi-layer mixing. It does not yet apply group/event FX or preserve the full group structure from
@@ -444,12 +450,11 @@ Right-click a folder or layer track in the track control panel to edit it withou
   gain/pitch randomisation, cooldown and avoid-repeat.
 
 The same editors are available under **Extensions > Sprout**. Runtime parameters, Event properties,
-Variation pool and Event/Group FX open in the workspace on supported hosts. Scatter properties still
-uses the native slider window: drag a trackbar or type an exact value in its number field, then
-**Apply**.
-**Revert** restores the values from when the window opened; **Close** discards changes. Values are
-validated before anything is written and changes go straight to `P_EXT`, ready for the next export
-or Sprout Player preview.
+Variation pool, Scatter properties and Event/Group FX open in the workspace on supported hosts. The
+native slider dialogs remain as a fallback: drag a trackbar or type an exact value in its number
+field, then **Apply**. **Revert** restores the values from when the window opened; **Close** discards
+changes. Values are validated before anything is written and changes go straight to `P_EXT`, ready
+for the next export or Sprout Player preview.
 
 macOS currently uses the text prompt for the same fields (slider parity is tracked as T077c).
 
@@ -478,16 +483,20 @@ Layers and lanes are different things, and the difference controls where gain li
 - A **layer** is a child track inside the event folder. Each layer has its own fader, pan and FX;
   export maps track volume/pan to `layer.gainDb` / `layer.pan` (LAY-4). The event folder fader is
   event-level gain.
-- A **variation** is an item on a fixed lane of a layer track. Item (take) volume is the variation's
-  own `gainDb`.
-- Lanes are **alternatives**, not simultaneous content: one variation plays per pass. A multi-stem
-  bed is therefore one child track per stem, not four lanes on one track.
+- A **variation** or **scatter pool item** is an item on a fixed lane of a layer track. Item/take
+  volume is a fixed trim baked into that variation's exported audio; the Variation pool and Scatter
+  pages expose it for convenience. It is not a bank runtime parameter. Item fade-in/out handles are
+  applied in preview and baked at export too. Muting an item keeps it in the pool and selection
+  weights but renders it as silence; delete the item to remove it.
+- Lanes are **alternatives** for a playlist and a **pool** for scatter; neither is simultaneous
+  multi-stem content. A multi-stem bed is one child track per stem.
 
-The inspector classifies a layer from its items:
+The inspector classifies a layer from its items and metadata:
 
 - one item on an ordinary track → `audio`
-- several items on an ordinary track → `scatter` pool
-- items in fixed lanes → `playlist`, one variation per lane
+- items in fixed lanes → `playlist`
+- items in fixed lanes with `SPROUT_SCATTER_*` metadata → `scatter` pool
+- several items on an ordinary track without scatter metadata → legacy `scatter` pool
 
 Run **Sprout: Prepare stable IDs** once the tree is authored. It assigns ids and export slugs to
 events, layers and variations and resolves collisions; afterwards, renaming a track or item leaves

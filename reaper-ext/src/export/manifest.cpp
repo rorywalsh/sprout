@@ -396,10 +396,6 @@ bool writeBankManifest(const layout::LayoutBank& bank,
           layerJson << indent << "    \"id\": " << jsonString(variation.id) << ",\n";
           layerJson << indent << "    \"audio\": " << jsonString(path) << ",\n";
           layerJson << indent << "    \"weight\": " << number(variation.weight);
-          if (variation.gainDb != 0) {
-            layerJson << ",\n" << indent << "    \"gainDb\": "
-                      << number(variation.gainDb);
-          }
           layerJson << "\n" << indent << "  }";
           if (index + 1 < layer.variations.size()) layerJson << ',';
           layerJson << "\n";

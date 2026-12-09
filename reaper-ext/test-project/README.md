@@ -11,7 +11,7 @@ track and region from the other six projects, in this order:
 ```
 Core / Footstep (playlist)
 Playlist Bank / Footstep (playlist)
-Scatter Bank / Scatter Drips (timeline)
+Scatter Bank / Scatter Traffic (timeline)
 Segment Jump Bank / Pitch Segments (timeline)
 Segments Bank / Adaptive Music (timeline)
 Bank 1 / Timeline 1 (timeline)
@@ -23,9 +23,9 @@ IDs, so the whole session previews and exports without a **Prepare stable IDs** 
 this project is to feel how the workspace and event navigation should behave when the session
 contains many events.
 
-`Scatter Drips` previews in the Sprout Player: the pool items spawn across the looping 0–8 s region
-at the track's scatter rate. The three pool items are laid out at 0 s, 1 s and 2 s so their
-boundaries are visible in REAPER; their timeline positions do not affect scatter scheduling.
+`Scatter Traffic` previews in the Sprout Player: the pool items spawn across the looping 0–8 s region
+at the track's scatter rate and overlap. The four CC0 traffic pool items are stacked on four fixed
+lanes at the event start; the lane layout is only visual and does not affect scatter scheduling.
 
 ## `sprout-layout.rpp` — variations in lanes
 
@@ -177,35 +177,53 @@ Use **Sprout: Event properties...** to set the event's retrigger cooldown. Chang
 
 ```
 Scatter Bank              bank folder
-  Scatter Drips           event folder (timeline)
-    Drips                 scatter layer
+  Scatter Traffic           event folder (timeline)
+    Traffic                 scatter layer, four fixed lanes
+    Street Bed              looping audio bed layer
 ```
 
-`Drips` has three pool items and scatter settings in `P_EXT`:
+The `Street Bed` layer is a single 8 s seamless ambience loop. It is not part of the scatter
+selection: its job is to guarantee that the event is never silent while the scatter layer adds
+one-shots and extra movement on top — the usual FMOD pattern of a bed plus a scatterer.
+
+`Traffic` has four CC0 traffic pool items, one per lane, and scatter settings in `P_EXT`:
+
+- `traffic-street-ambience-1.wav` (30.00 s)
+- `traffic-car-pass-1.wav` (2.60 s)
+- `traffic-car-pass-2.wav` (3.30 s)
+- `traffic-street-ambience-2.wav` (30.00 s)
 
 ```
 SPROUT_SCATTER_RATE 4
 SPROUT_SCATTER_RATE_RANDOM 0.25
 SPROUT_SCATTER_MAX_CONCURRENT 6
+SPROUT_SCATTER_MAX_COUNT 0
 SPROUT_SCATTER_PAN_SPREAD 0.5
 SPROUT_SCATTER_GAIN_RANDOM_DB 3
 SPROUT_SCATTER_PITCH_RANDOM 0.2
+SPROUT_SCATTER_COOLDOWN 0
 SPROUT_SCATTER_AVOID_REPEAT 1
 ```
 
-The scatter settings are authoring metadata exported in the bundle. Right-click `Drips` and choose
-**Sprout: Scatter properties...** to edit the spawn rate, jitter, counts, pan/gain/pitch
-randomisation and cooldown. Drag a slider or type an exact value, then click **Apply**; changes go
-straight to `P_EXT`. The future Sprout Player plugin will realise the shared spawn schedule from
-the same model and seed.
+The scatter settings are authoring metadata exported in the bundle. Select `Traffic` and open
+**Sprout workspace → Edit → Scatter properties...** to edit spawn rate, jitter, counts,
+pan/gain/pitch randomisation and cooldown. Changes go straight to `P_EXT`. The Sprout Player
+realises the shared spawn schedule from the same model and seed; the lane layout is only visual and
+does not define spawn order.
+
+Traffic audio: **PostProdDog — “Traffic and Car Doors on Busy Wet Street”**, Freesound pack
+[28230](https://freesound.org/people/PostProdDog/packs/28230/), released under **CC0 1.0**. The
+sounds were trimmed, normalised and faded for the scatter pool.
 
 ## Media
 
-All projects reference media already committed under `conformance/fixtures/` with relative paths,
-so no audio is duplicated here:
+Most projects reference media already committed under `conformance/fixtures/` with relative paths.
+The scatter projects use the traffic WAVs committed under `Media/`:
 
 - Footsteps: `action-footsteps/audio/footsteps/` (CC BY 4.0 — see its `ATTRIBUTION.md`).
 - Stems: `music-stems/audio/` (CC0 1.0 — see its `ATTRIBUTION.md`).
 - Pitch bed: `segment-jump/audio/` (synthesised, covered by the repository licence).
+- Traffic one-shots: `Media/traffic-*.wav` (CC0 1.0 — see `Media/ATTRIBUTION.md`).
 
-REAPER's `SOURCE VORBIS` chunks are used, so the projects stay small.
+REAPER's `SOURCE VORBIS` chunks are used for the conformance media and `SOURCE WAVE` for the traffic
+WAVs.

@@ -47,12 +47,26 @@ Every layer is exactly one of these:
 Variation pool options:
 
 - **Weight** makes a variation more or less likely; weights are relative inside the layer.
+- **Gain** is the variation's own level. Set item/take volume in REAPER, or use the Gain field in the
+  Variation pool page. It is baked into the exported variation; only layer, group and event gain are
+  runtime bank parameters.
 - **Avoid immediate repeat** keeps the same variation from following itself.
+
+Muting an item is not the same as removing it: a muted item stays in the pool and selection but
+plays silence. Delete the item to take it out of the pool.
 
 Scatter options:
 
+Scatter is a spawner, not a sequence: each spawn is independent and can overlap the previous one.
+The pool items' positions on the REAPER timeline are only an authoring layout; they do not set the
+spawn order.
+
 - **Spawn rate** is spawns per second; **rate random** adds jitter.
 - **Max concurrent** caps overlapping spawns. Extra spawns are skipped and logged.
+- **Pool item gain** is a fixed trim baked into that item's audio at export. It sits under the
+  runtime layer gain and the random per-spawn gain. Use the Scatter page or item/take volume.
+- **Item fade-in/out handles** are applied in the Sprout Player and baked into the exported WAV. Use
+  them for a fixed fade on a variation or pool item.
 - **Pan spread**, **gain random** and **pitch random** give each spawn variation; pan is a stereo hint,
   gain only attenuates, pitch is symmetric.
 - A parameter can drive spawn rate while the game runs; zero means silence, and re-enabling does not

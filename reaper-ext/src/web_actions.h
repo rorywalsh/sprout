@@ -22,6 +22,10 @@ choc::value::Value eventListState(MediaTrack* track);
 choc::value::Value focusEvent(MediaTrack* track,
                               const choc::value::ValueView& payload);
 
+/** Select a layer track inside the focused event so its editor can open. */
+choc::value::Value focusLayer(MediaTrack* track,
+                              const choc::value::ValueView& payload);
+
 /** Restore the folder-collapse state captured before focusEvent(). */
 choc::value::Value showAllEvents(MediaTrack* track);
 
@@ -46,6 +50,13 @@ choc::value::Value eventState(MediaTrack* track);
 /** Update event-level properties such as the retrigger cooldown. */
 choc::value::Value updateEvent(MediaTrack* track,
                                const choc::value::ValueView& payload);
+
+/** State for the web scatter editor on the selected scatter layer. */
+choc::value::Value scatterState(MediaTrack* track);
+
+/** Update scatter spawn, randomisation, concurrency and cooldown fields. */
+choc::value::Value updateScatter(MediaTrack* track,
+                                 const choc::value::ValueView& payload);
 
 /** State for the web playlist editor on the selected playlist layer. */
 choc::value::Value playlistState(MediaTrack* track);

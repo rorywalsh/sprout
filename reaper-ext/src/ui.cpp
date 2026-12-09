@@ -113,6 +113,13 @@ void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
             }
             return sprout::web_actions::focusEvent(track, args[1]);
           }
+          if (request == "focusLayer") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing layer payload.");
+            }
+            return sprout::web_actions::focusLayer(track, args[1]);
+          }
           if (request == "showAllEvents") {
             return sprout::web_actions::showAllEvents(track);
           }
@@ -149,6 +156,16 @@ void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
                                                "Missing event payload.");
             }
             return sprout::web_actions::updateEvent(track, args[1]);
+          }
+          if (request == "scatterState") {
+            return sprout::web_actions::scatterState(track);
+          }
+          if (request == "updateScatter") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing scatter payload.");
+            }
+            return sprout::web_actions::updateScatter(track, args[1]);
           }
           if (request == "playlistState") {
             return sprout::web_actions::playlistState(track);

@@ -61,6 +61,27 @@ int subtreeEndAtDepth(const std::vector<int>& depths, int start) {
   return end;
 }
 
+constexpr double kPi = 3.14159265358979323846;
+
+double fadeShapeGain(double progress, int shape) {
+  progress = std::clamp(progress, 0.0, 1.0);
+  if (shape == 0) return progress;
+  return 0.5 - 0.5 * std::cos(kPi * progress);
+}
+
+double itemFadeGain(double position, double duration, double fadeInSec,
+                    double fadeOutSec, int fadeInShape, int fadeOutShape) {
+  double gain = 1.0;
+  if (fadeInSec > 0.0 && position < fadeInSec) {
+    gain *= fadeShapeGain(position / fadeInSec, fadeInShape);
+  }
+  if (fadeOutSec > 0.0 && position > duration - fadeOutSec) {
+    gain *= fadeShapeGain(std::max(0.0, duration - position) / fadeOutSec,
+                          fadeOutShape);
+  }
+  return gain;
+}
+
 std::string trackExtension(MediaTrack* track, const char* key) {
   char buffer[512] = {};
   const std::string fullKey = std::string("P_EXT:") + key;
@@ -365,6 +386,19 @@ bool renderVariation(const layout::LayoutVariation& variation,
     const int frames = static_cast<int>(
         std::min<std::int64_t>(kBlockFrames, totalFrames - written));
 
+    // A muted pool item stays in the bank and selection pool but exports as
+    // silence. Removing it is an explicit authoring action.
+    if (variation.muted) {
+      std::fill(buffer.begin(), buffer.end(), 0.0);
+      if (!writer.writeFrames(buffer.data(), static_cast<std::size_t>(frames),
+                              error)) {
+        delete source;
+        return false;
+      }
+      written += frames;
+      continue;
+    }
+
     PCM_source_transfer_t block{};
     block.time_s = time;
     block.samplerate = 48000;
@@ -383,6 +417,23 @@ bool renderVariation(const layout::LayoutVariation& variation,
       break;
     }
     retriedLoop = false;
+
+    if (variation.fadeInSec > 0 || variation.fadeOutSec > 0) {
+      const double totalDuration =
+          static_cast<double>(totalFrames) / 48000.0;
+      for (int frame = 0; frame < block.samples_out; frame += 1) {
+        const double position =
+            static_cast<double>(written + frame) / 48000.0;
+        const double fade = itemFadeGain(
+            position, totalDuration, variation.fadeInSec,
+            variation.fadeOutSec, variation.fadeInShape,
+            variation.fadeOutShape);
+        for (int channel = 0; channel < channels; channel += 1) {
+          buffer[static_cast<std::size_t>(frame) * channels +
+                 static_cast<std::size_t>(channel)] *= fade;
+        }
+      }
+    }
 
     if (!writer.writeFrames(buffer.data(), static_cast<std::size_t>(block.samples_out),
                             error)) {
@@ -470,30 +521,11 @@ bool stageFxVariation(const layout::LayoutVariation& variation,
   SetMediaItemSelected(item, true);
 
   const std::string originalAudio = variation.audio;
-  const double savedItemVolume =
-      GetMediaItemInfo_Value != nullptr ? GetMediaItemInfo_Value(item, "D_VOL") : 1.0;
-  MediaItem_Take* originalTake = GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
-  const double savedTakeVolume =
-      originalTake != nullptr && GetMediaItemTakeInfo_Value != nullptr
-          ? GetMediaItemTakeInfo_Value(originalTake, "D_VOL")
-          : 1.0;
-  const double savedTakePan =
-      originalTake != nullptr && GetMediaItemTakeInfo_Value != nullptr
-          ? GetMediaItemTakeInfo_Value(originalTake, "D_PAN")
-          : 0.0;
 
   Undo_BeginBlock2(nullptr);
 
-  // Apply FX includes item gain; the bank carries that as layer/variation gain,
-  // so neutralise both item and take gain for the temporary bake.
-  if (SetMediaItemInfo_Value != nullptr) {
-    SetMediaItemInfo_Value(item, "D_VOL", 1.0);
-  }
-  if (originalTake != nullptr && SetMediaItemTakeInfo_Value != nullptr) {
-    SetMediaItemTakeInfo_Value(originalTake, "D_VOL", 1.0);
-    SetMediaItemTakeInfo_Value(originalTake, "D_PAN", 0.0);
-  }
-
+  // Apply FX keeps item/take volume, pan and pitch, so the bake carries the
+  // designer's fixed trims. Only track fader/pan become layer bank gain/pan.
   Main_OnCommand(40209, 0);
 
   MediaItem_Take* bakedTake = GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
@@ -516,6 +548,11 @@ bool stageFxVariation(const layout::LayoutVariation& variation,
       baked.loop = false;
       baked.startOffset = 0;
       baked.playrate = 1;
+      baked.muted = variation.muted;
+      baked.fadeInSec = variation.fadeInSec;
+      baked.fadeOutSec = variation.fadeOutSec;
+      baked.fadeInShape = variation.fadeInShape;
+      baked.fadeOutShape = variation.fadeOutShape;
       ok = renderVariation(baked, output, error, warning);
     }
   }
@@ -528,27 +565,6 @@ bool stageFxVariation(const layout::LayoutVariation& variation,
             "\" but could not undo the temporary FX apply; use REAPER undo";
   }
   if (UpdateArrange != nullptr) UpdateArrange();
-
-  // Undo normally restores these; patch them if a nested undo only reverted the
-  // apply-FX step.
-  if (GetMediaItemInfo_Value != nullptr && SetMediaItemInfo_Value != nullptr) {
-    const double current = GetMediaItemInfo_Value(item, "D_VOL");
-    if (std::fabs(current - savedItemVolume) > 1e-9) {
-      SetMediaItemInfo_Value(item, "D_VOL", savedItemVolume);
-    }
-  }
-  MediaItem_Take* restoredTake = GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
-  if (restoredTake != nullptr && GetMediaItemTakeInfo_Value != nullptr &&
-      SetMediaItemTakeInfo_Value != nullptr) {
-    const double currentVolume = GetMediaItemTakeInfo_Value(restoredTake, "D_VOL");
-    if (std::fabs(currentVolume - savedTakeVolume) > 1e-9) {
-      SetMediaItemTakeInfo_Value(restoredTake, "D_VOL", savedTakeVolume);
-    }
-    const double currentPan = GetMediaItemTakeInfo_Value(restoredTake, "D_PAN");
-    if (std::fabs(currentPan - savedTakePan) > 1e-9) {
-      SetMediaItemTakeInfo_Value(restoredTake, "D_PAN", savedTakePan);
-    }
-  }
 
   SetMediaItemSelected(item, false);
   for (MediaItem* selected : previousSelection) SetMediaItemSelected(selected, true);

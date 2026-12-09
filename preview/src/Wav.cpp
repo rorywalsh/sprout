@@ -107,6 +107,23 @@ bool readWav(const std::string& path, WavData& output, std::string& error) {
       channels = readU16(bytes, payload + 2, ok);
       sampleRate = static_cast<int>(readU32(bytes, payload + 4, ok));
       bits = readU16(bytes, payload + 14, ok);
+
+      // WAVE_FORMAT_EXTENSIBLE stores the real sample format in the first
+      // field of the SubFormat GUID. REAPER and most converters write 24-bit
+      // PCM this way, so resolve it to plain PCM or float.
+      if (format == 0xFFFE) {
+        if (size < 40 || payload + 40 > bytes.size()) {
+          error = path + " has a short WAVE_FORMAT_EXTENSIBLE fmt chunk";
+          return false;
+        }
+        const std::uint32_t subFormat = readU32(bytes, payload + 24, ok);
+        if (!ok) break;
+        if (subFormat != 1 && subFormat != 3) {
+          error = path + " has an unsupported extensible sub-format";
+          return false;
+        }
+        format = static_cast<int>(subFormat);
+      }
     } else if (std::memcmp(id, "data", 4) == 0) {
       dataOffset = payload;
       dataBytes = size;

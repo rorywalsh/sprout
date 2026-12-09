@@ -92,8 +92,23 @@ MediaTrack* trackUnderMouse() {
   return activeTrack();
 }
 
+bool hasScatterMetadata(MediaTrack* track) {
+  static const char* keys[] = {
+      metadata::kScatterRateKey,        metadata::kScatterRateRandomKey,
+      metadata::kScatterMaxCountKey,    metadata::kScatterMaxConcurrentKey,
+      metadata::kScatterPanSpreadKey,   metadata::kScatterGainRandomKey,
+      metadata::kScatterPitchRandomKey, metadata::kScatterCooldownKey,
+      metadata::kScatterAvoidRepeatKey,
+  };
+  for (const char* key : keys) {
+    if (!trackString(track, key).empty()) return true;
+  }
+  return false;
+}
+
 bool isPlaylistLayer(MediaTrack* track) {
   if (track == nullptr || !isInsideEvent(track)) return false;
+  if (hasScatterMetadata(track)) return false;
   const int freeMode = static_cast<int>(GetMediaTrackInfo_Value(track, "I_FREEMODE"));
   if (freeMode != 2) return false;
   return GetMediaTrackInfo_Value(track, "I_NUMFIXEDLANES") > 1;
@@ -101,6 +116,7 @@ bool isPlaylistLayer(MediaTrack* track) {
 
 bool isScatterLayer(MediaTrack* track) {
   if (track == nullptr || !isInsideEvent(track)) return false;
+  if (hasScatterMetadata(track)) return CountTrackMediaItems(track) > 0;
   const int freeMode = static_cast<int>(GetMediaTrackInfo_Value(track, "I_FREEMODE"));
   if (freeMode == 2) return false;
   return CountTrackMediaItems(track) > 1;

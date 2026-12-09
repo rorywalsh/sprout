@@ -725,7 +725,9 @@ CreationResult prepareStableIds() {
       const std::string eventName = readString(eventTrack, "P_NAME");
 
       std::string eventSlug = readString(eventTrack, kEventSlugKey);
-      if (eventSlug.empty()) {
+      // A stored value that is not a valid slug cannot be exported, so repair it
+      // from the event name rather than leaving the project blocked.
+      if (eventSlug.empty() || !metadata::isValidSlug(eventSlug)) {
         eventSlug = boundedSlug(eventName, eventSlugsUsed);
         writeString(eventTrack, kEventSlugKey, eventSlug);
         eventSlugs += 1;
@@ -760,7 +762,7 @@ CreationResult prepareStableIds() {
 
         const std::string layerName = readString(layerTrack, "P_NAME");
         std::string layerSlug = readString(layerTrack, kLayerSlugKey);
-        if (layerSlug.empty()) {
+        if (layerSlug.empty() || !metadata::isValidSlug(layerSlug)) {
           layerSlug = boundedSlug(layerName, layerSlugsUsed);
           writeString(layerTrack, kLayerSlugKey, layerSlug);
           layerSlugs += 1;
@@ -782,7 +784,7 @@ CreationResult prepareStableIds() {
           }
 
           std::string variationSlug = itemExtensionString(item, kVariationSlugKey);
-          if (variationSlug.empty()) {
+          if (variationSlug.empty() || !metadata::isValidSlug(variationSlug)) {
             std::string name = takeName(item);
             if (name.empty()) name = sourceBaseName(takeSourcePath(item));
             if (name.empty()) name = "variation";

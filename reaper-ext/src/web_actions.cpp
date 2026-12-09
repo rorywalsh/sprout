@@ -60,13 +60,23 @@ std::string formatNumber(double value) {
   return out.str();
 }
 
-struct PlaylistRef {
+void setItemGainDb(MediaItem* item, double gainDb) {
+  if (item == nullptr || SetMediaItemInfo_Value == nullptr) return;
+  SetMediaItemInfo_Value(item, "D_VOL", std::pow(10.0, gainDb / 20.0));
+}
+
+struct VariationEdit {
+  double weight = 1;
+  double gainDb = 0;
+};
+
+struct LayerRef {
   const layout::LayoutLayer* layer = nullptr;
   std::string eventName;
 };
 
-bool findPlaylistLayer(const layout::ProjectLayout& project, MediaTrack* track,
-                       PlaylistRef& ref) {
+bool findLayer(const layout::ProjectLayout& project, MediaTrack* track,
+               LayerRef& ref) {
   const int index = trackIndexOf(track);
   if (index < 0) return false;
 
@@ -266,10 +276,24 @@ choc::value::Value eventListValue(const layout::ProjectLayout& project,
   auto events = choc::value::createEmptyArray();
   for (const auto& bank : project.banks) {
     for (const auto& event : bank.events) {
+      auto layers = choc::value::createEmptyArray();
+      for (const auto& layer : event.layers) {
+        layers.addArrayElement(choc::value::createObject(
+            {}, "id", layer.id, "name", layer.name, "mode", layer.mode,
+            "trackIndex", layer.trackIndex, "group", ""));
+      }
+      for (const auto& group : event.groups) {
+        for (const auto& layer : group.layers) {
+          layers.addArrayElement(choc::value::createObject(
+              {}, "id", layer.id, "name", layer.name, "mode", layer.mode,
+              "trackIndex", layer.trackIndex, "group", group.name));
+        }
+      }
       events.addArrayElement(choc::value::createObject(
           {}, "bank", bank.name, "bankId", bank.id, "id", event.id, "name",
           event.name, "type", event.type, "trackIndex", event.trackIndex,
-          "current", event.trackIndex == currentTrackIndex));
+          "current", event.trackIndex == currentTrackIndex, "layers",
+          std::move(layers)));
     }
   }
   return choc::value::createObject({}, "ok", true, "events",
@@ -460,6 +484,57 @@ choc::value::Value focusEvent(MediaTrack* track,
   return eventListValue(project, event->trackIndex);
 }
 
+choc::value::Value focusLayer(MediaTrack* track,
+                              const choc::value::ValueView& payload) {
+  (void)track;
+  if (!payload.isObject()) return errorState("Invalid layer payload.");
+  const int trackIndex = payload["trackIndex"].getWithDefault<int>(-1);
+  if (trackIndex < 0) return errorState("Missing layer track index.");
+
+  const layout::ProjectLayout project = detectReaperLayout();
+  const layout::LayoutEvent* event = nullptr;
+  bool found = false;
+  for (const auto& bank : project.banks) {
+    for (const auto& candidateEvent : bank.events) {
+      for (const auto& layer : candidateEvent.layers) {
+        if (layer.trackIndex == trackIndex) {
+          found = true;
+          event = &candidateEvent;
+          break;
+        }
+      }
+      if (found) break;
+      for (const auto& group : candidateEvent.groups) {
+        for (const auto& layer : group.layers) {
+          if (layer.trackIndex == trackIndex) {
+            found = true;
+            event = &candidateEvent;
+            break;
+          }
+        }
+        if (found) break;
+      }
+      if (found) break;
+    }
+    if (found) break;
+  }
+  if (!found || event == nullptr) {
+    return errorState("The selected layer no longer exists.");
+  }
+
+  MediaTrack* host =
+      trackIndex >= 0 ? GetTrack(nullptr, trackIndex) : nullptr;
+  if (host == nullptr) {
+    return errorState("The selected layer track no longer exists.");
+  }
+  if (SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(host);
+  if (Main_OnCommand != nullptr) {
+    Main_OnCommand(40914, 0);  // first selected becomes last touched
+    Main_OnCommand(40913, 0);  // scroll selected tracks into view
+  }
+  return eventListValue(project, event->trackIndex);
+}
+
 choc::value::Value showAllEvents(MediaTrack* track) {
   restoreCompactStates();
   restoreMuteStates();
@@ -621,8 +696,8 @@ choc::value::Value updateEvent(MediaTrack* track,
 
 choc::value::Value playlistState(MediaTrack* track) {
   const layout::ProjectLayout project = detectReaperLayout();
-  PlaylistRef ref;
-  if (!findPlaylistLayer(project, track, ref)) {
+  LayerRef ref;
+  if (!findLayer(project, track, ref)) {
     return errorState("Select a variation pool layer track.");
   }
   if (ref.layer->mode != "playlist") {
@@ -637,7 +712,8 @@ choc::value::Value playlistState(MediaTrack* track) {
                                  ? "Lane " + std::to_string(variation.lane + 1)
                                  : variation.name;
     variationArray.addArrayElement(choc::value::createObject(
-        {}, "lane", variation.lane, "name", name, "weight", variation.weight));
+        {}, "lane", variation.lane, "name", name, "weight", variation.weight,
+        "gainDb", variation.gainDb));
   }
 
   const std::string context =
@@ -654,8 +730,8 @@ choc::value::Value playlistState(MediaTrack* track) {
 choc::value::Value updatePlaylist(MediaTrack* track,
                                   const choc::value::ValueView& payload) {
   const layout::ProjectLayout project = detectReaperLayout();
-  PlaylistRef ref;
-  if (!findPlaylistLayer(project, track, ref) || ref.layer->mode != "playlist") {
+  LayerRef ref;
+  if (!findLayer(project, track, ref) || ref.layer->mode != "playlist") {
     return errorState("Select a fixed-lane variation pool layer track.");
   }
   if (!payload.isObject()) return errorState("Invalid variation pool payload.");
@@ -668,7 +744,7 @@ choc::value::Value updatePlaylist(MediaTrack* track,
   }
   const bool avoidRepeat = payload["avoidRepeat"].getWithDefault<bool>(true);
 
-  std::map<int, double> weights;
+  std::map<int, VariationEdit> edits;
   if (payload["variations"].isArray()) {
     const auto variations = payload["variations"];
     for (uint32_t index = 0; index < variations.size(); index += 1) {
@@ -677,11 +753,17 @@ choc::value::Value updatePlaylist(MediaTrack* track,
       const int lane = variation["lane"].getWithDefault<int>(-1);
       if (lane < 0) continue;
 
-      const double weight = variation["weight"].getWithDefault<double>(1);
-      if (!std::isfinite(weight) || weight <= 0) {
+      VariationEdit edit;
+      edit.weight = variation["weight"].getWithDefault<double>(1);
+      edit.gainDb = variation["gainDb"].getWithDefault<double>(0);
+      if (!std::isfinite(edit.weight) || edit.weight <= 0) {
         return errorState("Variation weights must be greater than zero.");
       }
-      weights[lane] = weight;
+      if (!std::isfinite(edit.gainDb) || edit.gainDb < -96 ||
+          edit.gainDb > 24) {
+        return errorState("Variation gain must be between -96 and 24 dB.");
+      }
+      edits[lane] = edit;
     }
   }
 
@@ -690,15 +772,151 @@ choc::value::Value updatePlaylist(MediaTrack* track,
                  avoidRepeat ? "1" : "0");
 
   for (const auto& variation : ref.layer->variations) {
-    const auto weight = weights.find(variation.lane);
-    if (weight == weights.end()) continue;
+    const auto edit = edits.find(variation.lane);
+    if (edit == edits.end()) continue;
     auto* item = static_cast<MediaItem*>(variation.item);
     if (item == nullptr) continue;
     setItemString(item, metadata::kVariationWeightKey,
-                  formatNumber(weight->second));
+                  formatNumber(edit->second.weight));
+    setItemGainDb(item, edit->second.gainDb);
   }
 
   return playlistState(track);
+}
+
+choc::value::Value scatterState(MediaTrack* track) {
+  const layout::ProjectLayout project = detectReaperLayout();
+  LayerRef ref;
+  if (!findLayer(project, track, ref)) {
+    return errorState("Select a scatter layer track.");
+  }
+  if (ref.layer->mode != "scatter") {
+    return errorState("The selected layer is not a scatter layer.");
+  }
+
+  auto itemArray = choc::value::createEmptyArray();
+  for (const auto& variation : ref.layer->variations) {
+    const std::string name = variation.name.empty()
+                                 ? "Lane " + std::to_string(variation.lane + 1)
+                                 : variation.name;
+    itemArray.addArrayElement(choc::value::createObject(
+        {}, "lane", variation.lane, "name", name, "weight", variation.weight,
+        "gainDb", variation.gainDb));
+  }
+
+  const std::string context =
+      ref.eventName.empty()
+          ? "Layer \"" + ref.layer->name + "\""
+          : "Event \"" + ref.eventName + "\" / Layer \"" + ref.layer->name + "\"";
+
+  return choc::value::createObject(
+      {}, "ok", true, "context", context, "name", ref.layer->name, "spawnRate",
+      ref.layer->scatterRate, "rateRandom", ref.layer->scatterRateRandom,
+      "maxCount", ref.layer->scatterMaxCount, "maxConcurrent",
+      ref.layer->scatterMaxConcurrent, "panSpread", ref.layer->scatterPanSpread,
+      "gainRandomDb", ref.layer->scatterGainRandomDb, "pitchRandom",
+      ref.layer->scatterPitchRandomSemitones, "cooldown",
+      ref.layer->scatterCooldownSec, "avoidRepeat",
+      ref.layer->scatterAvoidRepeat, "items", std::move(itemArray));
+}
+
+choc::value::Value updateScatter(MediaTrack* track,
+                                 const choc::value::ValueView& payload) {
+  const layout::ProjectLayout project = detectReaperLayout();
+  LayerRef ref;
+  if (!findLayer(project, track, ref) || ref.layer->mode != "scatter") {
+    return errorState("Select a scatter layer track.");
+  }
+  if (!payload.isObject()) return errorState("Invalid scatter payload.");
+
+  const double spawnRate = payload["spawnRate"].getWithDefault<double>(4);
+  const double rateRandom = payload["rateRandom"].getWithDefault<double>(0.25);
+  const int maxCount = payload["maxCount"].getWithDefault<int>(0);
+  const int maxConcurrent = payload["maxConcurrent"].getWithDefault<int>(8);
+  const double panSpread = payload["panSpread"].getWithDefault<double>(0.5);
+  const double gainRandomDb =
+      payload["gainRandomDb"].getWithDefault<double>(0);
+  const double pitchRandom = payload["pitchRandom"].getWithDefault<double>(0);
+  const double cooldown = payload["cooldown"].getWithDefault<double>(0);
+  const bool avoidRepeat = payload["avoidRepeat"].getWithDefault<bool>(true);
+
+  if (!std::isfinite(spawnRate) || spawnRate < 0 || spawnRate > 100) {
+    return errorState("Spawn rate must be between 0 and 100 per second.");
+  }
+  if (!std::isfinite(rateRandom) || rateRandom < 0 || rateRandom > 1) {
+    return errorState("Rate random must be between 0 and 1.");
+  }
+  if (maxCount < 0 || maxCount > 1000) {
+    return errorState("Max count must be between 0 and 1000.");
+  }
+  if (maxConcurrent < 1 || maxConcurrent > 256) {
+    return errorState("Max concurrent must be between 1 and 256.");
+  }
+  if (!std::isfinite(panSpread) || panSpread < 0 || panSpread > 1) {
+    return errorState("Pan spread must be between 0 and 1.");
+  }
+  if (!std::isfinite(gainRandomDb) || gainRandomDb < 0 ||
+      gainRandomDb > 60) {
+    return errorState("Gain random must be between 0 and 60 dB.");
+  }
+  if (!std::isfinite(pitchRandom) || pitchRandom < 0 || pitchRandom > 48) {
+    return errorState("Pitch random must be between 0 and 48 semitones.");
+  }
+  if (!std::isfinite(cooldown) || cooldown < 0 || cooldown > 60) {
+    return errorState("Scatter cooldown must be between 0 and 60 seconds.");
+  }
+
+  setTrackString(track, metadata::kScatterRateKey, formatNumber(spawnRate));
+  setTrackString(track, metadata::kScatterRateRandomKey,
+                 formatNumber(rateRandom));
+  setTrackString(track, metadata::kScatterMaxCountKey,
+                 std::to_string(maxCount));
+  setTrackString(track, metadata::kScatterMaxConcurrentKey,
+                 std::to_string(maxConcurrent));
+  setTrackString(track, metadata::kScatterPanSpreadKey,
+                 formatNumber(panSpread));
+  setTrackString(track, metadata::kScatterGainRandomKey,
+                 formatNumber(gainRandomDb));
+  setTrackString(track, metadata::kScatterPitchRandomKey,
+                 formatNumber(pitchRandom));
+  setTrackString(track, metadata::kScatterCooldownKey, formatNumber(cooldown));
+  setTrackString(track, metadata::kScatterAvoidRepeatKey,
+                 avoidRepeat ? "1" : "0");
+
+  std::map<int, VariationEdit> edits;
+  if (payload["items"].isArray()) {
+    const auto items = payload["items"];
+    for (uint32_t index = 0; index < items.size(); index += 1) {
+      const auto item = items[index];
+      if (!item.isObject()) continue;
+      const int lane = item["lane"].getWithDefault<int>(-1);
+      if (lane < 0) continue;
+
+      VariationEdit edit;
+      edit.weight = item["weight"].getWithDefault<double>(1);
+      edit.gainDb = item["gainDb"].getWithDefault<double>(0);
+      if (!std::isfinite(edit.weight) || edit.weight <= 0) {
+        return errorState("Pool item weights must be greater than zero.");
+      }
+      if (!std::isfinite(edit.gainDb) || edit.gainDb < -96 ||
+          edit.gainDb > 24) {
+        return errorState("Pool item gain must be between -96 and 24 dB.");
+      }
+      edits[lane] = edit;
+    }
+  }
+
+  for (const auto& variation : ref.layer->variations) {
+    const auto edit = edits.find(variation.lane);
+    if (edit == edits.end()) continue;
+    auto* item = static_cast<MediaItem*>(variation.item);
+    if (item == nullptr) continue;
+    setItemString(item, metadata::kVariationWeightKey,
+                  formatNumber(edit->second.weight));
+    setItemGainDb(item, edit->second.gainDb);
+  }
+
+  return scatterState(track);
 }
 
 choc::value::Value addParameter(MediaTrack* track,

@@ -35,8 +35,10 @@ std::string effectiveSlug(const std::string& stored, const std::string& name,
                           ProjectLayout& layout) {
   if (!stored.empty()) {
     if (!metadata::isValidSlug(stored)) {
-      layout.errors.push_back(context + ": " + key + " \"" + stored +
-                              "\" is not a valid slug");
+      layout.errors.push_back(
+          context + ": " + key + " \"" + stored +
+          "\" is not a valid slug (use lowercase letters, digits and single hyphens, or run "
+          "Sprout: Prepare stable IDs)");
     }
     return stored;
   }
@@ -90,7 +92,9 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
   }
 
   const bool playlist = track.laneCount > 1 || track.fixedLanes > 1;
-  if (playlist) {
+  if (track.scatter) {
+    layer.mode = "scatter";
+  } else if (playlist) {
     layer.mode = "playlist";
   } else if (track.itemCount > 1) {
     layer.mode = "scatter";

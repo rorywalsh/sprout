@@ -40,11 +40,18 @@ struct LayoutVariation {
   /** Source length in seconds, before any item trimming. */
   double sourceLength = 0;
   int takeFxCount = 0;
-  /** Item/take gain and take pan, applied by the runtime. */
+  /** Item/take gain and take pan. Gain is baked at export, preview-only in the player. */
   double gainDb = 0;
   double pan = 0;
+  /** Item fade-in/out lengths and REAPER curve shapes, baked at export. */
+  double fadeInSec = 0;
+  double fadeOutSec = 0;
+  int fadeInShape = 1;
+  int fadeOutShape = 1;
   /** Playlist selection weight. */
   double weight = 1;
+  /** Item is muted in REAPER; keep it in the pool but render it silently. */
+  bool muted = false;
   /** Opaque MediaItem* for the extension; null in portable tests. */
   void* item = nullptr;
 };
@@ -89,6 +96,8 @@ struct TrackSnapshot {
   /** Playlist settings, defaulted when the track has no metadata. */
   std::string playlistMode = "random";
   bool avoidImmediateRepeat = true;
+  /** True when the track carries any SPROUT_SCATTER_* metadata. */
+  bool scatter = false;
   double scatterRate = 4;
   double scatterRateRandom = 0.25;
   int scatterMaxCount = 0;

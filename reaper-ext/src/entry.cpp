@@ -200,6 +200,7 @@ void dispatchWorkspaceCommand(const char* name) {
   else if (std::strcmp(name, "standardFx") == 0) id = g_bank_fx_command;
   else if (std::strcmp(name, "providerFx") == 0) id = g_extension_fx_command;
   else if (std::strcmp(name, "playlist") == 0) id = g_playlist_properties_command;
+  else if (std::strcmp(name, "scatter") == 0) id = g_scatter_properties_command;
   else if (std::strcmp(name, "bankProperties") == 0) id = g_bank_properties_command;
   else if (std::strcmp(name, "eventProperties") == 0) id = g_event_properties_command;
   else if (std::strcmp(name, "profile") == 0) id = g_target_capabilities_command;
@@ -390,6 +391,16 @@ int commandHook(int command, int flag) {
   }
 
   if (command == g_scatter_properties_command) {
+#ifdef _WIN32
+    switch (sproutShowBrowser(g_host, dispatchWorkspaceCommand, "scatter")) {
+      case SproutShowResult::DockedWithEx:
+      case SproutShowResult::DockedWithLegacy:
+        logLine("Sprout: scatter properties opened in the workspace.\n");
+        return 1;
+      default:
+        break;
+    }
+#endif
     MediaTrack* track = sprout::inspector::activeTrack();
     if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
     const sprout::inspector::Result result = sprout::inspector::editScatter(track);
@@ -485,6 +496,10 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
 
   if (rec == nullptr) {
     if (g_reaper != nullptr) {
+      g_reaper->Register(
+          "-timer",
+          reinterpret_cast<void*>(&sprout::preview_session::liveMixTimer));
+      sprout::preview_session::clearLiveMix();
     }
     sprout::regions::load(nullptr);
     g_reaper = nullptr;
@@ -502,6 +517,8 @@ extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(
   sprout::regions::load(rec);
 
   g_reaper = rec;
+  rec->Register("timer",
+                reinterpret_cast<void*>(&sprout::preview_session::liveMixTimer));
   g_host = {
       rec->hwnd_main,
       reinterpret_cast<SproutDockWindowAddEx>(rec->GetFunc("DockWindowAddEx")),

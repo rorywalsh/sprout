@@ -13,6 +13,8 @@ set(CMAKE_OBJCXX_STANDARD 17)
 include(cmake/FetchDependencies.cmake)
 
 # Embed the shared Sprout workspace page so the extension DLL is self-contained.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/../ui/workspace.html")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../ui/workspace.html" SPROUT_WORKSPACE_HTML)
 string(LENGTH "${SPROUT_WORKSPACE_HTML}" SPROUT_WORKSPACE_LENGTH)
 set(SPROUT_WORKSPACE_CHUNKS "")

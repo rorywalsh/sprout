@@ -43,4 +43,5 @@ class SproutPreviewProcessor : public lattice::Processor {
   std::string bundlePath_;
   std::jthread sessionThread_;
   std::string lastSessionContent_;
+  std::string lastLiveContent_;
 };

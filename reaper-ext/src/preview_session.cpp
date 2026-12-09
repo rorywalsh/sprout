@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -145,6 +148,170 @@ bool writeAtomic(const std::filesystem::path& path, const std::string& text,
   }
   return true;
 }
+
+struct LiveItem {
+  std::string id;
+  void* item = nullptr;
+};
+
+struct LiveLayer {
+  std::string id;
+  int trackIndex = -1;
+  std::vector<LiveItem> items;
+};
+
+struct LiveGroup {
+  std::string id;
+  int trackIndex = -1;
+};
+
+struct LiveMixState {
+  bool active = false;
+  std::string eventId;
+  int eventTrackIndex = -1;
+  std::vector<LiveLayer> layers;
+  std::vector<LiveGroup> groups;
+  std::filesystem::path path;
+  std::string last;
+  int ticks = 0;
+};
+
+LiveMixState g_liveMix;
+
+double trackGainDb(int trackIndex) {
+  MediaTrack* track =
+      trackIndex >= 0 && GetTrack != nullptr ? GetTrack(nullptr, trackIndex) : nullptr;
+  if (track == nullptr) return 0;
+  const double linear = GetMediaTrackInfo_Value(track, "D_VOL");
+  return linear > 0.0 ? 20.0 * std::log10(linear) : -150.0;
+}
+
+double trackPan(int trackIndex) {
+  MediaTrack* track =
+      trackIndex >= 0 && GetTrack != nullptr ? GetTrack(nullptr, trackIndex) : nullptr;
+  if (track == nullptr) return 0;
+  return std::max(-1.0, std::min(1.0, GetMediaTrackInfo_Value(track, "D_PAN")));
+}
+
+bool itemStillOnTrack(void* pointer, int trackIndex) {
+  if (pointer == nullptr || trackIndex < 0 || GetTrack == nullptr ||
+      CountTrackMediaItems == nullptr || GetTrackMediaItem == nullptr) {
+    return false;
+  }
+  MediaTrack* track = GetTrack(nullptr, trackIndex);
+  if (track == nullptr) return false;
+  const int count = CountTrackMediaItems(track);
+  for (int index = 0; index < count; index += 1) {
+    if (GetTrackMediaItem(track, index) == pointer) return true;
+  }
+  return false;
+}
+
+double itemGainDb(void* pointer, int trackIndex) {
+  if (!itemStillOnTrack(pointer, trackIndex)) return 0;
+  MediaItem* item = static_cast<MediaItem*>(pointer);
+  double volume = GetMediaItemInfo_Value != nullptr
+                      ? GetMediaItemInfo_Value(item, "D_VOL")
+                      : 1.0;
+  MediaItem_Take* take =
+      GetActiveTake != nullptr ? GetActiveTake(item) : nullptr;
+  if (take != nullptr && GetMediaItemTakeInfo_Value != nullptr) {
+    volume *= GetMediaItemTakeInfo_Value(take, "D_VOL");
+  }
+  return volume > 0.0 ? 20.0 * std::log10(volume) : -150.0;
+}
+
+std::string quoted(const std::string& value) {
+  std::string out = "\"";
+  for (const char character : value) {
+    if (character == '"' || character == '\\') out.push_back('\\');
+    out.push_back(character);
+  }
+  out += '"';
+  return out;
+}
+
+std::string liveMixJson() {
+  std::ostringstream out;
+  out << std::fixed << std::setprecision(4);
+  out << "{\"kind\":\"sprout-preview-live\",\"version\":1,\"eventId\":"
+      << quoted(g_liveMix.eventId)
+      << ",\"eventGainDb\":" << trackGainDb(g_liveMix.eventTrackIndex)
+      << ",\"eventPan\":" << trackPan(g_liveMix.eventTrackIndex) << ",\"groups\":[";
+  for (std::size_t index = 0; index < g_liveMix.groups.size(); index += 1) {
+    const LiveGroup& group = g_liveMix.groups[index];
+    if (index > 0) out << ',';
+    out << "{\"id\":" << quoted(group.id)
+        << ",\"gainDb\":" << trackGainDb(group.trackIndex)
+        << ",\"pan\":" << trackPan(group.trackIndex) << '}';
+  }
+  out << "],\"layers\":[";
+  for (std::size_t index = 0; index < g_liveMix.layers.size(); index += 1) {
+    const LiveLayer& layer = g_liveMix.layers[index];
+    if (index > 0) out << ',';
+    out << "{\"id\":" << quoted(layer.id)
+        << ",\"gainDb\":" << trackGainDb(layer.trackIndex)
+        << ",\"pan\":" << trackPan(layer.trackIndex) << ",\"items\":[";
+    for (std::size_t itemIndex = 0; itemIndex < layer.items.size();
+         itemIndex += 1) {
+      const LiveItem& item = layer.items[itemIndex];
+      if (itemIndex > 0) out << ',';
+      out << "{\"id\":" << quoted(item.id)
+          << ",\"gainDb\":" << itemGainDb(item.item, layer.trackIndex) << '}';
+    }
+    out << "]}";
+  }
+  out << "]}";
+  return out.str();
+}
+
+void writeLiveMix(bool force) {
+  if (!g_liveMix.active || g_liveMix.path.empty()) return;
+  // REAPER's plugin timer runs about 30 times per second. Ten updates per
+  // second is smooth for a fader and writes only when something changed.
+  if (!force && (g_liveMix.ticks++ % 3) != 0) return;
+  std::string text = liveMixJson();
+  if (!force && text == g_liveMix.last) return;
+  std::string error;
+  if (!writeAtomic(g_liveMix.path, text, error)) return;
+  g_liveMix.last = std::move(text);
+}
+
+}  // namespace
+
+void liveMixTimer() { writeLiveMix(false); }
+
+void clearLiveMix() { g_liveMix = LiveMixState{}; }
+
+void startLiveMix(const layout::LayoutEvent& event,
+                  const std::filesystem::path& path) {
+  g_liveMix = LiveMixState{};
+  g_liveMix.active = true;
+  g_liveMix.eventId = event.id;
+  g_liveMix.eventTrackIndex = event.trackIndex;
+  g_liveMix.path = path;
+  const auto addLayer = [](const layout::LayoutLayer& layer) {
+    if (layer.id.empty()) return;
+    LiveLayer live;
+    live.id = layer.id;
+    live.trackIndex = layer.trackIndex;
+    for (const auto& variation : layer.variations) {
+      if (variation.id.empty()) continue;
+      live.items.push_back({variation.id, variation.item});
+    }
+    g_liveMix.layers.push_back(std::move(live));
+  };
+  for (const auto& layer : event.layers) addLayer(layer);
+  for (const auto& group : event.groups) {
+    if (!group.id.empty()) {
+      g_liveMix.groups.push_back({group.id, group.trackIndex});
+    }
+    for (const auto& layer : group.layers) addLayer(layer);
+  }
+  writeLiveMix(true);
+}
+
+namespace {
 
 bool containsName(const std::string& name) {
   std::string lower = name;
@@ -362,6 +529,9 @@ Result previewInPlugin() {
     return {false, "Sprout: the plugin is open, but " + error};
   }
   trace("wrote session " + sessionFile.string());
+
+  // Mirror fader moves into the running preview without reloading its audio.
+  startLiveMix(*choice.event, sessionFile.parent_path() / "preview-live.json");
 
   if (UpdateArrange != nullptr) UpdateArrange();
   trace("previewInPlugin ok");

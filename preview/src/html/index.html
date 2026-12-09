@@ -194,6 +194,8 @@
       .variation-value {
         font-weight: 600;
         text-align: right;
+        max-width: 62%;
+        overflow-wrap: anywhere;
       }
       .variation-value.playing {
         color: var(--accent-strong);
@@ -323,8 +325,9 @@
         const list = Array.isArray(data.variations) ? data.variations : []
         variations.replaceChildren()
         noVariations.style.display = list.length === 0 ? '' : 'none'
-        const playing = Boolean(data.playing)
         for (const entry of list) {
+          const playing =
+            entry.playing === undefined ? Boolean(data.playing) : Boolean(entry.playing)
           const row = document.createElement('div')
           row.className = 'variation-play'
 

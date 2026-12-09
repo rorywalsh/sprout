@@ -1,10 +1,15 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "Engine.h"
+#include "Wav.h"
 
 namespace {
 
@@ -244,6 +249,11 @@ int main() {
     CHECK(scatterPeak > 0.001f);
     CHECK(deterministic);
 
+    // Advance into the spawn stream so several pool items overlap.
+    for (int block = 0; block < 120; block += 1) {
+      scatterEngine.render(scatterOutputs, 256);
+    }
+
     const auto scatterStatus = scatterEngine.statusJson();
     CHECK(scatterStatus.contains("variations") &&
           !scatterStatus["variations"].empty());
@@ -252,7 +262,7 @@ int main() {
       const auto& entry = scatterStatus["variations"][0];
       CHECK(entry.value("mode", "") == "scatter");
       CHECK(entry.contains("items") && entry["items"].is_array() &&
-            !entry["items"].empty());
+            entry["items"].size() >= 2);
     }
 
     // Action scatter ends at the layer span (2 s).
@@ -282,6 +292,212 @@ int main() {
     concurrentEngine.start();
     concurrentEngine.render(concurrentOutputs, 256);
     CHECK(peak(concurrentLeft, 256) > poolPeak * 1.5f);
+  }
+
+  // Per-item playlist gain is applied in preview.
+  const auto gainDir =
+      std::filesystem::temp_directory_path() / "sprout-preview-gain-tests";
+  std::error_code gainError;
+  std::filesystem::remove_all(gainDir, gainError);
+  std::filesystem::create_directories(gainDir, gainError);
+  CHECK(!gainError);
+  std::filesystem::copy_file(
+      std::filesystem::path(SPROUT_PLAYLIST_FIXTURE_DIR) / "audio" / "tone.ogg",
+      gainDir / "tone.ogg", std::filesystem::copy_options::overwrite_existing,
+      gainError);
+  CHECK(!gainError);
+
+  const auto writeBank = [&](const std::string& name, double gainDb) {
+    std::ofstream out(gainDir / name);
+    out << "{\"schemaVersion\":\"2.0.0\",\"bankId\":\"gain\",\"name\":\"Gain\","
+           "\"events\":[{\"id\":\"evt\",\"name\":\"Gain\",\"type\":\"action\","
+           "\"layers\":[{\"id\":\"lyr\",\"playlist\":{\"mode\":\"random\","
+           "\"items\":[{\"id\":\"a\",\"audio\":\"tone.ogg\",\"gainDb\":"
+        << gainDb << "}]}}]}]}";
+  };
+  writeBank("neutral.json", 0);
+  writeBank("quiet.json", -96);
+
+  const auto measure = [&](const std::string& name) {
+    sprout::preview::PreviewEngine gainEngine;
+    gainEngine.prepare(48000);
+    std::string gainErrorText;
+    CHECK(gainEngine.loadBundle((gainDir / name).string(), gainErrorText));
+    CHECK(gainErrorText.empty());
+    float gainLeft[256] = {};
+    float gainRight[256] = {};
+    float* gainOutputs[2] = {gainLeft, gainRight};
+    gainEngine.start();
+    gainEngine.render(gainOutputs, 256);
+    return peak(gainLeft, 256);
+  };
+  const float neutralPeak = measure("neutral.json");
+  const float quietPeak = measure("quiet.json");
+  CHECK(neutralPeak > 0.001f);
+  CHECK(quietPeak < neutralPeak * 0.001f);
+
+  // Live fader mirror changes gain without reloading the bank.
+  {
+    sprout::preview::PreviewEngine liveEngine;
+    liveEngine.prepare(48000);
+    std::string liveError;
+    CHECK(liveEngine.loadBundle(SPROUT_PLAYLIST_FIXTURE_DIR, liveError));
+    CHECK(liveError.empty());
+    float liveLeft[256] = {};
+    float liveRight[256] = {};
+    float* liveOutputs[2] = {liveLeft, liveRight};
+    liveEngine.start();
+    liveEngine.render(liveOutputs, 256);
+    const float livePeak = peak(liveLeft, 256);
+    CHECK(livePeak > 0.001f);
+
+    const nlohmann::json mix = {
+        {"kind", "sprout-preview-live"},
+        {"eventId", "evt_play"},
+        {"layers", {{{"id", "lyr"}, {"gainDb", -96.0}}}}};
+    CHECK(liveEngine.applyLiveMix(mix));
+    liveEngine.render(liveOutputs, 256);
+    CHECK(peak(liveLeft, 256) < livePeak * 0.001f);
+
+    // A live snapshot for another event must not leak into this bank.
+    const nlohmann::json stale = {
+        {"eventId", "evt_other"},
+        {"layers", {{{"id", "lyr"}, {"gainDb", 0.0}}}}};
+    CHECK(!liveEngine.applyLiveMix(stale));
+    liveEngine.render(liveOutputs, 256);
+    CHECK(peak(liveLeft, 256) < livePeak * 0.001f);
+  }
+
+  // Live item-gain overrides silence a concurrent playlist without reload.
+  {
+    sprout::preview::PreviewEngine itemEngine;
+    itemEngine.prepare(48000);
+    std::string itemError;
+    CHECK(itemEngine.loadBundle(SPROUT_CONCURRENT_FIXTURE_DIR, itemError));
+    CHECK(itemError.empty());
+    float itemLeft[256] = {};
+    float itemRight[256] = {};
+    float* itemOutputs[2] = {itemLeft, itemRight};
+    itemEngine.start();
+    itemEngine.render(itemOutputs, 256);
+    const float itemPeak = peak(itemLeft, 256);
+    CHECK(itemPeak > 0.001f);
+
+    nlohmann::json mix;
+    mix["eventId"] = "evt_play";
+    nlohmann::json layer;
+    layer["id"] = "lyr";
+    layer["items"] = nlohmann::json::array();
+    for (const char* id : {"a", "b", "c"}) {
+      layer["items"].push_back({{"id", id}, {"gainDb", -96.0}});
+    }
+    mix["layers"].push_back(layer);
+    CHECK(itemEngine.applyLiveMix(mix));
+    itemEngine.render(itemOutputs, 256);
+    CHECK(peak(itemLeft, 256) < itemPeak * 0.001f);
+  }
+
+  // Item fade-in/out is applied by the preview over the variation.
+  {
+    std::ofstream out(gainDir / "fade.json");
+    out << "{\"schemaVersion\":\"2.0.0\",\"bankId\":\"fade\",\"name\":\"Fade\","
+           "\"events\":[{\"id\":\"evt\",\"name\":\"Fade\",\"type\":\"action\","
+           "\"layers\":[{\"id\":\"lyr\",\"playlist\":{\"mode\":\"random\","
+           "\"items\":[{\"id\":\"a\",\"audio\":\"tone.ogg\","
+           "\"fadeInSec\":0.4,\"fadeOutSec\":0.4}]}}]}]}";
+    out.close();
+
+    sprout::preview::PreviewEngine fadeEngine;
+    fadeEngine.prepare(48000);
+    std::string fadeError;
+    CHECK(fadeEngine.loadBundle((gainDir / "fade.json").string(), fadeError));
+    CHECK(fadeError.empty());
+    float fadeLeft[256] = {};
+    float fadeRight[256] = {};
+    float* fadeOutputs[2] = {fadeLeft, fadeRight};
+    fadeEngine.start();
+    fadeEngine.render(fadeOutputs, 256);
+    CHECK(peak(fadeLeft, 256) < 0.01f);
+
+    float middlePeak = 0;
+    for (int block = 0; block < 90; block += 1) {
+      fadeEngine.render(fadeOutputs, 256);
+      middlePeak = std::max(middlePeak, peak(fadeLeft, 256));
+    }
+    CHECK(middlePeak > 0.001f);
+
+    // ~0.9 s into a 1 s tone the fade-out should be well down.
+    for (int block = 0; block < 78; block += 1) {
+      fadeEngine.render(fadeOutputs, 256);
+    }
+    CHECK(peak(fadeLeft, 256) < middlePeak * 0.25f);
+  }
+
+  // 24-bit PCM written as WAVE_FORMAT_EXTENSIBLE is accepted and decoded.
+  {
+    const auto wavDir =
+        std::filesystem::temp_directory_path() / "sprout-preview-wav-tests";
+    std::error_code wavError;
+    std::filesystem::create_directories(wavDir, wavError);
+    CHECK(!wavError);
+    const auto wavPath = wavDir / "extensible-24.wav";
+
+    std::vector<unsigned char> wav;
+    const auto u16 = [&wav](std::uint16_t value) {
+      wav.push_back(static_cast<unsigned char>(value & 0xFF));
+      wav.push_back(static_cast<unsigned char>((value >> 8) & 0xFF));
+    };
+    const auto u32 = [&wav](std::uint32_t value) {
+      for (int shift = 0; shift < 32; shift += 8) {
+        wav.push_back(static_cast<unsigned char>((value >> shift) & 0xFF));
+      }
+    };
+    const auto tag = [&wav](const char* text) {
+      for (int index = 0; index < 4; index += 1) {
+        wav.push_back(static_cast<unsigned char>(text[index]));
+      }
+    };
+
+    // Two mono 24-bit frames: full scale positive, half scale negative.
+    const unsigned char pcm[6] = {0xFF, 0xFF, 0x7F, 0x00, 0x00, 0xC0};
+    tag("RIFF");
+    u32(static_cast<std::uint32_t>(4 + 8 + 40 + 8 + sizeof(pcm)));
+    tag("WAVE");
+    tag("fmt ");
+    u32(40);
+    u16(0xFFFE);  // WAVE_FORMAT_EXTENSIBLE
+    u16(1);
+    u32(48000);
+    u32(48000 * 3);
+    u16(3);
+    u16(24);
+    u16(22);
+    u16(24);      // valid bits
+    u32(4);       // front centre
+    u16(1);       // PCM sub-format GUID: 00000001-0000-0010-8000-00AA00389B71
+    u16(0);
+    for (const unsigned char guidByte :
+         {0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}) {
+      wav.push_back(guidByte);
+    }
+    tag("data");
+    u32(sizeof(pcm));
+    wav.insert(wav.end(), pcm, pcm + sizeof(pcm));
+
+    std::ofstream out(wavPath, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(wav.data()),
+              static_cast<std::streamsize>(wav.size()));
+    out.close();
+
+    sprout::preview::WavData parsed;
+    std::string wavErrorText;
+    CHECK(sprout::preview::readWav(wavPath.string(), parsed, wavErrorText));
+    CHECK(wavErrorText.empty());
+    CHECK(parsed.channels == 1);
+    CHECK(parsed.sampleRate == 48000);
+    CHECK(parsed.samples.size() == 2);
+    CHECK(parsed.samples.size() == 2 && parsed.samples[0] > 0.99f);
+    CHECK(parsed.samples.size() == 2 && parsed.samples[1] < -0.49f);
   }
 
   if (failures != 0) {

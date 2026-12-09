@@ -317,7 +317,8 @@ void testManifest() {
   CHECK(!parsed.events[0].layers[0].playlist->avoidImmediateRepeat);
   CHECK(parsed.events[0].layers[0].playlist->items.size() == 2);
   CHECK(parsed.events[0].layers[0].playlist->items[0].weight == 2);
-  CHECK(parsed.events[0].layers[0].playlist->items[1].gainDb == -6);
+  // Item volume is baked into the rendered variation, not carried in the bank.
+  CHECK(parsed.events[0].layers[0].playlist->items[1].gainDb == 0);
   CHECK(parsed.events[1].segments.size() == 1);
   CHECK(parsed.events[1].segments[0].loop);
   CHECK(parsed.events[1].duration == 8);

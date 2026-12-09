@@ -55,8 +55,14 @@ select an event or one of its tracks and run **Sprout: Preview in Sprout Player*
 4. Inserts `SproutPreview` on a **Sprout Player** track, or reuses an existing
    instance, and opens its window.
 
-The plugin polls the session file every 500 ms and reloads when its contents
+The plugin polls the session file every 100 ms and reloads when its contents
 change (a per-request id means previewing the same event again still restarts it).
+A second file, `preview-live.json`, mirrors the event/group/layer track faders and the
+pool-item volumes from REAPER about ten times per second while a preview is active.
+The plugin applies those gain and pan values in place, without reloading audio or
+restarting playback, so you can audition a fader or item-volume move while the
+Sprout Player is running. Item volume is still a fixed trim at export; the live
+mirror is preview-only.
 No path entry, networking or project state injection is involved. The session
 records the bank path, event id, start segment and whether playback should start
 immediately. A session that already existed when the plugin instance was created
@@ -64,12 +70,12 @@ is loaded without auto-playing, so reopening a project does not surprise you wit
 audio.
 
 For isolated testing, set `SPROUT_PREVIEW_SESSION` to override the session file
-path in both the extension and the plugin.
+path in both the extension and the plugin, or `SPROUT_PREVIEW_LIVE` to override
+just the live-mix file.
 
 The preview bank references the original media, so it normalises segment times to
-the first audio file the runtime reads (including the item's source offset). Item
-gain/pan, playrate and additional layers are not applied yet; those remain part of
-the full runtime work.
+the first audio file the runtime reads. Item gain and item fade-in/out are applied
+so audition matches the bounce; item pan and playrate are not applied yet.
 
 ## Providers
 
@@ -151,7 +157,7 @@ empty track, put a silent item on the track or enable input monitoring.
 | :--- | :--- |
 | `src/Engine.*` | Bank loading, segment transport and multi-layer crossfade mixer |
 | `src/AudioFile.*` | WAV/Vorbis decoder dispatch |
-| `src/Wav.*` | Minimal PCM/float WAV reader |
+| `src/Wav.*` | Minimal PCM/float WAV reader, including `WAVE_FORMAT_EXTENSIBLE` (the form REAPER and ffmpeg write for 24-bit audio) |
 | `src/provider/ProviderRegistry.*` | Manifest scan, hash/ABI checks and lazy loading |
 | `src/provider/Sha256.*` | SHA-256 for provider content hashes |
 | `src/provider/SharedLibrary.*` | Platform dynamic-library wrapper |

@@ -53,6 +53,17 @@ std::string previewSessionPath() {
 #endif
 }
 
+std::string previewLivePath() {
+  const char* fromEnvironment = std::getenv("SPROUT_PREVIEW_LIVE");
+  if (fromEnvironment != nullptr && fromEnvironment[0] != '\0') {
+    return fromEnvironment;
+  }
+  const std::string session = previewSessionPath();
+  if (session.empty()) return {};
+  return (std::filesystem::path(session).parent_path() / "preview-live.json")
+      .string();
+}
+
 }  // namespace
 
 pluginType* LatticeProcessorPluginFactory::createPlugin(const clap_host* host) {
@@ -195,8 +206,23 @@ bool SproutPreviewProcessor::loadSessionIfPresent(std::string* log,
 
 void SproutPreviewProcessor::watchSession(std::stop_token token) {
   while (!token.stop_requested()) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
     if (token.stop_requested()) break;
+
+    // Live fader mirror: apply mix changes without reloading the bank.
+    const std::string livePath = previewLivePath();
+    if (!livePath.empty()) {
+      std::string live = readSessionFile(livePath);
+      if (!live.empty() && live != lastLiveContent_) {
+        lastLiveContent_ = live;
+        try {
+          const nlohmann::json mix = nlohmann::json::parse(live);
+          engine_.applyLiveMix(mix);
+        } catch (const std::exception&) {
+          // Ignore a partially written live file; the next poll retries.
+        }
+      }
+    }
 
     const std::string path = sessionPath();
     if (path.empty()) continue;

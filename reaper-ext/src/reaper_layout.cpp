@@ -31,6 +31,20 @@ std::string extensionString(MediaTrack* track, const char* key) {
   return std::string(buffer);
 }
 
+bool hasScatterMetadata(MediaTrack* track) {
+  static const char* keys[] = {
+      metadata::kScatterRateKey,       metadata::kScatterRateRandomKey,
+      metadata::kScatterMaxCountKey,   metadata::kScatterMaxConcurrentKey,
+      metadata::kScatterPanSpreadKey,  metadata::kScatterGainRandomKey,
+      metadata::kScatterPitchRandomKey, metadata::kScatterCooldownKey,
+      metadata::kScatterAvoidRepeatKey,
+  };
+  for (const char* key : keys) {
+    if (!extensionString(track, key).empty()) return true;
+  }
+  return false;
+}
+
 std::string itemString(MediaItem* item, const char* key) {
   char buffer[1024] = {};
   if (item == nullptr || GetSetMediaItemInfo_String == nullptr) return {};
@@ -156,6 +170,7 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     snapshot.avoidImmediateRepeat =
         avoidRepeat != "0" && avoidRepeat != "false";
 
+    snapshot.scatter = hasScatterMetadata(track);
     snapshot.scatterRate = parseDouble(
         extensionString(track, metadata::kScatterRateKey), 4.0);
     snapshot.scatterRateRandom = parseDouble(
@@ -200,6 +215,7 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
     for (int itemIndex = 0; itemIndex < snapshot.itemCount; itemIndex += 1) {
       MediaItem* item = GetTrackMediaItem(track, itemIndex);
       if (item == nullptr) continue;
+      const bool itemMuted = GetMediaItemInfo_Value(item, "B_MUTE") != 0;
 
       const int lane =
           freeMode == 2 ? static_cast<int>(GetMediaItemInfo_Value(item, "I_FIXEDLANE")) : 0;
@@ -210,6 +226,7 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
       if (variation.id.empty()) variation.id = itemGuid(item);
       variation.slug = itemExtensionString(item, metadata::kVariationSlugKey);
       variation.lane = lane;
+      variation.muted = itemMuted;
 
       MediaItem_Take* take = GetActiveTake(item);
       variation.audio = takeSourceFile(take);
@@ -224,6 +241,14 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
       variation.position = GetMediaItemInfo_Value(item, "D_POSITION");
       variation.length = GetMediaItemInfo_Value(item, "D_LENGTH");
       variation.loop = GetMediaItemInfo_Value(item, "B_LOOPSRC") != 0;
+      variation.fadeInSec =
+          std::max(0.0, GetMediaItemInfo_Value(item, "D_FADEINLEN"));
+      variation.fadeOutSec =
+          std::max(0.0, GetMediaItemInfo_Value(item, "D_FADEOUTLEN"));
+      variation.fadeInShape =
+          static_cast<int>(GetMediaItemInfo_Value(item, "C_FADEINSHAPE"));
+      variation.fadeOutShape =
+          static_cast<int>(GetMediaItemInfo_Value(item, "C_FADEOUTSHAPE"));
       if (take != nullptr && GetMediaItemTakeInfo_Value != nullptr) {
         variation.startOffset = GetMediaItemTakeInfo_Value(take, "D_STARTOFFS");
         variation.playrate = GetMediaItemTakeInfo_Value(take, "D_PLAYRATE");

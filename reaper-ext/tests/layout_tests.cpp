@@ -598,10 +598,15 @@ void testLayerSources() {
   tracks[4].layerId = "lyr_scatter";
   tracks[4].layerSlug = "scatter";
   tracks[4].parentFxCount = 1;
+  // Scatter pool items are stacked lanes; the scatter metadata wins over the
+  // fixed-lane layout that would otherwise mean a playlist.
+  tracks[4].scatter = true;
+  tracks[4].fixedLanes = 3;
+  tracks[4].laneCount = 3;
   tracks[4].variations = {
       {"var_s1", "s1", "s1", "s1.ogg", 0, 0, 1},
-      {"var_s2", "s2", "s2", "s2.ogg", 0, 2, 1},
-      {"var_s3", "s3", "s3", "s3.ogg", 0, 4, 1},
+      {"var_s2", "s2", "s2", "s2.ogg", 1, 0, 1},
+      {"var_s3", "s3", "s3", "s3.ogg", 2, 0, 1},
   };
 
   const ProjectLayout layout = sprout::layout::detectLayout(tracks);

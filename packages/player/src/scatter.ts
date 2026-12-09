@@ -95,8 +95,8 @@ export function planScatter(
       itemId: item.id,
       audio: item.audio,
       pan: (rng.next() * 2 - 1) * panSpread,
-      gainDb: -rng.next() * gainRandomDb,
-      pitchSemitones: (rng.next() * 2 - 1) * pitchRandom,
+      gainDb: (item.gainDb ?? 0) - rng.next() * gainRandomDb,
+      pitchSemitones: (item.pitchSemitones ?? 0) + (rng.next() * 2 - 1) * pitchRandom,
     })
   }
 

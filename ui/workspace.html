@@ -329,17 +329,35 @@
       </div>
 
       <div class="panel">
-        <h2>Edit</h2>
+        <h2>Event</h2>
+        <div id="eventEditEmpty" class="empty">
+          Select an event above to edit its layers and properties.
+        </div>
+        <div id="eventEditBody" class="hidden">
+          <div id="eventEditHeader" class="context"></div>
+          <div class="grid">
+            <button data-command="eventProperties">Event properties...</button>
+            <button data-command="standardFx" class="secondary">
+              Event/Group FX (standard)...
+            </button>
+            <button data-command="providerFx" class="secondary">
+              Event/Group FX (provider)...
+            </button>
+            <button data-command="runtimeParameters" class="secondary">
+              Runtime parameters...
+            </button>
+          </div>
+          <h3>Layers</h3>
+          <div id="eventLayers" class="rows"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Project</h2>
         <div class="grid">
-          <button data-command="runtimeParameters">Runtime parameters...</button>
-          <button data-command="standardFx" class="secondary">Event/Group FX (standard)...</button>
-          <button data-command="providerFx" class="secondary">Event/Group FX (provider)...</button>
-          <button data-command="eventProperties" class="secondary">Event properties...</button>
-          <button data-command="playlist" class="secondary">Variation pool...</button>
           <button data-command="bankProperties" class="secondary">Bank properties...</button>
           <button data-command="profile" class="secondary">Runtime profile...</button>
         </div>
-        <div class="hint">Select the target track in REAPER first.</div>
       </div>
 
       <div class="panel">
@@ -493,7 +511,8 @@
         </div>
         <div class="hint">
           A variation pool picks one variation per trigger. Weight is relative inside the layer.
-          Event retrigger cooldown lives in Event properties.
+          Item gain is a fixed trim baked at export. Event retrigger cooldown lives in Event
+          properties.
         </div>
       </div>
 
@@ -501,6 +520,118 @@
         <h2>Variations</h2>
         <div id="playlistVariations"></div>
         <div id="playlistVariationsEmpty" class="empty">No variations on this layer.</div>
+      </div>
+    </div>
+
+    <div id="scatterPage" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1>Scatter Properties</h1>
+          <div id="scatterContext" class="context">Select a scatter layer.</div>
+        </div>
+        <button id="backFromScatter" class="secondary">Back</button>
+      </div>
+
+      <div class="panel">
+        <h2>Scatter</h2>
+        <div class="form-grid">
+          <label
+            >Spawn rate (/s)<input
+              id="scatterRate"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              value="4"
+          /></label>
+          <label
+            >Rate random<input
+              id="scatterRateRandom"
+              type="number"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0.25"
+          /></label>
+          <label
+            >Max count<input
+              id="scatterMaxCount"
+              type="number"
+              min="0"
+              max="1000"
+              step="1"
+              value="0"
+          /></label>
+          <label
+            >Max concurrent<input
+              id="scatterMaxConcurrent"
+              type="number"
+              min="1"
+              max="256"
+              step="1"
+              value="8"
+          /></label>
+          <label
+            >Pan spread<input
+              id="scatterPanSpread"
+              type="number"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0.5"
+          /></label>
+          <label
+            >Gain random (dB)<input
+              id="scatterGainRandom"
+              type="number"
+              min="0"
+              max="60"
+              step="0.1"
+              value="0"
+          /></label>
+          <label
+            >Pitch random (st)<input
+              id="scatterPitchRandom"
+              type="number"
+              min="0"
+              max="48"
+              step="0.01"
+              value="0"
+          /></label>
+          <label
+            >Cooldown (s)<input
+              id="scatterCooldown"
+              type="number"
+              min="0"
+              max="60"
+              step="0.01"
+              value="0"
+          /></label>
+        </div>
+        <label class="checkbox"
+          ><input id="scatterAvoidRepeat" type="checkbox" checked /> Avoid immediate repeat</label
+        >
+        <div id="scatterError" class="error"></div>
+        <div class="actions">
+          <button id="saveScatter">Save scatter</button>
+          <button id="defaultsScatter" class="secondary">Defaults</button>
+          <button id="refreshScatter" class="secondary">Refresh</button>
+        </div>
+        <div class="hint">
+          Spawns occur while the playhead is inside the layer span and overlap. Max concurrent caps
+          how many can sound at once; extra spawns are skipped. Pool items are stacked lanes for
+          authoring and do not set spawn order. Max count 0 means unlimited.
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Pool items</h2>
+        <div id="scatterItems"></div>
+        <div id="scatterItemsEmpty" class="empty">No pool items on this layer.</div>
+        <div class="hint">
+          Per-item gain is a fixed trim baked at export. Layer gain and the random per-spawn gain
+          are applied at runtime.
+        </div>
       </div>
     </div>
 
@@ -538,6 +669,10 @@
       const launcher = document.getElementById('launcher')
       const workspaceContext = document.getElementById('workspaceContext')
       const eventSelect = document.getElementById('eventSelect')
+      const eventEditEmpty = document.getElementById('eventEditEmpty')
+      const eventEditBody = document.getElementById('eventEditBody')
+      const eventEditHeader = document.getElementById('eventEditHeader')
+      const eventLayers = document.getElementById('eventLayers')
       const parametersPage = document.getElementById('parametersPage')
       const standardFxPage = document.getElementById('standardFxPage')
       const standardFxList = document.getElementById('standardFxList')
@@ -566,6 +701,20 @@
       const eventType = document.getElementById('eventType')
       const eventCooldown = document.getElementById('eventCooldown')
       const eventError = document.getElementById('eventError')
+      const scatterPage = document.getElementById('scatterPage')
+      const scatterContext = document.getElementById('scatterContext')
+      const scatterRate = document.getElementById('scatterRate')
+      const scatterRateRandom = document.getElementById('scatterRateRandom')
+      const scatterMaxCount = document.getElementById('scatterMaxCount')
+      const scatterMaxConcurrent = document.getElementById('scatterMaxConcurrent')
+      const scatterPanSpread = document.getElementById('scatterPanSpread')
+      const scatterGainRandom = document.getElementById('scatterGainRandom')
+      const scatterPitchRandom = document.getElementById('scatterPitchRandom')
+      const scatterCooldown = document.getElementById('scatterCooldown')
+      const scatterAvoidRepeat = document.getElementById('scatterAvoidRepeat')
+      const scatterItems = document.getElementById('scatterItems')
+      const scatterItemsEmpty = document.getElementById('scatterItemsEmpty')
+      const scatterError = document.getElementById('scatterError')
       const playlistVariations = document.getElementById('playlistVariations')
       const playlistVariationsEmpty = document.getElementById('playlistVariationsEmpty')
       const playlistError = document.getElementById('playlistError')
@@ -600,6 +749,69 @@
           state && state.ok ? state.context : 'Select a track inside a Sprout bank.'
       }
 
+      function eventTypeLabel(type) {
+        if (type === 'timeline') return 'Timeline'
+        if (type === 'action') return 'Action'
+        return type || 'Unknown'
+      }
+
+      function renderEventEdit(state) {
+        const events = state && state.ok && Array.isArray(state.events) ? state.events : []
+        const index = state && state.focused ? state.currentTrackIndex : -1
+        const current = index >= 0 ? events.find((event) => event.trackIndex === index) : null
+        eventEditEmpty.style.display = current ? 'none' : ''
+        eventEditBody.classList.toggle('hidden', !current)
+        eventLayers.replaceChildren()
+        if (!current) return
+
+        eventEditHeader.textContent = `[${eventTypeLabel(current.type)}] ${current.name || current.id} · ${current.bank || 'Bank'}`
+
+        for (const layer of current.layers || []) {
+          const row = document.createElement('div')
+          row.className = 'row'
+
+          const info = document.createElement('div')
+          const name = document.createElement('strong')
+          name.textContent = layer.name || layer.id || 'Layer'
+          const meta = document.createElement('div')
+          meta.className = 'context'
+          meta.textContent = [layer.group, layer.mode || 'layer'].filter(Boolean).join(' · ')
+          info.append(name, meta)
+          row.appendChild(info)
+
+          const openLayerPage = (page) => async () => {
+            const result = await request('focusLayer', { trackIndex: layer.trackIndex })
+            if (!result || !result.ok) {
+              appendLog('> ' + (result?.error || 'Could not select the layer.'))
+              return
+            }
+            await refreshEventList()
+            showPage(page)
+          }
+
+          if (layer.mode === 'scatter') {
+            const button = document.createElement('button')
+            button.className = 'secondary'
+            button.textContent = 'Scatter properties...'
+            button.addEventListener('click', openLayerPage('scatter'))
+            row.appendChild(button)
+          } else if (layer.mode === 'playlist') {
+            const button = document.createElement('button')
+            button.className = 'secondary'
+            button.textContent = 'Variation pool...'
+            button.addEventListener('click', openLayerPage('playlist'))
+            row.appendChild(button)
+          } else {
+            const baked = document.createElement('span')
+            baked.className = 'context'
+            baked.textContent = 'no pool editor'
+            row.appendChild(baked)
+          }
+
+          eventLayers.appendChild(row)
+        }
+      }
+
       async function refreshEventList() {
         const state = await request('eventList')
         eventSelect.replaceChildren()
@@ -610,6 +822,7 @@
 
         if (!state || !state.ok) {
           eventSelect.disabled = true
+          renderEventEdit(null)
           return
         }
         eventSelect.disabled = false
@@ -624,17 +837,12 @@
           }
           const option = document.createElement('option')
           option.value = String(event.trackIndex)
-          const type =
-            event.type === 'timeline'
-              ? 'Timeline'
-              : event.type === 'action'
-                ? 'Action'
-                : event.type || 'Unknown'
-          option.textContent = `[${type}] ${event.name || event.id || 'Event'}`
+          option.textContent = `[${eventTypeLabel(event.type)}] ${event.name || event.id || 'Event'}`
           group.appendChild(option)
         }
         eventSelect.value =
           state.focused && state.currentTrackIndex >= 0 ? String(state.currentTrackIndex) : ''
+        renderEventEdit(state)
       }
 
       eventSelect.addEventListener('change', async () => {
@@ -655,6 +863,7 @@
         if (!parametersPage.classList.contains('hidden')) openParametersPage()
         else if (!standardFxPage.classList.contains('hidden')) openStandardFxPage()
         else if (!playlistPage.classList.contains('hidden')) openPlaylistPage()
+        else if (!scatterPage.classList.contains('hidden')) openScatterPage()
         else if (!eventPage.classList.contains('hidden')) openEventPage()
       }
 
@@ -675,10 +884,15 @@
           openEventPage()
           return
         }
+        if (page === 'scatter') {
+          openScatterPage()
+          return
+        }
         launcher.classList.remove('hidden')
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
+        scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
       }
       window.sproutOpenPage = showPage
@@ -800,6 +1014,7 @@
         launcher.classList.add('hidden')
         standardFxPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
+        scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         parametersPage.classList.remove('hidden')
         const state = await request('parametersState')
@@ -897,6 +1112,7 @@
         launcher.classList.add('hidden')
         parametersPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
+        scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         standardFxPage.classList.remove('hidden')
         const state = await request('standardFxState')
@@ -944,7 +1160,18 @@
           weight.dataset.role = 'weight'
           weightLabel.appendChild(weight)
 
-          row.append(name, weightLabel)
+          const gainLabel = document.createElement('label')
+          gainLabel.textContent = 'Gain (dB)'
+          const gain = document.createElement('input')
+          gain.type = 'number'
+          gain.min = '-96'
+          gain.max = '24'
+          gain.step = '0.1'
+          gain.value = String(variation.gainDb ?? 0)
+          gain.dataset.role = 'gain'
+          gainLabel.appendChild(gain)
+
+          row.append(name, weightLabel, gainLabel)
           playlistVariations.appendChild(row)
         }
       }
@@ -953,6 +1180,7 @@
         launcher.classList.add('hidden')
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
+        scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         playlistPage.classList.remove('hidden')
         const state = await request('playlistState')
@@ -982,9 +1210,100 @@
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
+        scatterPage.classList.add('hidden')
         eventPage.classList.remove('hidden')
         const state = await request('eventState')
         renderEventState(state)
+      }
+
+      function scatterDefaults() {
+        scatterRate.value = '4'
+        scatterRateRandom.value = '0.25'
+        scatterMaxCount.value = '0'
+        scatterMaxConcurrent.value = '8'
+        scatterPanSpread.value = '0.5'
+        scatterGainRandom.value = '0'
+        scatterPitchRandom.value = '0'
+        scatterCooldown.value = '0'
+        scatterAvoidRepeat.checked = true
+        scatterError.textContent = ''
+      }
+
+      function renderScatterState(state) {
+        scatterError.textContent = ''
+        if (!state || !state.ok) {
+          scatterContext.textContent = 'No editable context.'
+          scatterDefaults()
+          scatterItems.replaceChildren()
+          scatterItemsEmpty.style.display = ''
+          scatterError.textContent =
+            state && state.error ? state.error : 'Could not load scatter properties.'
+          return
+        }
+
+        scatterContext.textContent = state.context || ''
+        scatterRate.value = String(state.spawnRate ?? 4)
+        scatterRateRandom.value = String(state.rateRandom ?? 0.25)
+        scatterMaxCount.value = String(state.maxCount ?? 0)
+        scatterMaxConcurrent.value = String(state.maxConcurrent ?? 8)
+        scatterPanSpread.value = String(state.panSpread ?? 0.5)
+        scatterGainRandom.value = String(state.gainRandomDb ?? 0)
+        scatterPitchRandom.value = String(state.pitchRandom ?? 0)
+        scatterCooldown.value = String(state.cooldown ?? 0)
+        scatterAvoidRepeat.checked = Boolean(state.avoidRepeat)
+
+        scatterItems.replaceChildren()
+        const items = state.items || []
+        scatterItemsEmpty.style.display = items.length === 0 ? '' : 'none'
+        for (const item of items) {
+          const row = document.createElement('div')
+          row.className = 'variation-row'
+          row.dataset.lane = String(item.lane)
+
+          const name = document.createElement('div')
+          name.className = 'variation-name'
+          const strong = document.createElement('strong')
+          strong.textContent = item.name || `Lane ${item.lane + 1}`
+          const sub = document.createElement('span')
+          sub.textContent = `Lane ${item.lane + 1}`
+          name.append(strong, sub)
+
+          const weightLabel = document.createElement('label')
+          weightLabel.textContent = 'Weight'
+          const weight = document.createElement('input')
+          weight.type = 'number'
+          weight.min = '0.01'
+          weight.step = '0.01'
+          weight.value = String(item.weight ?? 1)
+          weight.dataset.role = 'weight'
+          weightLabel.appendChild(weight)
+
+          const gainLabel = document.createElement('label')
+          gainLabel.textContent = 'Gain (dB)'
+          const gain = document.createElement('input')
+          gain.type = 'number'
+          gain.min = '-96'
+          gain.max = '24'
+          gain.step = '0.1'
+          gain.value = String(item.gainDb ?? 0)
+          gain.dataset.role = 'gain'
+          gainLabel.appendChild(gain)
+
+          row.append(name, weightLabel, gainLabel)
+          scatterItems.appendChild(row)
+        }
+      }
+
+      async function openScatterPage() {
+        launcher.classList.add('hidden')
+        parametersPage.classList.add('hidden')
+        standardFxPage.classList.add('hidden')
+        playlistPage.classList.add('hidden')
+        eventPage.classList.add('hidden')
+        scatterPage.classList.remove('hidden')
+        scatterDefaults()
+        const state = await request('scatterState')
+        renderScatterState(state)
       }
 
       targetSelect.addEventListener('change', populateBindings)
@@ -1029,12 +1348,46 @@
             next && next.error ? next.error : 'Could not save event properties.'
         }
       })
+      document.getElementById('backFromScatter').addEventListener('click', () => {
+        scatterPage.classList.add('hidden')
+        launcher.classList.remove('hidden')
+      })
+      document.getElementById('refreshScatter').addEventListener('click', openScatterPage)
+      document.getElementById('defaultsScatter').addEventListener('click', scatterDefaults)
+      document.getElementById('saveScatter').addEventListener('click', async () => {
+        const items = []
+        for (const row of scatterItems.querySelectorAll('.variation-row')) {
+          items.push({
+            lane: Number(row.dataset.lane),
+            weight: Number(row.querySelector('input[data-role="weight"]').value),
+            gainDb: Number(row.querySelector('input[data-role="gain"]').value),
+          })
+        }
+        const next = await request('updateScatter', {
+          spawnRate: Number(scatterRate.value),
+          rateRandom: Number(scatterRateRandom.value),
+          maxCount: Number(scatterMaxCount.value),
+          maxConcurrent: Number(scatterMaxConcurrent.value),
+          panSpread: Number(scatterPanSpread.value),
+          gainRandomDb: Number(scatterGainRandom.value),
+          pitchRandom: Number(scatterPitchRandom.value),
+          cooldown: Number(scatterCooldown.value),
+          avoidRepeat: scatterAvoidRepeat.checked,
+          items,
+        })
+        if (next && next.ok) renderScatterState(next)
+        else {
+          scatterError.textContent =
+            next && next.error ? next.error : 'Could not save scatter properties.'
+        }
+      })
       document.getElementById('savePlaylist').addEventListener('click', async () => {
         const variations = []
         for (const row of playlistVariations.querySelectorAll('.variation-row')) {
           variations.push({
             lane: Number(row.dataset.lane),
             weight: Number(row.querySelector('input[data-role="weight"]').value),
+            gainDb: Number(row.querySelector('input[data-role="gain"]').value),
           })
         }
         const next = await request('updatePlaylist', {
@@ -1105,6 +1458,10 @@
           }
           if (command === 'playlist') {
             openPlaylistPage()
+            return
+          }
+          if (command === 'scatter') {
+            openScatterPage()
             return
           }
           appendLog('> ' + button.textContent.trim())

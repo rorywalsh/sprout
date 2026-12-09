@@ -156,8 +156,8 @@ void previewBankWritesScatterLayers() {
   event.segments.push_back({"seg_loop", "Loop", "region", 0, 8, true});
 
   LayoutLayer layer;
-  layer.id = "lyr_drips";
-  layer.name = "Drips";
+  layer.id = "lyr_traffic";
+  layer.name = "Traffic";
   layer.mode = "scatter";
   layer.scatterRate = 4;
   layer.scatterRateRandom = 0.25;
@@ -289,7 +289,12 @@ void previewBankPreservesGroupsFxAndParameters() {
   layer.name = "Body layer";
   layer.mode = "audio";
   layer.gainDb = -1;
-  layer.variations.push_back(variation("var_body", "body.wav", 0, 0, 2));
+  LayoutVariation bodyVariation = variation("var_body", "body.wav", 0, 0, 2);
+  bodyVariation.fadeInSec = 0.25;
+  bodyVariation.fadeOutSec = 0.5;
+  bodyVariation.fadeInShape = 0;
+  bodyVariation.fadeOutShape = 1;
+  layer.variations.push_back(bodyVariation);
   group.layers.push_back(layer);
   event.groups.push_back(group);
 
@@ -312,6 +317,10 @@ void previewBankPreservesGroupsFxAndParameters() {
   CHECK(contains(json, "\"type\": \"lowpass\""));
   CHECK(contains(json, "\"id\":\"lyr_body\""));
   CHECK(contains(json, "\"groupId\":\"grp_body\""));
+  CHECK(contains(json, "\"fadeInSec\":0.25"));
+  CHECK(contains(json, "\"fadeInShape\":0"));
+  CHECK(contains(json, "\"fadeOutSec\":0.5"));
+  CHECK(contains(json, "\"fadeOutShape\":1"));
 }
 
 void sessionJsonEscapesWindowsPaths() {

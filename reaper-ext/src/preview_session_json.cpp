@@ -135,12 +135,39 @@ void writeLayer(std::ostringstream& out, const layout::LayoutLayer& layer,
       }
       out << ",\"audio\":" << jsonString(resolveAudio(variation.audio))
           << ",\"weight\":" << number(variation.weight);
+      // Preview reads the raw source, so item/take volume is carried as a
+      // preview-only trim. Exported banks bake it into the variation audio.
+      if (variation.gainDb != 0) {
+        out << ",\"gainDb\":" << number(variation.gainDb);
+      }
+      // Muting hides the item from playback but keeps it in the pool and in
+      // the selection weights; removing it is an explicit authoring action.
+      if (variation.muted) out << ",\"muted\":true";
+      // Item fades are baked by export; the preview carries them so audition
+      // matches the bounce.
+      if (variation.fadeInSec > 0) {
+        out << ",\"fadeInSec\":" << number(variation.fadeInSec)
+            << ",\"fadeInShape\":" << variation.fadeInShape;
+      }
+      if (variation.fadeOutSec > 0) {
+        out << ",\"fadeOutSec\":" << number(variation.fadeOutSec)
+            << ",\"fadeOutShape\":" << variation.fadeOutShape;
+      }
       out << '}';
     }
   };
 
   if (layer.mode == "audio" && layer.variations.size() == 1) {
-    out << ",\"audio\":" << jsonString(resolveAudio(layer.variations.front().audio));
+    const auto& only = layer.variations.front();
+    out << ",\"audio\":" << jsonString(resolveAudio(only.audio));
+    if (only.fadeInSec > 0) {
+      out << ",\"fadeInSec\":" << number(only.fadeInSec)
+          << ",\"fadeInShape\":" << only.fadeInShape;
+    }
+    if (only.fadeOutSec > 0) {
+      out << ",\"fadeOutSec\":" << number(only.fadeOutSec)
+          << ",\"fadeOutShape\":" << only.fadeOutShape;
+    }
   } else if (layer.mode == "scatter") {
     out << ",\"scatter\":{\"spawnRate\":" << number(layer.scatterRate)
         << ",\"spawnRateRandom\":" << number(layer.scatterRateRandom)

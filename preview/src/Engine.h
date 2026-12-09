@@ -75,6 +75,12 @@ struct AudioVariation {
   int channels = 0;
   int sampleRate = 0;
   double weight = 1;
+  double gainDb = 0;
+  bool muted = false;
+  double fadeInSec = 0;
+  double fadeOutSec = 0;
+  int fadeInShape = 1;
+  int fadeOutShape = 1;
 
   double duration() const {
     if (channels <= 0 || sampleRate <= 0) return 0;
@@ -94,6 +100,11 @@ struct AudioLayer {
   double pan = 0;
   double gainLeft = 1;
   double gainRight = 1;
+  /** Fades for a single-file audio layer. */
+  double fadeInSec = 0;
+  double fadeOutSec = 0;
+  int fadeInShape = 1;
+  int fadeOutShape = 1;
   std::vector<float> samples;  // interleaved
   int channels = 0;
   int sampleRate = 0;
@@ -197,6 +208,13 @@ class PreviewEngine {
 
   /** Apply a bank parameter by public name. Returns false when unknown. */
   bool setParameter(const std::string& name, float value);
+
+  /**
+   * Apply event/group/layer gain and pan from a live authoring snapshot
+   * without reloading audio or restarting playback. Used to mirror REAPER
+   * track faders into a running preview.
+   */
+  bool applyLiveMix(const nlohmann::json& mix);
 
   nlohmann::json statusJson() const;
 

@@ -176,6 +176,8 @@ struct BankRuntime {
   std::vector<double> layerPan;
   std::vector<double> layerGainLeft;
   std::vector<double> layerGainRight;
+  /** Live item-gain overrides, indexed by layer then variation. */
+  std::vector<std::vector<double>> variationGainDb;
   std::vector<ParameterRuntime> parameters;
   std::vector<std::string> errors;
   /** Variation-pool selection state, one entry per bank layer. */
@@ -203,6 +205,35 @@ void computeLayerGain(const AudioLayer& layer, double gainDb, double pan,
     leftGain = gain * (pan > 0.0 ? 1.0 - pan : 1.0);
     rightGain = gain * (pan < 0.0 ? 1.0 + pan : 1.0);
   }
+}
+
+double variationGainValue(const BankRuntime* runtime, std::size_t layerIndex,
+                          std::size_t variationIndex, double fallback) {
+  if (runtime != nullptr && layerIndex < runtime->variationGainDb.size() &&
+      variationIndex < runtime->variationGainDb[layerIndex].size()) {
+    return runtime->variationGainDb[layerIndex][variationIndex];
+  }
+  return fallback;
+}
+
+double fadeShapeGain(double progress, int shape) {
+  progress = std::clamp(progress, 0.0, 1.0);
+  if (shape == 0) return progress;
+  // REAPER's default "smooth" shape. Other shapes fall back to this.
+  return 0.5 - 0.5 * std::cos(kPi * progress);
+}
+
+double itemFadeGain(double position, double duration, double fadeInSec,
+                    double fadeOutSec, int fadeInShape, int fadeOutShape) {
+  double gain = 1.0;
+  if (fadeInSec > 0.0 && position < fadeInSec) {
+    gain *= fadeShapeGain(position / fadeInSec, fadeInShape);
+  }
+  if (fadeOutSec > 0.0 && position > duration - fadeOutSec) {
+    gain *= fadeShapeGain(std::max(0.0, duration - position) / fadeOutSec,
+                          fadeOutShape);
+  }
+  return gain;
 }
 
 int weightedPick(const std::vector<int>& candidates, const AudioLayer& layer,
@@ -357,6 +388,7 @@ bool prepareRuntime(const std::shared_ptr<const BankAudio>& bank,
   runtime->layerPan.resize(bank->layers.size());
   runtime->layerGainLeft.resize(bank->layers.size());
   runtime->layerGainRight.resize(bank->layers.size());
+  runtime->variationGainDb.resize(bank->layers.size());
   for (std::size_t index = 0; index < bank->layers.size(); index += 1) {
     runtime->layerGainDb[index] = bank->layers[index].gainDb;
     runtime->layerPan[index] = bank->layers[index].pan;
@@ -364,6 +396,14 @@ bool prepareRuntime(const std::shared_ptr<const BankAudio>& bank,
                      runtime->layerPan[index],
                      runtime->layerGainLeft[index],
                      runtime->layerGainRight[index]);
+    runtime->variationGainDb[index].resize(
+        bank->layers[index].variations.size());
+    for (std::size_t variationIndex = 0;
+         variationIndex < bank->layers[index].variations.size();
+         variationIndex += 1) {
+      runtime->variationGainDb[index][variationIndex] =
+          bank->layers[index].variations[variationIndex].gainDb;
+    }
   }
 
   runtime->playlists.resize(bank->layers.size());
@@ -788,6 +828,15 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
         variation.sampleRate = audio.sampleRate;
         variation.weight = item.value("weight", 1.0);
         if (!(variation.weight > 0)) variation.weight = 1.0;
+        variation.gainDb =
+            std::clamp(item.value("gainDb", 0.0), -96.0, 24.0);
+        variation.muted = item.value("muted", false);
+        variation.fadeInSec =
+            std::clamp(item.value("fadeInSec", 0.0), 0.0, 60.0);
+        variation.fadeOutSec =
+            std::clamp(item.value("fadeOutSec", 0.0), 0.0, 60.0);
+        variation.fadeInShape = item.value("fadeInShape", 1);
+        variation.fadeOutShape = item.value("fadeOutShape", 1);
         layer.variations.push_back(std::move(variation));
       }
       if (layer.variations.empty()) continue;
@@ -820,6 +869,15 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
         variation.sampleRate = audio.sampleRate;
         variation.weight = item.value("weight", 1.0);
         if (!(variation.weight > 0)) variation.weight = 1.0;
+        variation.gainDb =
+            std::clamp(item.value("gainDb", 0.0), -96.0, 24.0);
+        variation.muted = item.value("muted", false);
+        variation.fadeInSec =
+            std::clamp(item.value("fadeInSec", 0.0), 0.0, 60.0);
+        variation.fadeOutSec =
+            std::clamp(item.value("fadeOutSec", 0.0), 0.0, 60.0);
+        variation.fadeInShape = item.value("fadeInShape", 1);
+        variation.fadeOutShape = item.value("fadeOutShape", 1);
         layer.variations.push_back(std::move(variation));
       }
       if (layer.variations.empty()) continue;
@@ -836,6 +894,12 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
       layer.samples = std::move(audio.samples);
       layer.channels = audio.channels;
       layer.sampleRate = audio.sampleRate;
+      layer.fadeInSec =
+          std::clamp(layerJson.value("fadeInSec", 0.0), 0.0, 60.0);
+      layer.fadeOutSec =
+          std::clamp(layerJson.value("fadeOutSec", 0.0), 0.0, 60.0);
+      layer.fadeInShape = layerJson.value("fadeInShape", 1);
+      layer.fadeOutShape = layerJson.value("fadeOutShape", 1);
     }
 
     const double gainDb = layerJson.value("gainDb", 0.0);
@@ -992,6 +1056,96 @@ bool PreviewEngine::setParameter(const std::string& name, float value) {
     return parameter.supported;
   }
   return false;
+}
+
+bool PreviewEngine::applyLiveMix(const nlohmann::json& mix) {
+  if (!mix.is_object()) return false;
+  const auto bank = bankSnapshot();
+  const auto runtime = runtimeSnapshot();
+  if (bank == nullptr || runtime == nullptr) return false;
+
+  if (mix.contains("eventId") && mix["eventId"].is_string()) {
+    const std::string id = mix["eventId"].get<std::string>();
+    // Ignore a live file left over from a different event.
+    if (!id.empty() && !bank->eventId.empty() && id != bank->eventId) {
+      return false;
+    }
+  }
+
+  const auto readNumber = [](const nlohmann::json& object, const char* key,
+                             double fallback) {
+    const auto found = object.find(key);
+    if (found == object.end() || !found->is_number()) return fallback;
+    return found->get<double>();
+  };
+
+  if (mix.contains("eventGainDb")) {
+    runtime->eventGainDb = readNumber(mix, "eventGainDb", runtime->eventGainDb);
+  }
+  if (mix.contains("eventPan")) {
+    runtime->eventPan = std::clamp(
+        readNumber(mix, "eventPan", runtime->eventPan), -1.0, 1.0);
+  }
+
+  if (mix.contains("groups") && mix["groups"].is_array()) {
+    for (const auto& entry : mix["groups"]) {
+      if (!entry.is_object()) continue;
+      const auto id = entry.find("id");
+      if (id == entry.end() || !id->is_string()) continue;
+      for (std::size_t index = 0; index < bank->groups.size(); index += 1) {
+        if (bank->groups[index].id != id->get<std::string>()) continue;
+        runtime->groupGainDb[index] =
+            readNumber(entry, "gainDb", runtime->groupGainDb[index]);
+        runtime->groupPan[index] = std::clamp(
+            readNumber(entry, "pan", runtime->groupPan[index]), -1.0, 1.0);
+        break;
+      }
+    }
+  }
+
+  if (mix.contains("layers") && mix["layers"].is_array()) {
+    for (const auto& entry : mix["layers"]) {
+      if (!entry.is_object()) continue;
+      const auto id = entry.find("id");
+      if (id == entry.end() || !id->is_string()) continue;
+      for (std::size_t index = 0; index < bank->layers.size(); index += 1) {
+        if (bank->layers[index].id != id->get<std::string>()) continue;
+        runtime->layerGainDb[index] =
+            readNumber(entry, "gainDb", runtime->layerGainDb[index]);
+        runtime->layerPan[index] = std::clamp(
+            readNumber(entry, "pan", runtime->layerPan[index]), -1.0, 1.0);
+        computeLayerGain(bank->layers[index], runtime->layerGainDb[index],
+                         runtime->layerPan[index],
+                         runtime->layerGainLeft[index],
+                         runtime->layerGainRight[index]);
+        if (entry.contains("items") && entry["items"].is_array() &&
+            index < runtime->variationGainDb.size()) {
+          auto& gains = runtime->variationGainDb[index];
+          for (const auto& item : entry["items"]) {
+            if (!item.is_object()) continue;
+            const auto itemId = item.find("id");
+            if (itemId == item.end() || !itemId->is_string()) continue;
+            for (std::size_t variationIndex = 0;
+                 variationIndex < bank->layers[index].variations.size();
+                 variationIndex += 1) {
+              if (bank->layers[index].variations[variationIndex].id !=
+                  itemId->get<std::string>()) {
+                continue;
+              }
+              if (variationIndex < gains.size()) {
+                gains[variationIndex] = readNumber(
+                    item, "gainDb", gains[variationIndex]);
+              }
+              break;
+            }
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  return true;
 }
 
 void PreviewEngine::startRequestedVoice(int segmentIndex) {
@@ -1285,7 +1439,9 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
 
         const auto mixSource = [&](const std::vector<float>& samples,
                                    int channels, int sampleRate,
-                                   double sourceDuration) {
+                                   double sourceDuration, double sourceGain,
+                                   double fadeInSec, double fadeOutSec,
+                                   int fadeInShape, int fadeOutShape) {
           if (channels <= 0 || sampleRate <= 0 || local >= sourceDuration) {
             return;
           }
@@ -1293,6 +1449,9 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
               samples.size() / static_cast<std::size_t>(channels));
           if (totalFrames <= 0) return;
 
+          const double fade = itemFadeGain(local, sourceDuration, fadeInSec,
+                                           fadeOutSec, fadeInShape,
+                                           fadeOutShape);
           const double sourcePosition = local * sampleRate;
           const auto frame0 =
               static_cast<std::size_t>(std::max(0.0, sourcePosition));
@@ -1306,8 +1465,8 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
           if (channels == 1) {
             const float sample = samples[frame0] * (1.0f - fraction) +
                                  samples[frame1] * fraction;
-            leftSample = static_cast<float>(layerLeft * sample);
-            rightSample = static_cast<float>(layerRight * sample);
+            leftSample = static_cast<float>(layerLeft * sourceGain * fade * sample);
+            rightSample = static_cast<float>(layerRight * sourceGain * fade * sample);
           } else {
             const std::size_t index0 = frame0 * 2;
             const std::size_t index1 = frame1 * 2;
@@ -1317,8 +1476,10 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
             const float sourceRight =
                 samples[index0 + 1] * (1.0f - fraction) +
                 samples[index1 + 1] * fraction;
-            leftSample = static_cast<float>(layerLeft * sourceLeft);
-            rightSample = static_cast<float>(layerRight * sourceRight);
+            leftSample =
+                static_cast<float>(layerLeft * sourceGain * fade * sourceLeft);
+            rightSample =
+                static_cast<float>(layerRight * sourceGain * fade * sourceRight);
           }
 
           if (runtime != nullptr && layer.groupIndex >= 0 &&
@@ -1353,6 +1514,7 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
             }
             const AudioVariation& variation =
                 layer.variations[static_cast<std::size_t>(spawn.variation)];
+            if (variation.muted) continue;
             const double elapsed = voice.position - spawn.at;
             if (elapsed < 0.0 || elapsed >= variation.duration()) continue;
 
@@ -1374,8 +1536,18 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
 
             const double pan =
                 std::clamp(basePan + spawn.pan, -1.0, 1.0);
-            const double sampleGain =
-                std::pow(10.0, (baseGainDb + spawn.gainDb) / 20.0);
+            const double fade = itemFadeGain(
+                elapsed, variation.duration(), variation.fadeInSec,
+                variation.fadeOutSec, variation.fadeInShape,
+                variation.fadeOutShape);
+            const double sampleGain = fade * std::pow(
+                10.0,
+                (baseGainDb +
+                 variationGainValue(runtime.get(), layerIndex,
+                                    static_cast<std::size_t>(spawn.variation),
+                                    variation.gainDb) +
+                 spawn.gainDb) /
+                    20.0);
             double leftGain = sampleGain;
             double rightGain = sampleGain;
             if (variation.channels == 1) {
@@ -1424,11 +1596,22 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
           }
         } else if (layer.variations.empty()) {
           mixSource(layer.samples, layer.channels, layer.sampleRate,
-                    layer.duration());
+                    layer.duration(), 1.0, layer.fadeInSec, layer.fadeOutSec,
+                    layer.fadeInShape, layer.fadeOutShape);
         } else if (layer.playlistMode == "concurrent") {
-          for (const AudioVariation& variation : layer.variations) {
+          for (std::size_t variationIndex = 0;
+               variationIndex < layer.variations.size(); variationIndex += 1) {
+            const AudioVariation& variation = layer.variations[variationIndex];
+            if (variation.muted) continue;
             mixSource(variation.samples, variation.channels,
-                      variation.sampleRate, variation.duration());
+                      variation.sampleRate, variation.duration(),
+                      std::pow(10.0,
+                               variationGainValue(runtime.get(), layerIndex,
+                                                  variationIndex,
+                                                  variation.gainDb) /
+                                   20.0),
+                      variation.fadeInSec, variation.fadeOutSec,
+                      variation.fadeInShape, variation.fadeOutShape);
           }
         } else {
           const int selected =
@@ -1441,8 +1624,16 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
           }
           const AudioVariation& variation =
               layer.variations[static_cast<std::size_t>(selected)];
+          if (variation.muted) continue;
           mixSource(variation.samples, variation.channels,
-                    variation.sampleRate, variation.duration());
+                    variation.sampleRate, variation.duration(),
+                    std::pow(10.0,
+                             variationGainValue(runtime.get(), layerIndex,
+                                                static_cast<std::size_t>(selected),
+                                                variation.gainDb) /
+                                 20.0),
+                    variation.fadeInSec, variation.fadeOutSec,
+                    variation.fadeInShape, variation.fadeOutShape);
         }
       }
 
@@ -1588,6 +1779,7 @@ nlohmann::json PreviewEngine::statusJson() const {
           {"id", layer.id},
           {"mode", layer.scatter ? "scatter" : layer.playlistMode},
       };
+      bool entryPlaying = status["playing"].get<bool>();
       entry["items"] = nlohmann::json::array();
       const auto append = [&entry](const AudioVariation& variation) {
         entry["items"].push_back(
@@ -1599,17 +1791,34 @@ nlohmann::json PreviewEngine::statusJson() const {
       if (layer.scatter) {
         if (voiceIndex >= 0 && voiceIndex < 2 &&
             index < voices_[voiceIndex].scatter.size()) {
-          const auto& spawns = voices_[voiceIndex]
-                                   .scatter[index];
-          int selected = -1;
+          const auto& voice = voices_[voiceIndex];
+          const auto& spawns = voice.scatter[index];
+          // Scatter overlaps by design, so report every pool item that is still
+          // audible at the current position, not only the most recent spawn.
+          std::vector<int> active;
           for (const ScatterSpawn& spawn : spawns) {
-            if (spawn.at > voices_[voiceIndex].position) break;
-            selected = spawn.variation;
+            if (spawn.at > voice.position) break;
+            if (spawn.variation < 0 ||
+                spawn.variation >= static_cast<int>(layer.variations.size())) {
+              continue;
+            }
+            const AudioVariation& variation =
+                layer.variations[static_cast<std::size_t>(spawn.variation)];
+            if (variation.muted) continue;
+            const double pitchRate =
+                std::pow(2.0, spawn.pitchSemitones / 12.0);
+            const double audible = variation.duration() / pitchRate;
+            if (voice.position - spawn.at >= audible) continue;
+            if (std::find(active.begin(), active.end(), spawn.variation) ==
+                active.end()) {
+              active.push_back(spawn.variation);
+            }
           }
-          if (selected >= 0 &&
-              selected < static_cast<int>(layer.variations.size())) {
-            append(layer.variations[static_cast<std::size_t>(selected)]);
+          for (const int variationIndex : active) {
+            append(layer.variations[static_cast<std::size_t>(variationIndex)]);
           }
+          // A scatter layer can be between spawns even while the event plays.
+          entryPlaying = entryPlaying && !active.empty();
         }
       } else if (layer.playlistMode == "concurrent") {
         for (const AudioVariation& variation : layer.variations) {
@@ -1622,6 +1831,7 @@ nlohmann::json PreviewEngine::statusJson() const {
           append(layer.variations[static_cast<std::size_t>(selected)]);
         }
       }
+      entry["playing"] = entryPlaying;
       status["variations"].push_back(std::move(entry));
     }
   }

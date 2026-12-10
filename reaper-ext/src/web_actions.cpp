@@ -666,7 +666,20 @@ choc::value::Value focusEvent(MediaTrack* track,
 
   MediaTrack* host =
       event->trackIndex >= 0 ? GetTrack(nullptr, event->trackIndex) : nullptr;
-  if (host != nullptr) SetOnlyTrackSelected(host);
+  // Scroll to the first child track rather than the event folder so the first
+  // lane/layer is at the top of the arrange view instead of below the fold.
+  MediaTrack* scrollTarget = host;
+  if (event->trackIndex >= 0) {
+    for (int index = first + 1; index <= last; index += 1) {
+      if (depths[static_cast<std::size_t>(index)] <=
+          depths[static_cast<std::size_t>(first)]) {
+        continue;
+      }
+      scrollTarget = GetTrack(nullptr, index);
+      break;
+    }
+  }
+  if (scrollTarget != nullptr) SetOnlyTrackSelected(scrollTarget);
   if (Main_OnCommand != nullptr) {
     Main_OnCommand(40914, 0);  // first selected becomes last touched
     Main_OnCommand(40913, 0);  // scroll selected tracks into view

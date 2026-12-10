@@ -433,6 +433,39 @@ int main() {
     CHECK(peak(fadeLeft, 256) < middlePeak * 0.25f);
   }
 
+  // A single-file audio layer is listed as a playing source, not a pool.
+  {
+    std::ofstream out(gainDir / "audio-bed.json");
+    out << "{\"schemaVersion\":\"2.0.0\",\"bankId\":\"bed\",\"name\":\"Bed\","
+           "\"events\":[{\"id\":\"evt_bed\",\"name\":\"Bed\",\"type\":\"action\","
+           "\"layers\":[{\"id\":\"lyr_bed\",\"name\":\"Street Bed\","
+           "\"audio\":\"tone.ogg\"}]}]}";
+    out.close();
+
+    sprout::preview::PreviewEngine bedEngine;
+    bedEngine.prepare(48000);
+    std::string bedError;
+    CHECK(bedEngine.loadBundle((gainDir / "audio-bed.json").string(), bedError));
+    CHECK(bedError.empty());
+    float bedLeft[256] = {};
+    float bedRight[256] = {};
+    float* bedOutputs[2] = {bedLeft, bedRight};
+    bedEngine.start();
+    bedEngine.render(bedOutputs, 256);
+
+    const auto bedStatus = bedEngine.statusJson();
+    bool foundBed = false;
+    for (const auto& entry : bedStatus["variations"]) {
+      if (entry.value("mode", "") != "audio") continue;
+      const auto items = entry["items"];
+      if (items.is_array() && !items.empty()) {
+        foundBed = entry.value("playing", false) &&
+                   items[0].value("name", "") == "Street Bed";
+      }
+    }
+    CHECK(foundBed);
+  }
+
   // 24-bit PCM written as WAVE_FORMAT_EXTENSIBLE is accepted and decoded.
   {
     const auto wavDir =

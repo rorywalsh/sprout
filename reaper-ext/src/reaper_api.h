@@ -85,6 +85,9 @@
 #define REAPERAPI_WANT_GetUserInputs
 #define REAPERAPI_WANT_ShowMessageBox
 #define REAPERAPI_WANT_UpdateArrange
+#define REAPERAPI_WANT_TrackList_AdjustWindows
+#define REAPERAPI_WANT_GetTrackStateChunk
+#define REAPERAPI_WANT_SetTrackStateChunk
 #define REAPERAPI_WANT_UpdateTimeline
 #define REAPERAPI_WANT_ShowConsoleMsg
 

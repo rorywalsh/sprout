@@ -23,7 +23,7 @@ IDs, so the whole session previews and exports without a **Prepare stable IDs** 
 this project is to feel how the workspace and event navigation should behave when the session
 contains many events.
 
-`Scatter Traffic` previews in the Sprout Player: the pool items spawn across the looping 0–8 s region
+`Scatter Traffic` previews in the Sprout Player: the pool items spawn across the looping 0–30 s region
 at the track's scatter rate and overlap. The four CC0 traffic pool items are stacked on four fixed
 lanes at the event start; the lane layout is only visual and does not affect scatter scheduling.
 
@@ -182,7 +182,7 @@ Scatter Bank              bank folder
     Street Bed              looping audio bed layer
 ```
 
-The `Street Bed` layer is a single 8 s seamless ambience loop. It is not part of the scatter
+The `Street Bed` layer is a single 30 s seamless ambience loop. It is not part of the scatter
 selection: its job is to guarantee that the event is never silent while the scatter layer adds
 one-shots and extra movement on top — the usual FMOD pattern of a bed plus a scatterer.
 

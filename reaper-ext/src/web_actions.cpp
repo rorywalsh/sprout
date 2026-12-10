@@ -1,8 +1,10 @@
 #include "web_actions.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
@@ -179,10 +181,49 @@ std::string contextLabel(const HostContext& context) {
   return {};
 }
 
-std::vector<int> g_savedCompact;
-std::vector<double> g_savedMute;
-int g_savedTrackCount = -1;
+struct SavedFocusState {
+  std::string guid;
+  int compact = -1;
+  int mixerCollapsed = 0;
+  double mute = 0;
+  double showInMix = 1;
+};
+
+std::vector<SavedFocusState> g_savedFocus;
 bool g_focusActive = false;
+
+void focusTrace(const std::string& text) {
+  std::ofstream stream("/tmp/sprout-focus.log", std::ios::app);
+  stream << text << '\n';
+}
+
+std::string trackGuidString(MediaTrack* track) {
+  if (track == nullptr || GetTrackGUID == nullptr || guidToString == nullptr) {
+    return {};
+  }
+  const GUID* guid = GetTrackGUID(track);
+  if (guid == nullptr) return {};
+  char buffer[64] = {};
+  guidToString(guid, buffer);
+  return std::string(buffer);
+}
+
+std::string trackDisplayName(MediaTrack* track) {
+  if (track == nullptr || GetSetMediaTrackInfo_String == nullptr) return {};
+  char buffer[512] = {};
+  if (!GetSetMediaTrackInfo_String(track, "P_NAME", buffer, false)) return {};
+  return std::string(buffer);
+}
+
+bool isPreviewPlayerTrack(MediaTrack* track) {
+  std::string name = trackDisplayName(track);
+  std::transform(name.begin(), name.end(), name.begin(),
+                 [](unsigned char character) {
+                   return static_cast<char>(std::tolower(character));
+                 });
+  return name.find("sprout player") != std::string::npos ||
+         name.find("sprout preview") != std::string::npos;
+}
 
 bool isFolderTrack(int index) {
   if (GetTrack == nullptr || GetMediaTrackInfo_Value == nullptr) return false;
@@ -198,52 +239,147 @@ void setCompact(int index, int value) {
   SetMediaTrackInfo_Value(track, "I_FOLDERCOMPACT", value);
 }
 
-void saveCompactStates() {
-  const int count = CountTracks(nullptr);
-  g_savedCompact.assign(static_cast<std::size_t>(count), -1);
-  g_savedTrackCount = count;
-  for (int index = 0; index < count; index += 1) {
-    if (!isFolderTrack(index)) continue;
-    MediaTrack* track = GetTrack(nullptr, index);
-    g_savedCompact[static_cast<std::size_t>(index)] =
-        static_cast<int>(GetMediaTrackInfo_Value(track, "I_FOLDERCOMPACT"));
+int mixerCollapsed(MediaTrack* track) {
+  if (track == nullptr || GetTrackStateChunk == nullptr) return 0;
+  std::vector<char> buffer(131072, '\0');
+  if (!GetTrackStateChunk(track, buffer.data(),
+                          static_cast<int>(buffer.size()), false)) {
+    return 0;
   }
+  const std::string chunk(buffer.data());
+  const std::size_t pos = chunk.find("BUSCOMP ");
+  if (pos == std::string::npos) return 0;
+  const std::size_t lineEnd = chunk.find('\n', pos);
+  std::istringstream line(chunk.substr(pos, lineEnd - pos));
+  std::string tag;
+  int values[5] = {0, 0, 0, 0, 0};
+  int count = 0;
+  line >> tag;
+  while (count < 5 && (line >> values[count])) count += 1;
+  return count >= 2 ? values[1] : 0;
 }
 
-void restoreCompactStates() {
-  if (g_savedTrackCount != CountTracks(nullptr)) {
-    g_savedCompact.clear();
-    return;
+bool setMixerCollapsed(MediaTrack* track, bool collapsed) {
+  if (track == nullptr || GetTrackStateChunk == nullptr ||
+      SetTrackStateChunk == nullptr) {
+    return false;
   }
-  for (std::size_t index = 0; index < g_savedCompact.size(); index += 1) {
-    if (g_savedCompact[index] < 0) continue;
-    setCompact(static_cast<int>(index), g_savedCompact[index]);
+  std::vector<char> buffer(131072, '\0');
+  if (!GetTrackStateChunk(track, buffer.data(),
+                          static_cast<int>(buffer.size()), false)) {
+    return false;
   }
-  g_savedCompact.clear();
+  std::string chunk(buffer.data());
+  const std::size_t pos = chunk.find("BUSCOMP ");
+  if (pos == std::string::npos) return false;
+  const std::size_t lineEnd = chunk.find('\n', pos);
+  std::istringstream line(chunk.substr(pos, lineEnd - pos));
+  std::string tag;
+  int values[5] = {0, 0, 0, 0, 0};
+  int count = 0;
+  line >> tag;
+  while (count < 5 && (line >> values[count])) count += 1;
+  if (count < 2) return false;
+  values[1] = collapsed ? 1 : 0;
+  std::ostringstream replacement;
+  replacement << "BUSCOMP";
+  for (int valueIndex = 0; valueIndex < count; valueIndex += 1) {
+    replacement << ' ' << values[valueIndex];
+  }
+  chunk.replace(pos, lineEnd - pos, replacement.str());
+  return SetTrackStateChunk(track, chunk.c_str(), false);
 }
 
-void saveMuteStates() {
+int chunkShowInMixer(MediaTrack* track) {
+  if (track == nullptr || GetTrackStateChunk == nullptr) return 1;
+  std::vector<char> buffer(131072, '\0');
+  if (!GetTrackStateChunk(track, buffer.data(),
+                          static_cast<int>(buffer.size()), false)) {
+    return 1;
+  }
+  const std::string chunk(buffer.data());
+  const std::size_t pos = chunk.find("SHOWINMIX ");
+  if (pos == std::string::npos) return 1;
+  const std::size_t lineEnd = chunk.find('\n', pos);
+  std::istringstream line(chunk.substr(pos, lineEnd - pos));
+  std::string tag;
+  int value = 1;
+  line >> tag >> value;
+  return value;
+}
+
+bool setShowInMixer(MediaTrack* track, bool show) {
+  if (track == nullptr || GetTrackStateChunk == nullptr ||
+      SetTrackStateChunk == nullptr) {
+    return false;
+  }
+  std::vector<char> buffer(131072, '\0');
+  if (!GetTrackStateChunk(track, buffer.data(),
+                          static_cast<int>(buffer.size()), false)) {
+    return false;
+  }
+  std::string chunk(buffer.data());
+  const std::size_t pos = chunk.find("SHOWINMIX ");
+  if (pos == std::string::npos) return false;
+  const std::size_t lineEnd = chunk.find('\n', pos);
+  std::string line = chunk.substr(pos, lineEnd - pos);
+  const std::size_t firstSpace = line.find(' ');
+  if (firstSpace == std::string::npos) return false;
+  const std::size_t secondSpace = line.find(' ', firstSpace + 1);
+  const std::string replacement =
+      "SHOWINMIX " + std::string(show ? "1" : "0") +
+      (secondSpace == std::string::npos ? "" : line.substr(secondSpace));
+  chunk.replace(pos, line.size(), replacement);
+  return SetTrackStateChunk(track, chunk.c_str(), false);
+}
+
+void saveFocusStates() {
+  g_savedFocus.clear();
   const int count = CountTracks(nullptr);
-  g_savedMute.assign(static_cast<std::size_t>(count), 0.0);
+  int visible = 0;
   for (int index = 0; index < count; index += 1) {
     MediaTrack* track = GetTrack(nullptr, index);
     if (track == nullptr) continue;
-    g_savedMute[static_cast<std::size_t>(index)] =
-        GetMediaTrackInfo_Value(track, "B_MUTE");
+    SavedFocusState state;
+    state.guid = trackGuidString(track);
+    if (state.guid.empty()) continue;
+    state.compact =
+        isFolderTrack(index)
+            ? static_cast<int>(GetMediaTrackInfo_Value(track, "I_FOLDERCOMPACT"))
+            : -1;
+    state.mute = GetMediaTrackInfo_Value(track, "B_MUTE");
+    state.showInMix = chunkShowInMixer(track);
+    state.mixerCollapsed = mixerCollapsed(track);
+    if (state.showInMix > 0.5) visible += 1;
+    g_savedFocus.push_back(std::move(state));
   }
+  focusTrace("save count=" + std::to_string(g_savedFocus.size()) +
+             " visible=" + std::to_string(visible));
 }
 
-void restoreMuteStates() {
-  if (g_savedTrackCount != CountTracks(nullptr)) {
-    g_savedMute.clear();
-    return;
+void restoreFocusStates() {
+  const int count = CountTracks(nullptr);
+  int matched = 0;
+  for (const SavedFocusState& state : g_savedFocus) {
+    for (int index = 0; index < count; index += 1) {
+      MediaTrack* track = GetTrack(nullptr, index);
+      if (track == nullptr || trackGuidString(track) != state.guid) continue;
+      if (state.compact >= 0) {
+        SetMediaTrackInfo_Value(track, "I_FOLDERCOMPACT", state.compact);
+      }
+      SetMediaTrackInfo_Value(track, "B_MUTE", state.mute);
+      setShowInMixer(track, state.showInMix > 0.5);
+      SetMediaTrackInfo_Value(track, "B_SHOWINMIXER", state.showInMix);
+      setMixerCollapsed(track, state.mixerCollapsed != 0);
+      matched += 1;
+      break;
+    }
   }
-  for (std::size_t index = 0; index < g_savedMute.size(); index += 1) {
-    MediaTrack* track = GetTrack(nullptr, static_cast<int>(index));
-    if (track == nullptr) continue;
-    SetMediaTrackInfo_Value(track, "B_MUTE", g_savedMute[index]);
-  }
-  g_savedMute.clear();
+  focusTrace("restore saved=" + std::to_string(g_savedFocus.size()) +
+             " matched=" + std::to_string(matched) +
+             " count=" + std::to_string(count));
+  g_savedFocus.clear();
+  if (TrackList_AdjustWindows != nullptr) TrackList_AdjustWindows(true);
 }
 
 std::vector<int> trackDepths(int count) {
@@ -442,9 +578,8 @@ choc::value::Value focusEvent(MediaTrack* track,
   if (event == nullptr) return errorState("The selected event no longer exists.");
 
   const int count = CountTracks(nullptr);
-  if (!g_focusActive || g_savedTrackCount != count) {
-    saveCompactStates();
-    saveMuteStates();
+  if (!g_focusActive) {
+    saveFocusStates();
   }
 
   for (int index = 0; index < count; index += 1) {
@@ -470,7 +605,40 @@ choc::value::Value focusEvent(MediaTrack* track,
         (index >= first && index <= last) ||
         (bank != nullptr && index == bank->trackIndex);
     SetMediaTrackInfo_Value(candidate, "B_MUTE", selected ? 0.0 : 1.0);
+    const bool show = selected || isPreviewPlayerTrack(candidate);
+    SetMediaTrackInfo_Value(candidate, "B_SHOWINMIXER", show ? 1.0 : 0.0);
+    setShowInMixer(candidate, show);
   }
+
+  if (bank != nullptr && bank->trackIndex >= 0) {
+    MediaTrack* bankTrack = GetTrack(nullptr, bank->trackIndex);
+    if (bankTrack != nullptr) setMixerCollapsed(bankTrack, false);
+  }
+  if (event->trackIndex >= 0) {
+    MediaTrack* eventTrack = GetTrack(nullptr, event->trackIndex);
+    if (eventTrack != nullptr) setMixerCollapsed(eventTrack, false);
+  }
+  for (const auto& group : event->groups) {
+    MediaTrack* groupTrack =
+        group.trackIndex >= 0 ? GetTrack(nullptr, group.trackIndex) : nullptr;
+    if (groupTrack != nullptr) setMixerCollapsed(groupTrack, false);
+  }
+
+  int collapsedNow = 0;
+  int visibleNow = 0;
+  for (int index = 0; index < count; index += 1) {
+    MediaTrack* candidate = GetTrack(nullptr, index);
+    if (candidate == nullptr) continue;
+    if (mixerCollapsed(candidate) != 0) collapsedNow += 1;
+    if (chunkShowInMixer(candidate) != 0) visibleNow += 1;
+  }
+  focusTrace("focus event=\"" + event->name + "\" first=" +
+             std::to_string(first) + " last=" + std::to_string(last) +
+             " count=" + std::to_string(count) +
+             " visible=" + std::to_string(visibleNow) +
+             " collapsed=" + std::to_string(collapsedNow) + " saved=" +
+             std::to_string(g_savedFocus.size()));
+  if (TrackList_AdjustWindows != nullptr) TrackList_AdjustWindows(true);
 
   MediaTrack* host =
       event->trackIndex >= 0 ? GetTrack(nullptr, event->trackIndex) : nullptr;
@@ -536,9 +704,17 @@ choc::value::Value focusLayer(MediaTrack* track,
 }
 
 choc::value::Value showAllEvents(MediaTrack* track) {
-  restoreCompactStates();
-  restoreMuteStates();
-  g_savedTrackCount = -1;
+  restoreFocusStates();
+  // Leaving focus mode always exposes every strip and expands every folder.
+  const int count = CountTracks(nullptr);
+  for (int index = 0; index < count; index += 1) {
+    MediaTrack* candidate = GetTrack(nullptr, index);
+    if (candidate == nullptr) continue;
+    setShowInMixer(candidate, true);
+    SetMediaTrackInfo_Value(candidate, "B_SHOWINMIXER", 1.0);
+    if (isFolderTrack(index)) setMixerCollapsed(candidate, false);
+  }
+  if (TrackList_AdjustWindows != nullptr) TrackList_AdjustWindows(true);
   g_focusActive = false;
   return eventListState(track);
 }

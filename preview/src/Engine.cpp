@@ -1772,7 +1772,28 @@ nlohmann::json PreviewEngine::statusJson() const {
             : nullptr;
     for (std::size_t index = 0; index < bank->layers.size(); index += 1) {
       const AudioLayer& layer = bank->layers[index];
-      if (layer.variations.empty()) continue;
+      if (layer.variations.empty()) {
+        // A single-file audio layer (a bed) has no pool, but it is still an
+        // audible source the player should list while it runs.
+        if (layer.samples.empty()) continue;
+        const bool audioPlaying =
+            voiceIndex >= 0 && voiceIndex < 2 && voices_[voiceIndex].active &&
+            voices_[voiceIndex].position >= layer.startTime &&
+            voices_[voiceIndex].position < layer.startTime + layer.duration();
+        nlohmann::json entry = {
+            {"layer", layer.name},
+            {"id", layer.id},
+            {"mode", "audio"},
+            {"playing", audioPlaying},
+            {"items", nlohmann::json::array()},
+        };
+        if (audioPlaying) {
+          entry["items"].push_back(
+              {{"id", layer.id}, {"name", layer.name}});
+        }
+        status["variations"].push_back(std::move(entry));
+        continue;
+      }
 
       nlohmann::json entry = {
           {"layer", layer.name},

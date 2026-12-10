@@ -28,6 +28,7 @@ int g_toggle_loop_command = 0;
 int g_set_start_command = 0;
 int g_clear_segment_command = 0;
 int g_prepare_ids_command = 0;
+int g_apply_palette_command = 0;
 int g_render_bank_command = 0;
 int g_export_banks_command = 0;
 int g_preview_player_command = 0;
@@ -165,6 +166,7 @@ void menuHook(const char* menu_id, void* menu, int flag) {
       {&g_set_start_command, "Sprout: Set start segment"},
       {&g_clear_segment_command, "Sprout: Clear segment"},
       {&g_prepare_ids_command, "Sprout: Prepare stable IDs"},
+      {&g_apply_palette_command, "Sprout: Apply palette colours"},
       {&g_playlist_properties_command, "Sprout: Variation pool..."},
       {&g_scatter_properties_command, "Sprout: Scatter properties..."},
       {&g_render_bank_command, "Sprout: Render bank to staging"},
@@ -193,6 +195,7 @@ void dispatchWorkspaceCommand(const char* name) {
   int id = 0;
   if (std::strcmp(name, "inspect") == 0) id = g_inspect_command;
   else if (std::strcmp(name, "prepareIds") == 0) id = g_prepare_ids_command;
+  else if (std::strcmp(name, "applyPalette") == 0) id = g_apply_palette_command;
   else if (std::strcmp(name, "createBank") == 0) id = g_create_bank_command;
   else if (std::strcmp(name, "createAction") == 0) id = g_create_action_command;
   else if (std::strcmp(name, "createTimeline") == 0) id = g_create_timeline_command;
@@ -272,6 +275,11 @@ int commandHook(int command, int flag) {
 
   if (command == g_prepare_ids_command) {
     logResult(sprout::authoring::prepareStableIds());
+    return 1;
+  }
+
+  if (command == g_apply_palette_command) {
+    logResult(sprout::authoring::applyPaletteColours());
     return 1;
   }
 
@@ -430,6 +438,7 @@ void registerActions() {
   static gaccel_register_t set_start_accelerator{};
   static gaccel_register_t clear_segment_accelerator{};
   static gaccel_register_t prepare_ids_accelerator{};
+  static gaccel_register_t apply_palette_accelerator{};
   static gaccel_register_t render_bank_accelerator{};
   static gaccel_register_t export_banks_accelerator{};
   static gaccel_register_t preview_player_accelerator{};
@@ -462,6 +471,8 @@ void registerActions() {
                  &g_clear_segment_command, &clear_segment_accelerator);
   registerAction("SPROUT_PREPARE_IDS", "Sprout: Prepare stable IDs",
                  &g_prepare_ids_command, &prepare_ids_accelerator);
+  registerAction("SPROUT_APPLY_PALETTE", "Sprout: Apply palette colours",
+                 &g_apply_palette_command, &apply_palette_accelerator);
   registerAction("SPROUT_RENDER_BANK", "Sprout: Render bank to staging",
                  &g_render_bank_command, &render_bank_accelerator);
   registerAction("SPROUT_EXPORT_BANKS", "Sprout: Export banks...",

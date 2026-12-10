@@ -34,4 +34,7 @@ CreationResult clearSegments();
  */
 CreationResult prepareStableIds();
 
+/** Repaint every bank, event and layer track from ui/sprout.css. */
+CreationResult applyPaletteColours();
+
 }  // namespace sprout::authoring

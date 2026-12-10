@@ -650,6 +650,43 @@ CreationResult clearSegments() {
   return {true, message};
 }
 
+CreationResult applyPaletteColours() {
+  if (!hasCoreApi() || SetTrackColor == nullptr || ColorToNative == nullptr) {
+    return {false, "Sprout: this REAPER build is missing the track colour APIs."};
+  }
+
+  const int count = CountTracks(nullptr);
+  const std::vector<int> depths = depthsOf(readDeltas(count));
+  if (Undo_BeginBlock != nullptr) Undo_BeginBlock();
+
+  int banks = 0;
+  int events = 0;
+  int layers = 0;
+  for (int index = 0; index < count; index += 1) {
+    MediaTrack* track = GetTrack(nullptr, index);
+    if (track == nullptr) continue;
+
+    const bool folder = GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH") > 0;
+    if (!readString(track, kBankIdKey).empty()) {
+      applyColor(track, palette::kBankR, palette::kBankG, palette::kBankB);
+      banks += 1;
+    } else if (!readString(track, kEventIdKey).empty()) {
+      applyColor(track, palette::kEventR, palette::kEventG, palette::kEventB);
+      events += 1;
+    } else if (!folder && depths[static_cast<std::size_t>(index)] >= 2) {
+      applyColor(track, palette::kLayerR, palette::kLayerG, palette::kLayerB);
+      layers += 1;
+    }
+  }
+
+  if (UpdateArrange != nullptr) UpdateArrange();
+  if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: apply palette colours", -1);
+
+  return {true, "Sprout: applied the palette to " + std::to_string(banks) +
+                    " bank(s), " + std::to_string(events) + " event(s) and " +
+                    std::to_string(layers) + " layer(s)."};
+}
+
 CreationResult prepareStableIds() {
   if (!hasCoreApi() || GetSetMediaItemInfo_String == nullptr) {
     return {false, "Sprout: this REAPER build is missing item metadata APIs."};

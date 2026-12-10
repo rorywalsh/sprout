@@ -7,8 +7,8 @@
  *
  * REAPER track colours
  * --------------------
- * REAPER cannot read CSS, so the extension mirrors the four track colours in
- * reaper-ext/src/sprout_palette.h. Rebuild the extension after editing them.
+ * REAPER cannot read CSS, so CMake generates the extension's track-colour
+ * constants from these four values. Rebuild the extension after editing them.
  *
  *   --bank       bank folder tracks
  *   --layer      layer tracks
@@ -40,7 +40,7 @@
   --cyan: #00acd0;
   --mint: #5cc8b2;
 
-  /* REAPER track colours. Keep in sync with sprout_palette.h. */
+  /* REAPER track colours. */
   --bank: #6b7280;
   --layer: #52606b;
   --event: #00acd0;

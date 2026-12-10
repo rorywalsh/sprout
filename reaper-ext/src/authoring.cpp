@@ -448,11 +448,9 @@ CreationResult createEvent(const std::string& type) {
   writeString(track, "P_NAME", name);
   writeString(track, kEventIdKey, id);
   writeString(track, kEventTypeKey, type);
-  if (type == "action") {
-    applyColor(track, 245, 158, 11);
-  } else {
-    applyColor(track, 20, 184, 166);
-  }
+  // Event type is shown by the workspace picker, so every event uses the same
+  // accent instead of a per-type colour.
+  applyColor(track, 0, 172, 208);
   focus(track);
 
   if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: create event", -1);

@@ -1,0 +1,42 @@
+/*
+ * Sprout shared theme.
+ *
+ * This file is the single source of truth for the palette used by the REAPER
+ * workspace and the Sprout Player. It is inlined into both pages at build
+ * time, so there is no runtime stylesheet dependency.
+ */
+:root {
+  color-scheme: dark;
+  /* Surfaces */
+  --bg: #1f2428;
+  --panel: #293036;
+  --panel-strong: #303840;
+  --line: #3c464e;
+  --line-strong: #52606b;
+  /* Text */
+  --text: #f2f6f8;
+  --muted: #93a1ab;
+  /* Accent */
+  --accent: #00acd0;
+  --accent-strong: #64d8ef;
+  --accent-soft: #173b44;
+  --mint: #5cc8b2;
+  --warn: #f0b36b;
+  --error: #f07c7c;
+  /* REAPER context tracks are tinted this colour while an event is focused. */
+  --dim-track: #181d21;
+}
+
+/* Keep the host dark even before the page-level rules load. */
+html {
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: var(--accent);
+  color: #06171b;
+}

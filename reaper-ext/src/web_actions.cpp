@@ -187,10 +187,18 @@ struct SavedFocusState {
   int mixerCollapsed = 0;
   double mute = 0;
   double showInMix = 1;
+  double color = 0;
 };
 
 std::vector<SavedFocusState> g_savedFocus;
 bool g_focusActive = false;
+
+double savedColorForGuid(const std::string& guid) {
+  for (const SavedFocusState& state : g_savedFocus) {
+    if (state.guid == guid) return state.color;
+  }
+  return 0;
+}
 
 void focusTrace(const std::string& text) {
   std::ofstream stream("/tmp/sprout-focus.log", std::ios::app);
@@ -350,6 +358,7 @@ void saveFocusStates() {
     state.mute = GetMediaTrackInfo_Value(track, "B_MUTE");
     state.showInMix = chunkShowInMixer(track);
     state.mixerCollapsed = mixerCollapsed(track);
+    state.color = GetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR");
     if (state.showInMix > 0.5) visible += 1;
     g_savedFocus.push_back(std::move(state));
   }
@@ -371,6 +380,9 @@ void restoreFocusStates() {
       setShowInMixer(track, state.showInMix > 0.5);
       SetMediaTrackInfo_Value(track, "B_SHOWINMIXER", state.showInMix);
       setMixerCollapsed(track, state.mixerCollapsed != 0);
+      if (SetTrackColor != nullptr) {
+        SetTrackColor(track, static_cast<int>(state.color));
+      }
       matched += 1;
       break;
     }
@@ -598,6 +610,9 @@ choc::value::Value focusEvent(MediaTrack* track,
   const std::vector<int> depths = trackDepths(count);
   const int first = event->trackIndex;
   const int last = subtreeEnd(depths, first);
+  const int dimColor = ColorToNative != nullptr
+                           ? (ColorToNative(24, 29, 34) | 0x1000000)
+                           : 0;
   for (int index = 0; index < count; index += 1) {
     MediaTrack* candidate = GetTrack(nullptr, index);
     if (candidate == nullptr) continue;
@@ -608,6 +623,12 @@ choc::value::Value focusEvent(MediaTrack* track,
     const bool show = selected || isPreviewPlayerTrack(candidate);
     SetMediaTrackInfo_Value(candidate, "B_SHOWINMIXER", show ? 1.0 : 0.0);
     setShowInMixer(candidate, show);
+    if (SetTrackColor != nullptr) {
+      SetTrackColor(candidate,
+                    selected ? static_cast<int>(
+                                   savedColorForGuid(trackGuidString(candidate)))
+                             : dimColor);
+    }
   }
 
   if (bank != nullptr && bank->trackIndex >= 0) {

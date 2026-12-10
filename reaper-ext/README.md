@@ -84,7 +84,12 @@ The workspace header has an **Event** dropdown. Each entry starts with `[Action]
 and the context line repeats the type. Selecting an event collapses the other bank/event
 folders, opens the selected event and its groups, then selects and scrolls to its folder. It also
 mutes every track outside that event so REAPER timeline playback auditions only the selected event.
-**All events** restores the previous folder-collapse and mute states.
+The non-event track panels are tinted dark and their mixer strips are hidden; **All events** restores
+the original track colours, mute state, folder state and mixer strips.
+
+The workspace and the Sprout Player share one palette from `ui/sprout.css`. The file is inlined into
+both pages at build time, so the workspace has no runtime stylesheet dependency and the plugin keeps
+working from its bundle resources.
 
 Open **Extensions → Sprout: Inspect layout** to dump the detected authoring tree to the REAPER
 console. A hand-built project follows this shape:
@@ -120,8 +125,8 @@ assigned to shortcuts or toolbars, but they are no longer in the Extensions menu
   (`Bank 1`, …) and a neutral colour.
 - **Create action event** / **Create timeline event** append an event folder inside the
   target bank. The selected bank is used when the selection is inside one, otherwise the last bank.
-  Action events are amber, timeline events teal, and names start with `Action`/`Timeline`, so colour
-  is not the only signal.
+  Both event types use the shared Sprout accent colour; the type is shown by its name prefix and by
+  the workspace event picker.
 - IDs and names live in `P_EXT` (`SPROUT_BANK_ID`, `SPROUT_BANK_NAME`, `SPROUT_EVENT_ID`,
   `SPROUT_EVENT_TYPE`). The edit cursor moves to sample 0 and the new track is selected.
 

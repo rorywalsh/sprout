@@ -163,5 +163,5 @@ empty track, put a silent item on the track or enable input monitoring.
 | `src/provider/SharedLibrary.*` | Platform dynamic-library wrapper |
 | `src/third_party/stb_vorbis.c` | Public-domain Ogg Vorbis decoder |
 | `src/SproutPreviewProcessor.*` | Lattice processor, webview messages and state |
-| `src/html/` | Webview UI |
+| `src/html/` | Webview UI; the shared palette is inlined from `ui/sprout.css` at build time |
 | `tests/` | Headless runtime checks and provider registry tests |

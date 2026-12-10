@@ -9,6 +9,11 @@ constexpr int kBankR = 107;
 constexpr int kBankG = 114;
 constexpr int kBankB = 128;
 
+// Layer track tint (--layer).
+constexpr int kLayerR = 82;
+constexpr int kLayerG = 96;
+constexpr int kLayerB = 107;
+
 // Shared event accent (--accent, rgb(0, 172, 208)).
 constexpr int kEventR = 0;
 constexpr int kEventG = 172;

@@ -16,12 +16,14 @@
   /* Text */
   --text: #f2f6f8;
   --muted: #93a1ab;
-  /* Accent */
-  --accent: #00acd0;
-  --accent-strong: #64d8ef;
-  --accent-soft: #173b44;
+  /* Accent: buttons use the original mint; cyan remains the event accent. */
+  --accent: #6abeab;
+  --accent-strong: #92dccb;
+  --accent-soft: #1d3a35;
+  --cyan: #00acd0;
   --mint: #5cc8b2;
   --bank: #6b7280;
+  --layer: #52606b;
   --warn: #f0b36b;
   --error: #f07c7c;
   /* REAPER context tracks are tinted this colour while an event is focused. */

@@ -756,6 +756,8 @@ CreationResult prepareStableIds() {
         if (layerId.empty()) {
           layerId = layout::newUuidV7();
           writeString(layerTrack, kLayerIdKey, layerId);
+          applyColor(layerTrack, palette::kLayerR, palette::kLayerG,
+                     palette::kLayerB);
           layerIds += 1;
         }
 

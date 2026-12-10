@@ -4,30 +4,51 @@
  * This file is the single source of truth for the palette used by the REAPER
  * workspace and the Sprout Player. It is inlined into both pages at build
  * time, so there is no runtime stylesheet dependency.
+ *
+ * REAPER track colours
+ * --------------------
+ * REAPER cannot read CSS, so the extension mirrors the four track colours in
+ * reaper-ext/src/sprout_palette.h. Rebuild the extension after editing them.
+ *
+ *   --bank       bank folder tracks
+ *   --layer      layer tracks
+ *   --event      event folder tracks (also the event/cyan UI accent)
+ *   --dim-track  tracks outside the focused event
+ *
+ * Focused-event tracks keep their own --bank / --layer / --event colour; only
+ * tracks outside the event are repainted with --dim-track. The original
+ * colours are restored by "All events".
  */
 :root {
   color-scheme: dark;
+
   /* Surfaces */
   --bg: #1f2428;
   --panel: #293036;
   --panel-strong: #303840;
   --line: #3c464e;
   --line-strong: #52606b;
+
   /* Text */
   --text: #f2f6f8;
   --muted: #93a1ab;
-  /* Accent: buttons use the original mint; cyan remains the event accent. */
+
+  /* Workspace and player controls: mint buttons, white text. */
   --accent: #6abeab;
   --accent-strong: #92dccb;
   --accent-soft: #1d3a35;
   --cyan: #00acd0;
   --mint: #5cc8b2;
+
+  /* REAPER track colours. Keep in sync with sprout_palette.h. */
   --bank: #6b7280;
   --layer: #52606b;
+  --event: #00acd0;
+  --dim-track: #181d22;
+
+  /* Status colours */
   --warn: #f0b36b;
   --error: #f07c7c;
-  /* REAPER context tracks are tinted this colour while an event is focused. */
-  --dim-track: #181d22;
 }
 
 /* Keep the host dark even before the page-level rules load. */

@@ -20,6 +20,32 @@ file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../ui/sprout.css" SPROUT_SHARED_CSS)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../ui/workspace.html" SPROUT_WORKSPACE_HTML)
 string(REPLACE "/*__SPROUT_SHARED_CSS__*/" "${SPROUT_SHARED_CSS}"
   SPROUT_WORKSPACE_HTML "${SPROUT_WORKSPACE_HTML}")
+
+# REAPER cannot read CSS. Generate the C++ track-colour mirror from the same
+# tokens in ui/sprout.css so there is only one place to edit them.
+function(sprout_palette_token token out_r out_g out_b)
+  string(REGEX MATCH
+    "${token}[ \t]*:[ \t]*#([0-9a-fA-F][0-9a-fA-F])([0-9a-fA-F][0-9a-fA-F])([0-9a-fA-F][0-9a-fA-F])"
+    _match "${SPROUT_SHARED_CSS}")
+  if(NOT _match)
+    message(FATAL_ERROR "Sprout palette: missing ${token} in ui/sprout.css")
+  endif()
+  math(EXPR _r "0x${CMAKE_MATCH_1}" OUTPUT_FORMAT DECIMAL)
+  math(EXPR _g "0x${CMAKE_MATCH_2}" OUTPUT_FORMAT DECIMAL)
+  math(EXPR _b "0x${CMAKE_MATCH_3}" OUTPUT_FORMAT DECIMAL)
+  set(${out_r} "${_r}" PARENT_SCOPE)
+  set(${out_g} "${_g}" PARENT_SCOPE)
+  set(${out_b} "${_b}" PARENT_SCOPE)
+endfunction()
+
+sprout_palette_token("--bank" SPROUT_BANK_R SPROUT_BANK_G SPROUT_BANK_B)
+sprout_palette_token("--layer" SPROUT_LAYER_R SPROUT_LAYER_G SPROUT_LAYER_B)
+sprout_palette_token("--event" SPROUT_EVENT_R SPROUT_EVENT_G SPROUT_EVENT_B)
+sprout_palette_token("--dim-track" SPROUT_DIM_R SPROUT_DIM_G SPROUT_DIM_B)
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sprout_palette.h.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/sprout_palette.h"
+  @ONLY)
 string(LENGTH "${SPROUT_WORKSPACE_HTML}" SPROUT_WORKSPACE_LENGTH)
 set(SPROUT_WORKSPACE_CHUNKS "")
 set(SPROUT_WORKSPACE_OFFSET 0)

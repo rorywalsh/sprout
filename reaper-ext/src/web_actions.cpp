@@ -19,6 +19,7 @@
 #include "providers/provider_catalog.h"
 #include "reaper_api.h"
 #include "reaper_layout.h"
+#include "sprout_palette.h"
 
 namespace sprout::web_actions {
 namespace {
@@ -610,9 +611,12 @@ choc::value::Value focusEvent(MediaTrack* track,
   const std::vector<int> depths = trackDepths(count);
   const int first = event->trackIndex;
   const int last = subtreeEnd(depths, first);
-  const int dimColor = ColorToNative != nullptr
-                           ? (ColorToNative(24, 29, 34) | 0x1000000)
-                           : 0;
+  const int dimColor =
+      ColorToNative != nullptr
+          ? (ColorToNative(palette::kDimTrackR, palette::kDimTrackG,
+                           palette::kDimTrackB) |
+             0x1000000)
+          : 0;
   for (int index = 0; index < count; index += 1) {
     MediaTrack* candidate = GetTrack(nullptr, index);
     if (candidate == nullptr) continue;

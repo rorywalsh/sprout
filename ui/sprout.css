@@ -21,10 +21,11 @@
   --accent-strong: #64d8ef;
   --accent-soft: #173b44;
   --mint: #5cc8b2;
+  --bank: #6b7280;
   --warn: #f0b36b;
   --error: #f07c7c;
   /* REAPER context tracks are tinted this colour while an event is focused. */
-  --dim-track: #181d21;
+  --dim-track: #181d22;
 }
 
 /* Keep the host dark even before the page-level rules load. */

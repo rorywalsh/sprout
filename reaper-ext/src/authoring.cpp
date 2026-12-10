@@ -7,6 +7,7 @@
 #include "metadata/metadata.h"
 #include "reaper_api.h"
 #include "reaper_regions.h"
+#include "sprout_palette.h"
 
 namespace sprout::authoring {
 namespace {
@@ -389,7 +390,7 @@ CreationResult createBank() {
   writeString(track, "P_NAME", name);
   writeString(track, kBankIdKey, id);
   writeString(track, kBankNameKey, name);
-  applyColor(track, 107, 114, 128);
+  applyColor(track, palette::kBankR, palette::kBankG, palette::kBankB);
   focus(track);
 
   if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: create bank", -1);
@@ -450,7 +451,7 @@ CreationResult createEvent(const std::string& type) {
   writeString(track, kEventTypeKey, type);
   // Event type is shown by the workspace picker, so every event uses the same
   // accent instead of a per-type colour.
-  applyColor(track, 0, 172, 208);
+  applyColor(track, palette::kEventR, palette::kEventG, palette::kEventB);
   focus(track);
 
   if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: create event", -1);

@@ -17,7 +17,7 @@
  *
  *   --bank       bank folder tracks
  *   --layer      layer tracks
- *   --event      event folder tracks (also the event/cyan UI accent)
+ *   --event      event folder tracks (same as --accent)
  *   --dim-track  tracks outside the focused event
  *
  * Focused-event tracks keep their own --bank / --layer / --event colour; only

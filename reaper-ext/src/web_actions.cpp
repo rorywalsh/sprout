@@ -194,13 +194,6 @@ struct SavedFocusState {
 std::vector<SavedFocusState> g_savedFocus;
 bool g_focusActive = false;
 
-double savedColorForGuid(const std::string& guid) {
-  for (const SavedFocusState& state : g_savedFocus) {
-    if (state.guid == guid) return state.color;
-  }
-  return 0;
-}
-
 void focusTrace(const std::string& text) {
   std::ofstream stream("/tmp/sprout-focus.log", std::ios::app);
   stream << text << '\n';
@@ -628,9 +621,15 @@ choc::value::Value focusEvent(MediaTrack* track,
     SetMediaTrackInfo_Value(candidate, "B_SHOWINMIXER", show ? 1.0 : 0.0);
     setShowInMixer(candidate, show);
     if (SetTrackColor != nullptr) {
+      palette::Rgb colour = colours.layer;
+      if (bank != nullptr && index == bank->trackIndex) {
+        colour = colours.bank;
+      } else if (index == event->trackIndex) {
+        colour = colours.event;
+      }
       SetTrackColor(candidate,
-                    selected ? static_cast<int>(
-                                   savedColorForGuid(trackGuidString(candidate)))
+                    selected ? (ColorToNative(colour.r, colour.g, colour.b) |
+                               0x1000000)
                              : dimColor);
     }
   }

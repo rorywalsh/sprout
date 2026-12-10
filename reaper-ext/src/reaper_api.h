@@ -86,6 +86,7 @@
 #define REAPERAPI_WANT_ShowMessageBox
 #define REAPERAPI_WANT_UpdateArrange
 #define REAPERAPI_WANT_TrackList_AdjustWindows
+#define REAPERAPI_WANT_CSurf_OnScroll
 #define REAPERAPI_WANT_GetTrackStateChunk
 #define REAPERAPI_WANT_SetTrackStateChunk
 #define REAPERAPI_WANT_UpdateTimeline

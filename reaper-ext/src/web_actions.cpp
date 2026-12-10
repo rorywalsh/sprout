@@ -684,6 +684,25 @@ choc::value::Value focusEvent(MediaTrack* track,
     Main_OnCommand(40914, 0);  // first selected becomes last touched
     Main_OnCommand(40913, 0);  // scroll selected tracks into view
   }
+  // 40913 can centre the target, leaving dead space above it. Scroll the view
+  // so the first child track sits at the top; this also reveals later layers
+  // such as the Street Bed.
+  if (CSurf_OnScroll != nullptr && scrollTarget != nullptr) {
+    int direction = 1;
+    for (int attempt = 0; attempt < 3; attempt += 1) {
+      const int y = static_cast<int>(
+          GetMediaTrackInfo_Value(scrollTarget, "I_TCPY"));
+      if (y <= 0) break;
+      CSurf_OnScroll(0, direction * y);
+      const int after = static_cast<int>(
+          GetMediaTrackInfo_Value(scrollTarget, "I_TCPY"));
+      if (after >= y) {
+        // The sign convention is the other way round on this build.
+        direction = -direction;
+        CSurf_OnScroll(0, direction * after);
+      }
+    }
+  }
 
   g_focusActive = true;
   return eventListValue(project, event->trackIndex);

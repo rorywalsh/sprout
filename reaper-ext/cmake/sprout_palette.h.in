@@ -4,6 +4,26 @@
 // change the REAPER track tokens in ui/sprout.css and rebuild instead.
 namespace sprout::palette {
 
+constexpr const char* kSourceCssPath = "@SPROUT_THEME_CSS_PATH@";
+
+struct Rgb {
+  int r = 0;
+  int g = 0;
+  int b = 0;
+};
+
+struct TrackColours {
+  Rgb bank;
+  Rgb layer;
+  Rgb event;
+  Rgb dim;
+};
+
+// Read the current track colours from kSourceCssPath. The generated constants
+// below are the fallback when the source stylesheet is unavailable (for
+// example when the extension is installed without the repo).
+TrackColours trackColours();
+
 constexpr int kBankR = @SPROUT_BANK_R@;
 constexpr int kBankG = @SPROUT_BANK_G@;
 constexpr int kBankB = @SPROUT_BANK_B@;

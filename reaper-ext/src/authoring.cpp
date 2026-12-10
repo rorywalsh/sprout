@@ -390,7 +390,8 @@ CreationResult createBank() {
   writeString(track, "P_NAME", name);
   writeString(track, kBankIdKey, id);
   writeString(track, kBankNameKey, name);
-  applyColor(track, palette::kBankR, palette::kBankG, palette::kBankB);
+  applyColor(track, palette::trackColours().bank.r,
+             palette::trackColours().bank.g, palette::trackColours().bank.b);
   focus(track);
 
   if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: create bank", -1);
@@ -451,7 +452,8 @@ CreationResult createEvent(const std::string& type) {
   writeString(track, kEventTypeKey, type);
   // Event type is shown by the workspace picker, so every event uses the same
   // accent instead of a per-type colour.
-  applyColor(track, palette::kEventR, palette::kEventG, palette::kEventB);
+  applyColor(track, palette::trackColours().event.r,
+             palette::trackColours().event.g, palette::trackColours().event.b);
   focus(track);
 
   if (Undo_EndBlock != nullptr) Undo_EndBlock("Sprout: create event", -1);
@@ -657,6 +659,7 @@ CreationResult applyPaletteColours() {
 
   const int count = CountTracks(nullptr);
   const std::vector<int> depths = depthsOf(readDeltas(count));
+  const palette::TrackColours colours = palette::trackColours();
   if (Undo_BeginBlock != nullptr) Undo_BeginBlock();
 
   int banks = 0;
@@ -668,13 +671,13 @@ CreationResult applyPaletteColours() {
 
     const bool folder = GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH") > 0;
     if (!readString(track, kBankIdKey).empty()) {
-      applyColor(track, palette::kBankR, palette::kBankG, palette::kBankB);
+      applyColor(track, colours.bank.r, colours.bank.g, colours.bank.b);
       banks += 1;
     } else if (!readString(track, kEventIdKey).empty()) {
-      applyColor(track, palette::kEventR, palette::kEventG, palette::kEventB);
+      applyColor(track, colours.event.r, colours.event.g, colours.event.b);
       events += 1;
     } else if (!folder && depths[static_cast<std::size_t>(index)] >= 2) {
-      applyColor(track, palette::kLayerR, palette::kLayerG, palette::kLayerB);
+      applyColor(track, colours.layer.r, colours.layer.g, colours.layer.b);
       layers += 1;
     }
   }
@@ -793,8 +796,9 @@ CreationResult prepareStableIds() {
         if (layerId.empty()) {
           layerId = layout::newUuidV7();
           writeString(layerTrack, kLayerIdKey, layerId);
-          applyColor(layerTrack, palette::kLayerR, palette::kLayerG,
-                     palette::kLayerB);
+          applyColor(layerTrack, palette::trackColours().layer.r,
+                     palette::trackColours().layer.g,
+                     palette::trackColours().layer.b);
           layerIds += 1;
         }
 

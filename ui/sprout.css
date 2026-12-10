@@ -7,8 +7,13 @@
  *
  * REAPER track colours
  * --------------------
- * REAPER cannot read CSS, so CMake generates the extension's track-colour
- * constants from these four values. Rebuild the extension after editing them.
+ * The extension reads these four track-colour tokens from this file at runtime
+ * (when the repo file is available) and falls back to build-time generated
+ * constants otherwise. Edit them, then run "Sprout: Apply palette colours" or
+ * re-focus an event to audition new track colours without rebuilding.
+ *
+ * The workspace/player UI colours below are inlined at build time, so a UI
+ * colour change requires a rebuild.
  *
  *   --bank       bank folder tracks
  *   --layer      layer tracks
@@ -42,9 +47,9 @@
 
   /* REAPER track colours. */
   --bank: #6b7280;
-  --layer: #52606b;
-  --event: #00acd0;
-  --dim-track: #181d22;
+  --layer: #3a665c;
+  --event: #6abeab;
+  --dim-track: #000000;
 
   /* Status colours */
   --warn: #f0b36b;

@@ -42,6 +42,9 @@ sprout_palette_token("--bank" SPROUT_BANK_R SPROUT_BANK_G SPROUT_BANK_B)
 sprout_palette_token("--layer" SPROUT_LAYER_R SPROUT_LAYER_G SPROUT_LAYER_B)
 sprout_palette_token("--event" SPROUT_EVENT_R SPROUT_EVENT_G SPROUT_EVENT_B)
 sprout_palette_token("--dim-track" SPROUT_DIM_R SPROUT_DIM_G SPROUT_DIM_B)
+get_filename_component(SPROUT_THEME_CSS_ABSOLUTE
+  "${CMAKE_CURRENT_SOURCE_DIR}/../ui/sprout.css" ABSOLUTE)
+file(TO_CMAKE_PATH "${SPROUT_THEME_CSS_ABSOLUTE}" SPROUT_THEME_CSS_PATH)
 configure_file(
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sprout_palette.h.in"
   "${CMAKE_CURRENT_BINARY_DIR}/sprout_palette.h"
@@ -103,6 +106,7 @@ set(SPROUT_SOURCES
   src/reaper_layout.cpp
   src/reaper_regions.cpp
   src/authoring.cpp
+  src/sprout_palette.cpp
   src/export_reaper.cpp
   src/inspector.cpp
   src/menu_picker.cpp

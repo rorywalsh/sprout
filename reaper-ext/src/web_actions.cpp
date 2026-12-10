@@ -611,10 +611,10 @@ choc::value::Value focusEvent(MediaTrack* track,
   const std::vector<int> depths = trackDepths(count);
   const int first = event->trackIndex;
   const int last = subtreeEnd(depths, first);
+  const palette::TrackColours colours = palette::trackColours();
   const int dimColor =
       ColorToNative != nullptr
-          ? (ColorToNative(palette::kDimTrackR, palette::kDimTrackG,
-                           palette::kDimTrackB) |
+          ? (ColorToNative(colours.dim.r, colours.dim.g, colours.dim.b) |
              0x1000000)
           : 0;
   for (int index = 0; index < count; index += 1) {

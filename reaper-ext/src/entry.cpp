@@ -291,6 +291,14 @@ int commandHook(int command, int flag) {
   }
 
   if (command == g_export_banks_command) {
+    switch (sproutShowBrowser(g_host, dispatchWorkspaceCommand, "export")) {
+      case SproutShowResult::DockedWithEx:
+      case SproutShowResult::DockedWithLegacy:
+        logLine("Sprout: export opened in the workspace.\n");
+        return 1;
+      default:
+        break;
+    }
     const sprout::exporter::ExportResult result =
         sprout::exporter::exportBanksInteractive();
     logLine((result.message + "\n").c_str());

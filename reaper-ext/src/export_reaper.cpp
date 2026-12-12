@@ -1083,6 +1083,140 @@ StagingResult renderSelectedBankToStaging() {
   return stageBank(projectLayout, bankOrdinal, stagingRoot());
 }
 
+namespace {
+
+ExportResult publishSelectedBanks(const layout::ProjectLayout& projectLayout,
+                                  const std::vector<std::string>& selected,
+                                  const std::filesystem::path& destinationRoot) {
+  std::vector<int> ordinals;
+  ordinals.reserve(selected.size());
+  for (const auto& slug : selected) {
+    int ordinal = -1;
+    for (std::size_t index = 0; index < projectLayout.banks.size(); index += 1) {
+      if (projectLayout.banks[index].slug == slug) {
+        ordinal = static_cast<int>(index);
+        break;
+      }
+    }
+    if (ordinal < 0) {
+      return {false, "Sprout: could not find bank \"" + slug + "\"; nothing written."};
+    }
+    ordinals.push_back(ordinal);
+  }
+
+  const std::filesystem::path staging = stagingRoot();
+  std::vector<exporting::BankReport> reports;
+  reports.reserve(selected.size());
+  for (std::size_t index = 0; index < selected.size(); index += 1) {
+    const StagingResult staged = stageBank(projectLayout, ordinals[index], staging);
+    if (!staged.ok) {
+      return {false, staged.message + " Nothing was published."};
+    }
+    reports.push_back(staged.stats);
+  }
+
+  std::string validationError;
+  if (!exporting::validateStagedSet(staging, selected, validationError)) {
+    return {false, "Sprout: export blocked: " + validationError +
+                       ". Nothing was published."};
+  }
+
+  std::string publishError;
+  if (!exporting::publishStagedSet(staging, destinationRoot, selected, publishError)) {
+    return {false, "Sprout: " + publishError};
+  }
+
+  const exporting::CrossBankDuplication duplication =
+      exporting::measureCrossBankDuplication(staging, selected);
+
+  std::string reportPath;
+  std::string reportError;
+  std::string message =
+      "Sprout: exported " + std::to_string(selected.size()) + " bank(s) to " +
+      destinationRoot.string() + " as WAV audio. Manifest and WAV validation passed.";
+  if (exporting::writeExportReport(destinationRoot, reports, projectLayout.warnings,
+                                   SPROUT_VERSION, duplication, reportPath,
+                                   reportError)) {
+    message += " Report: " + reportPath + ".";
+  } else {
+    message += " The export report could not be written: " + reportError + ".";
+  }
+  if (duplication.duplicateCopies > 0) {
+    message += " Cross-bank duplication: " +
+               std::to_string(duplication.duplicateCopies) + " extra audio copy/copies.";
+  }
+  return {true, message};
+}
+
+}  // namespace
+
+std::string defaultExportDestination() {
+  return defaultExportRoot().string();
+}
+
+bool chooseExportDestinationPath(std::string& destination) {
+  return chooseExportDestination("Sprout: choose export destination",
+                                 destination);
+}
+
+ExportResult exportBanks(const ExportRequest& request) {
+  if (request.destination.empty()) {
+    return {false, "Sprout: choose an export destination."};
+  }
+
+  const authoring::CreationResult prepared = authoring::prepareStableIds();
+  if (!prepared.ok) return {false, "Sprout: " + prepared.message};
+
+  const layout::ProjectLayout projectLayout = detectReaperLayout();
+  if (!projectLayout.errors.empty()) {
+    return {false, "Sprout: fix the layout before exporting (run Inspect layout): " +
+                       projectLayout.errors.front()};
+  }
+  if (projectLayout.banks.empty()) {
+    return {false, "Sprout: no banks found. Create a bank first."};
+  }
+
+  std::vector<exporting::BankChoice> choices;
+  for (const auto& bank : projectLayout.banks) {
+    choices.push_back({bank.slug, bank.name});
+  }
+  std::string selection;
+  for (const auto& slug : request.banks) {
+    if (!selection.empty()) selection += ",";
+    selection += slug;
+  }
+
+  std::string selectionError;
+  const std::vector<std::string> selected =
+      exporting::selectBanks(selection, choices, selectionError);
+  if (!selectionError.empty()) {
+    return {false, "Sprout: " + selectionError + "; nothing written."};
+  }
+  std::set<std::string> selectedSlugs;
+  for (const auto& slug : selected) {
+    if (!selectedSlugs.insert(slug).second) {
+      return {false, "Sprout: bank slug collision on \"" + slug +
+                         "\"; rename one bank and try again. Nothing written."};
+    }
+  }
+
+  const std::filesystem::path destinationRoot(request.destination);
+  const std::vector<exporting::ExportConflict> conflicts =
+      exporting::findConflicts(destinationRoot, selected);
+  if (!conflicts.empty() && !request.overwrite) {
+    std::string message =
+        "Sprout: existing bundle directories were found and overwrite is off; "
+        "nothing written:\n";
+    for (std::size_t index = 0; index < conflicts.size() && index < 10; index += 1) {
+      message += "  " + conflicts[index].destination.string() + "\n";
+    }
+    message += "Enable overwrite to replace only the Sprout audio in those directories.";
+    return {false, message};
+  }
+
+  return publishSelectedBanks(projectLayout, selected, destinationRoot);
+}
+
 ExportResult exportBanksInteractive() {
   if (GetUserInputs == nullptr || ShowMessageBox == nullptr) {
     return {false, "Sprout: this REAPER build is missing the dialog APIs."};
@@ -1181,7 +1315,6 @@ ExportResult exportBanksInteractive() {
     return {true, "Sprout: export cancelled; nothing written."};
   }
   const std::filesystem::path destinationRoot(destinationText);
-  const std::filesystem::path staging = stagingRoot();
 
   const std::vector<exporting::ExportConflict> conflicts =
       exporting::findConflicts(destinationRoot, selected);
@@ -1211,67 +1344,7 @@ ExportResult exportBanksInteractive() {
     }
   }
 
-  std::vector<int> ordinals;
-  ordinals.reserve(selected.size());
-  for (const auto& slug : selected) {
-    int ordinal = -1;
-    for (std::size_t index = 0; index < projectLayout.banks.size(); index += 1) {
-      if (projectLayout.banks[index].slug == slug) {
-        ordinal = static_cast<int>(index);
-        break;
-      }
-    }
-    if (ordinal < 0) {
-      return {false, "Sprout: could not find bank \"" + slug + "\"; nothing written."};
-    }
-    ordinals.push_back(ordinal);
-  }
-
-  // Stage everything before touching the destination.
-  std::vector<exporting::BankReport> reports;
-  reports.reserve(selected.size());
-  for (std::size_t index = 0; index < selected.size(); index += 1) {
-    const StagingResult staged = stageBank(projectLayout, ordinals[index], staging);
-    if (!staged.ok) {
-      return {false, staged.message + " Nothing was published."};
-    }
-    reports.push_back(staged.stats);
-  }
-
-  // Export gate: validate every staged bundle and the set as a whole before
-  // publishing. A failure blocks the set, so the destination is never touched
-  // (EXP-29, AC-52).
-  std::string validationError;
-  if (!exporting::validateStagedSet(staging, selected, validationError)) {
-    return {false, "Sprout: export blocked: " + validationError +
-                       ". Nothing was published."};
-  }
-
-  std::string publishError;
-  if (!exporting::publishStagedSet(staging, destinationRoot, selected, publishError)) {
-    return {false, "Sprout: " + publishError};
-  }
-
-  const exporting::CrossBankDuplication duplication =
-      exporting::measureCrossBankDuplication(staging, selected);
-
-  std::string reportPath;
-  std::string reportError;
-  std::string message =
-      "Sprout: exported " + std::to_string(selected.size()) + " bank(s) to " +
-      destinationRoot.string() + " as WAV audio. Manifest and WAV validation passed.";
-  if (exporting::writeExportReport(destinationRoot, reports, projectLayout.warnings,
-                                   SPROUT_VERSION, duplication, reportPath,
-                                   reportError)) {
-    message += " Report: " + reportPath + ".";
-  } else {
-    message += " The export report could not be written: " + reportError + ".";
-  }
-  if (duplication.duplicateCopies > 0) {
-    message += " Cross-bank duplication: " +
-               std::to_string(duplication.duplicateCopies) + " extra audio copy/copies.";
-  }
-  return {true, message};
+  return publishSelectedBanks(projectLayout, selected, destinationRoot);
 }
 
 }  // namespace sprout::exporter

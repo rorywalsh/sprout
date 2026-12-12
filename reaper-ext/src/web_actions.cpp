@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "authoring.h"
 #include "export_reaper.h"
 #include "layout/layout.h"
 #include "metadata/metadata.h"
@@ -1382,6 +1383,51 @@ choc::value::Value chooseRuntimeProfileFile() {
     return errorState(error);
   }
   return runtimeProfileState();
+}
+
+choc::value::Value exportBanksState() {
+  const authoring::CreationResult prepared = authoring::prepareStableIds();
+  if (!prepared.ok) return errorState("Sprout: " + prepared.message);
+
+  const layout::ProjectLayout project = detectReaperLayout();
+  auto bankArray = choc::value::createEmptyArray();
+  for (const auto& bank : project.banks) {
+    bankArray.addArrayElement(
+        choc::value::createObject({}, "slug", bank.slug, "name", bank.name));
+  }
+
+  return choc::value::createObject(
+      {}, "ok", true, "destination", exporter::defaultExportDestination(),
+      "banks", std::move(bankArray), "warnings", stringArray(project.warnings),
+      "errors", stringArray(project.errors));
+}
+
+choc::value::Value chooseExportDestination() {
+  std::string destination;
+  if (!exporter::chooseExportDestinationPath(destination)) {
+    return choc::value::createObject({}, "ok", false, "cancelled", true);
+  }
+  return choc::value::createObject({}, "ok", true, "destination", destination);
+}
+
+choc::value::Value runExportBanks(const choc::value::ValueView& payload) {
+  if (!payload.isObject()) return errorState("Invalid export payload.");
+  exporter::ExportRequest request;
+  request.destination =
+      payload["destination"].getWithDefault<std::string>("");
+  request.overwrite = payload["overwrite"].getWithDefault<bool>(false);
+  if (payload["banks"].isArray()) {
+    const int count = static_cast<int>(payload["banks"].size());
+    for (int index = 0; index < count; index += 1) {
+      const std::string slug =
+          payload["banks"][index].getWithDefault<std::string>("");
+      if (!slug.empty()) request.banks.push_back(slug);
+    }
+  }
+
+  const exporter::ExportResult result = exporter::exportBanks(request);
+  if (!result.ok) return errorState(result.message);
+  return choc::value::createObject({}, "ok", true, "message", result.message);
 }
 
 choc::value::Value eventState(MediaTrack* track) {

@@ -28,6 +28,15 @@ choc::value::Value selectRuntimeProfile(const choc::value::ValueView& payload);
 /** Prompt for a capability JSON file and select it. */
 choc::value::Value chooseRuntimeProfileFile();
 
+/** Banks, warnings and the default destination for the export page. */
+choc::value::Value exportBanksState();
+
+/** Prompt for an export destination folder. */
+choc::value::Value chooseExportDestination();
+
+/** Run an export from the web page. */
+choc::value::Value runExportBanks(const choc::value::ValueView& payload);
+
 /** All events in the current project, grouped by bank, plus the active event. */
 choc::value::Value eventListState(MediaTrack* track);
 

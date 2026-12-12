@@ -34,6 +34,25 @@ ExportResult exportBanksInteractive();
 /** Optional target capability manifest selected for export validation. */
 std::string targetCapabilitiesPath();
 
+/** Non-interactive export request used by the workspace export page. */
+struct ExportRequest {
+  std::string destination;
+  std::vector<std::string> banks;  // slugs; empty selects every bank
+  bool overwrite = false;
+};
+
+/**
+ * Stage, validate and publish the requested banks. Prepares stable ids first.
+ * Existing bundle directories are only replaced when `overwrite` is true.
+ */
+ExportResult exportBanks(const ExportRequest& request);
+
+/** Default destination root shown by the export page. */
+std::string defaultExportDestination();
+
+/** Prompt for an export destination folder; false when cancelled. */
+bool chooseExportDestinationPath(std::string& destination);
+
 /**
  * Loaded state of the configured runtime profile for editor menus.
  * `configured` is true when a path is set; `loaded` is false when it is

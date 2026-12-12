@@ -562,6 +562,42 @@
       </div>
     </div>
 
+    <div id="exportPage" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1>Export Banks</h1>
+          <div id="exportContext" class="context">Stage, validate and publish WAV bundles.</div>
+        </div>
+        <button id="backFromExport" class="secondary">Back</button>
+      </div>
+
+      <div class="panel">
+        <div class="form-grid">
+          <label>Destination<input id="exportDestination" type="text" /></label>
+        </div>
+        <div class="actions">
+          <button id="chooseExportDestination" class="secondary">Choose folder...</button>
+        </div>
+
+        <h2>Banks</h2>
+        <div id="exportBanks" class="rows"></div>
+        <label class="checkbox"
+          ><input id="exportOverwrite" type="checkbox" /> Overwrite existing bundle audio</label
+        >
+        <div id="exportWarnings" class="hint"></div>
+        <div id="exportError" class="error"></div>
+        <div id="exportStatus" class="hint"></div>
+        <div class="actions">
+          <button id="runExport">Export selected banks</button>
+          <button id="refreshExport" class="secondary">Refresh</button>
+        </div>
+        <div class="hint">
+          Only WAV export is implemented in this slice. All selected banks are staged and validated
+          before anything is written; unrelated files in existing bundle directories are preserved.
+        </div>
+      </div>
+    </div>
+
     <div id="playlistPage" class="hidden">
       <div class="page-header">
         <div>
@@ -786,6 +822,14 @@
       const profilePeek = document.getElementById('profilePeek')
       const profileError = document.getElementById('profileError')
       const profileStatus = document.getElementById('profileStatus')
+      const exportPage = document.getElementById('exportPage')
+      const exportContext = document.getElementById('exportContext')
+      const exportDestination = document.getElementById('exportDestination')
+      const exportBanks = document.getElementById('exportBanks')
+      const exportOverwrite = document.getElementById('exportOverwrite')
+      const exportWarnings = document.getElementById('exportWarnings')
+      const exportError = document.getElementById('exportError')
+      const exportStatus = document.getElementById('exportStatus')
       const parametersList = document.getElementById('parametersList')
       const parametersEmpty = document.getElementById('parametersEmpty')
       const parametersContext = document.getElementById('parametersContext')
@@ -959,6 +1003,7 @@
         else if (!providerFxPage.classList.contains('hidden')) openProviderFxPage()
         else if (!bankPage.classList.contains('hidden')) openBankPage()
         else if (!profilePage.classList.contains('hidden')) openProfilePage()
+        else if (!exportPage.classList.contains('hidden')) openExportPage()
         else if (!playlistPage.classList.contains('hidden')) openPlaylistPage()
         else if (!scatterPage.classList.contains('hidden')) openScatterPage()
         else if (!eventPage.classList.contains('hidden')) openEventPage()
@@ -985,6 +1030,10 @@
           openProfilePage()
           return
         }
+        if (page === 'export') {
+          openExportPage()
+          return
+        }
         if (page === 'playlist') {
           openPlaylistPage()
           return
@@ -1003,6 +1052,7 @@
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
         profilePage.classList.add('hidden')
+        exportPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1184,6 +1234,7 @@
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
         profilePage.classList.add('hidden')
+        exportPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1297,6 +1348,7 @@
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
         profilePage.classList.add('hidden')
+        exportPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1437,6 +1489,7 @@
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
         profilePage.classList.add('hidden')
+        exportPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1610,6 +1663,70 @@
         renderProfileState(state)
       }
 
+      function renderExportState(state) {
+        exportError.textContent = ''
+        exportStatus.textContent = ''
+        if (!state || !state.ok) {
+          exportContext.textContent = 'No exportable project.'
+          exportBanks.replaceChildren()
+          exportWarnings.textContent = ''
+          exportError.textContent =
+            state && state.error ? state.error : 'Could not load export state.'
+          document.getElementById('runExport').disabled = true
+          return
+        }
+
+        const banks = state.banks || []
+        const errors = state.errors || []
+        exportContext.textContent = `Export WAV · ${banks.length} bank(s)`
+        exportDestination.value = state.destination || ''
+
+        exportBanks.replaceChildren()
+        for (const bank of banks) {
+          const label = document.createElement('label')
+          label.className = 'checkbox'
+          const input = document.createElement('input')
+          input.type = 'checkbox'
+          input.checked = true
+          input.dataset.bank = bank.slug
+          const text = document.createElement('span')
+          text.textContent = `${bank.name} · ${bank.slug}`
+          label.append(input, text)
+          exportBanks.appendChild(label)
+        }
+
+        const warnings = state.warnings || []
+        exportWarnings.textContent = warnings.length ? `Warnings: ${warnings.join(' · ')}` : ''
+        const blocked = errors.length > 0 || banks.length === 0
+        document.getElementById('runExport').disabled = blocked
+        if (errors.length > 0) {
+          exportError.textContent = `Layout errors: ${errors.join(' · ')}`
+        } else if (banks.length === 0) {
+          exportError.textContent = 'No banks found. Create a bank first.'
+        }
+      }
+
+      async function openExportPage() {
+        launcher.classList.add('hidden')
+        parametersPage.classList.add('hidden')
+        standardFxPage.classList.add('hidden')
+        providerFxPage.classList.add('hidden')
+        bankPage.classList.add('hidden')
+        profilePage.classList.add('hidden')
+        playlistPage.classList.add('hidden')
+        scatterPage.classList.add('hidden')
+        eventPage.classList.add('hidden')
+        exportPage.classList.remove('hidden')
+        const state = await request('exportBanksState')
+        renderExportState(state)
+      }
+
+      function selectedExportBanks() {
+        return Array.from(exportBanks.querySelectorAll('input[data-bank]:checked')).map(
+          (input) => input.dataset.bank,
+        )
+      }
+
       function renderPlaylistState(state) {
         playlistError.textContent = ''
         if (!state || !state.ok) {
@@ -1674,6 +1791,7 @@
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
         profilePage.classList.add('hidden')
+        exportPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         playlistPage.classList.remove('hidden')
@@ -1706,6 +1824,7 @@
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
         profilePage.classList.add('hidden')
+        exportPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.remove('hidden')
@@ -1798,6 +1917,7 @@
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
         profilePage.classList.add('hidden')
+        exportPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         scatterPage.classList.remove('hidden')
@@ -1857,6 +1977,7 @@
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
         profilePage.classList.add('hidden')
+        exportPage.classList.add('hidden')
         launcher.classList.remove('hidden')
       })
       document.getElementById('backFromPlaylist').addEventListener('click', () => {
@@ -1937,6 +2058,7 @@
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
         profilePage.classList.add('hidden')
+        exportPage.classList.add('hidden')
         launcher.classList.remove('hidden')
       })
       document.getElementById('refreshProviderFx').addEventListener('click', openProviderFxPage)
@@ -1957,6 +2079,7 @@
       document.getElementById('backFromBank').addEventListener('click', () => {
         bankPage.classList.add('hidden')
         profilePage.classList.add('hidden')
+        exportPage.classList.add('hidden')
         launcher.classList.remove('hidden')
       })
       document.getElementById('refreshBank').addEventListener('click', openBankPage)
@@ -1979,6 +2102,7 @@
       })
       document.getElementById('backFromProfile').addEventListener('click', () => {
         profilePage.classList.add('hidden')
+        exportPage.classList.add('hidden')
         launcher.classList.remove('hidden')
       })
       document.getElementById('refreshProfile').addEventListener('click', openProfilePage)
@@ -2007,6 +2131,54 @@
           renderProfileState(next)
         } catch (error) {
           profileError.textContent = 'Could not choose a runtime profile: ' + error
+        }
+      })
+      document.getElementById('backFromExport').addEventListener('click', () => {
+        exportPage.classList.add('hidden')
+        launcher.classList.remove('hidden')
+      })
+      document.getElementById('refreshExport').addEventListener('click', openExportPage)
+      document.getElementById('chooseExportDestination').addEventListener('click', async () => {
+        try {
+          const next = await request('chooseExportDestination')
+          if (next && next.ok) {
+            exportDestination.value = next.destination || ''
+            exportError.textContent = ''
+          }
+        } catch (error) {
+          exportError.textContent = 'Could not choose a destination: ' + error
+        }
+      })
+      document.getElementById('runExport').addEventListener('click', async () => {
+        const destination = exportDestination.value.trim()
+        const banks = selectedExportBanks()
+        if (!destination) {
+          exportError.textContent = 'Choose a destination folder.'
+          return
+        }
+        if (banks.length === 0) {
+          exportError.textContent = 'Select at least one bank.'
+          return
+        }
+        exportError.textContent = ''
+        exportStatus.textContent = 'Exporting...'
+        try {
+          const next = await request('runExportBanks', {
+            destination,
+            overwrite: exportOverwrite.checked,
+            banks,
+          })
+          if (next && next.ok) {
+            exportStatus.textContent = next.message || 'Export complete.'
+            exportError.textContent = ''
+          } else {
+            exportStatus.textContent = ''
+            exportError.textContent =
+              next && next.error ? next.error : 'Could not export the selected banks.'
+          }
+        } catch (error) {
+          exportStatus.textContent = ''
+          exportError.textContent = 'Could not export the selected banks: ' + error
         }
       })
       document.getElementById('addStandardFx').addEventListener('click', async () => {
@@ -2084,6 +2256,10 @@
           }
           if (command === 'profile') {
             openProfilePage()
+            return
+          }
+          if (command === 'export') {
+            openExportPage()
             return
           }
           if (command === 'eventProperties') {

@@ -266,6 +266,19 @@ void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
           if (request == "chooseRuntimeProfileFile") {
             return sprout::web_actions::chooseRuntimeProfileFile();
           }
+          if (request == "exportBanksState") {
+            return sprout::web_actions::exportBanksState();
+          }
+          if (request == "chooseExportDestination") {
+            return sprout::web_actions::chooseExportDestination();
+          }
+          if (request == "runExportBanks") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing export payload.");
+            }
+            return sprout::web_actions::runExportBanks(args[1]);
+          }
           if (request == "eventList") {
             return sprout::web_actions::eventListState(track);
           }

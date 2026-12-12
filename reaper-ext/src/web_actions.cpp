@@ -452,23 +452,23 @@ std::vector<parameters::InstanceOption> buildTargets(
     options = parameters::bankInstances(*context.bank);
   }
 
-  const exporter::ValidationTarget target = exporter::currentValidationTarget();
-  options.erase(
-      std::remove_if(options.begin(), options.end(),
-                     [&](const parameters::InstanceOption& option) {
-                       if (option.kind == parameters::InstanceKind::StandardFx) {
-                         return !exporter::standardFxSupported(target,
-                                                               option.fxType);
-                       }
-                       if (option.kind == parameters::InstanceKind::ProviderFx) {
-                         const providers::Provider* provider =
-                             catalog.find(option.providerId);
-                         return provider == nullptr || !provider->platformBinary ||
-                                !exporter::providerSupported(target, *provider);
-                       }
-                       return false;
-                     }),
-      options.end());
+  // Keep unsupported targets in the list so the editor can show why a
+  // processor cannot be exposed instead of silently hiding it.
+  const exporter::ValidationTarget profile =
+      exporter::currentValidationTarget();
+  for (auto& option : options) {
+    if (option.kind == parameters::InstanceKind::StandardFx) {
+      option.supported =
+          exporter::standardFxSupported(profile, option.fxType);
+    } else if (option.kind == parameters::InstanceKind::ProviderFx) {
+      const providers::Provider* provider = catalog.find(option.providerId);
+      option.providerMissing = provider == nullptr;
+      option.providerUnavailable =
+          provider != nullptr && !provider->platformBinary;
+      option.supported = provider != nullptr && provider->platformBinary &&
+                         exporter::providerSupported(profile, *provider);
+    }
+  }
   return options;
 }
 
@@ -539,6 +539,19 @@ choc::value::Value bindingValue(const std::string& id, const std::string& label,
                                 double min, double max, double defaultValue) {
   return choc::value::createObject({}, "id", id, "label", label, "min", min,
                                    "max", max, "default", defaultValue);
+}
+
+std::vector<std::string> standardFxTypeNames() {
+  return {"gain",     "lowpass",   "highpass", "bandpass", "peaking",
+          "lowshelf", "highshelf", "compressor", "delay"};
+}
+
+std::string profileLabel(const exporter::ValidationTarget& profile) {
+  if (!profile.configured) return {};
+  if (profile.loaded && !profile.capabilities.name.empty()) {
+    return profile.capabilities.name;
+  }
+  return "runtime profile";
 }
 
 }  // namespace
@@ -688,18 +701,24 @@ choc::value::Value focusEvent(MediaTrack* track,
   // or clip it above the view (negative TCPY). Scroll by the measured offset so
   // the first child track sits at the top; this also reveals later layers such
   // as the Street Bed.
+  //
+  // CSurf_OnScroll takes 8-pixel vertical steps, not pixels: the host adds
+  // ydir * 8 to the view offset. Passing the TCP offset directly overshoots by
+  // 8x, which is what made the view bounce between edges instead of settling.
   if (CSurf_OnScroll != nullptr && scrollTarget != nullptr) {
-    for (int attempt = 0; attempt < 3; attempt += 1) {
+    constexpr int kStepPixels = 8;
+    for (int attempt = 0; attempt < 4; attempt += 1) {
       const int y = static_cast<int>(
           GetMediaTrackInfo_Value(scrollTarget, "I_TCPY"));
-      if (y == 0) break;
-      CSurf_OnScroll(0, y);
+      if (std::abs(y) < kStepPixels / 2) break;
+      // Round to the nearest step so the last move does not give the offset
+      // back on the following pass.
+      const int steps = y >= 0 ? (y + kStepPixels / 2) / kStepPixels
+                               : (y - kStepPixels / 2) / kStepPixels;
+      CSurf_OnScroll(0, steps);
       const int after = static_cast<int>(
           GetMediaTrackInfo_Value(scrollTarget, "I_TCPY"));
-      if (after != 0 && std::abs(after) > std::abs(y)) {
-        // This host uses the opposite vertical sign; undo and go the other way.
-        CSurf_OnScroll(0, -2 * y);
-      }
+      if (after == y) break;  // Clamped against the top or bottom edge.
     }
   }
 
@@ -760,14 +779,19 @@ choc::value::Value focusLayer(MediaTrack* track,
 
 choc::value::Value showAllEvents(MediaTrack* track) {
   restoreFocusStates();
-  // Leaving focus mode always exposes every strip and expands every folder.
+  // Leaving focus mode always exposes every strip and expands every folder, so
+  // each event is reachable in the track panel instead of staying hidden inside
+  // a bank/event folder that was collapsed when focus mode began.
   const int count = CountTracks(nullptr);
   for (int index = 0; index < count; index += 1) {
     MediaTrack* candidate = GetTrack(nullptr, index);
     if (candidate == nullptr) continue;
     setShowInMixer(candidate, true);
     SetMediaTrackInfo_Value(candidate, "B_SHOWINMIXER", 1.0);
-    if (isFolderTrack(index)) setMixerCollapsed(candidate, false);
+    if (isFolderTrack(index)) {
+      setCompact(index, 0);
+      setMixerCollapsed(candidate, false);
+    }
   }
   if (TrackList_AdjustWindows != nullptr) TrackList_AdjustWindows(true);
   g_focusActive = false;
@@ -805,9 +829,22 @@ choc::value::Value parametersState(MediaTrack* track) {
       }
     }
 
+    const std::string label =
+        target.supported ? target.label : target.label + " [not in target]";
     targetArray.addArrayElement(choc::value::createObject(
-        {}, "index", static_cast<int>(index), "label", target.label,
+        {}, "index", static_cast<int>(index), "label", label,
+        "supported", target.supported, "scope", target.scope,
+        "groupId", target.groupId, "fxId", target.fxId,
         "bindings", std::move(bindings)));
+  }
+
+  const exporter::ValidationTarget profile =
+      exporter::currentValidationTarget();
+  auto typeArray = choc::value::createEmptyArray();
+  for (const auto& type : standardFxTypeNames()) {
+    typeArray.addArrayElement(choc::value::createObject(
+        {}, "type", type, "label", type, "supported",
+        exporter::standardFxSupported(profile, type)));
   }
 
   std::vector<metadata::ParameterSpec> parameters;
@@ -834,8 +871,9 @@ choc::value::Value parametersState(MediaTrack* track) {
   }
 
   return choc::value::createObject(
-      {}, "ok", true, "context", contextLabel(context), "targets",
-      std::move(targetArray), "parameters", std::move(parameterArray));
+      {}, "ok", true, "context", contextLabel(context), "profile",
+      profileLabel(profile), "targets", std::move(targetArray), "fxTypes",
+      std::move(typeArray), "parameters", std::move(parameterArray));
 }
 
 choc::value::Value standardFxState(MediaTrack* track) {
@@ -854,15 +892,17 @@ choc::value::Value standardFxState(MediaTrack* track) {
     return errorState(issues.empty() ? "Existing standard FX chain is invalid."
                                      : issues.front().message);
   }
-
-  static const std::vector<std::string> kTypes = {
-      "gain",     "lowpass",   "highpass", "bandpass", "peaking",
-      "lowshelf", "highshelf", "compressor", "delay"};
+  const exporter::ValidationTarget profile =
+      exporter::currentValidationTarget();
   auto typeArray = choc::value::createEmptyArray();
-  for (const auto& type : kTypes) {
-    typeArray.addArrayElement(choc::value::createObject({}, "type", type,
-                                                        "label", type));
+  for (const auto& type : standardFxTypeNames()) {
+    typeArray.addArrayElement(choc::value::createObject(
+        {}, "type", type, "label", type, "supported",
+        exporter::standardFxSupported(profile, type)));
   }
+
+  const std::string ownerGroupId =
+      context.group != nullptr ? context.group->id : "master";
 
   auto fxArray = choc::value::createEmptyArray();
   for (const auto& processor : chain) {
@@ -881,12 +921,15 @@ choc::value::Value standardFxState(MediaTrack* track) {
     }
     fxArray.addArrayElement(choc::value::createObject(
         {}, "id", processor.id, "type", processor.type, "bypass",
-        processor.bypass, "params", std::move(parameterArray)));
+        processor.bypass, "supported",
+        exporter::standardFxSupported(profile, processor.type), "groupId",
+        ownerGroupId, "params", std::move(parameterArray)));
   }
 
-  return choc::value::createObject({}, "ok", true, "context",
-                                   contextLabel(context), "types",
-                                   std::move(typeArray), "fx", std::move(fxArray));
+  return choc::value::createObject(
+      {}, "ok", true, "context", contextLabel(context), "profile",
+      profileLabel(profile), "types", std::move(typeArray), "fx",
+      std::move(fxArray));
 }
 
 choc::value::Value eventState(MediaTrack* track) {
@@ -1167,6 +1210,9 @@ choc::value::Value addParameter(MediaTrack* track,
     return errorState("Unknown target.");
   }
   const auto& target = targets[static_cast<std::size_t>(targetIndex)];
+  if (!target.supported) {
+    return errorState("That target is not in the selected runtime profile.");
+  }
 
   std::string name = payload["name"].getWithDefault<std::string>("");
   const double min = payload["min"].getWithDefault<double>(0);
@@ -1262,6 +1308,9 @@ choc::value::Value updateParameter(MediaTrack* track,
     return errorState("Unknown target.");
   }
   const auto& target = targets[static_cast<std::size_t>(targetIndex)];
+  if (!target.supported) {
+    return errorState("That target is not in the selected runtime profile.");
+  }
 
   const std::string name = payload["name"].getWithDefault<std::string>("");
   const double min = payload["min"].getWithDefault<double>(0);
@@ -1360,6 +1409,12 @@ choc::value::Value addStandardFx(MediaTrack* track,
   if (!metadata::isKnownFxType(type)) {
     return errorState("Unknown standard FX type.");
   }
+  const exporter::ValidationTarget profile =
+      exporter::currentValidationTarget();
+  if (!exporter::standardFxSupported(profile, type)) {
+    return errorState("Standard FX \"" + type +
+                      "\" is not in the selected runtime profile.");
+  }
 
   std::vector<metadata::FxSpec> fx;
   std::vector<metadata::Issue> issues;
@@ -1379,8 +1434,11 @@ choc::value::Value addStandardFx(MediaTrack* track,
     processor.params[property.name] = property.defaultValue;
   }
   fx.push_back(std::move(processor));
-  setTrackString(context.host, metadata::kFxKey,
-                 metadata::serialiseFxChain(fx));
+  const std::string updated = metadata::serialiseFxChain(fx);
+  setTrackString(context.host, metadata::kFxKey, updated);
+  if (trackString(context.host, metadata::kFxKey) != updated) {
+    return errorState("Could not save the standard FX on this track.");
+  }
   return standardFxState(track);
 }
 

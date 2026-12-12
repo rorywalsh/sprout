@@ -31,6 +31,8 @@ struct InstanceOption {
   std::string fxType;
   bool providerMissing = false;
   bool providerUnavailable = false;
+  /** False when the selected runtime profile does not declare this target. */
+  bool supported = true;
 };
 
 /** One core or standard-FX property that a parameter can drive. */

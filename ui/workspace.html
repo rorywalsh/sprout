@@ -408,6 +408,7 @@
 
       <div class="panel">
         <h2>Add parameter</h2>
+        <div id="parametersStatus" class="hint"></div>
         <div class="form-grid">
           <label>Target<select id="parameterTarget"></select></label>
           <label>Binding<select id="parameterBinding"></select></label>
@@ -673,6 +674,7 @@
       const parametersEmpty = document.getElementById('parametersEmpty')
       const parametersContext = document.getElementById('parametersContext')
       const parametersError = document.getElementById('parametersError')
+      const parametersStatus = document.getElementById('parametersStatus')
       const targetSelect = document.getElementById('parameterTarget')
       const bindingSelect = document.getElementById('parameterBinding')
       const nameInput = document.getElementById('parameterName')
@@ -925,6 +927,53 @@
         }
       }
 
+      function populateStandardFxTypes(select, types) {
+        if (!select) return
+        const previous = select.value
+        select.replaceChildren()
+        let fallback = ''
+        for (const type of types || []) {
+          const option = document.createElement('option')
+          option.value = type.type || type
+          option.textContent =
+            (type.label || type.type || type) + (type.supported === false ? ' [not in target]' : '')
+          option.disabled = type.supported === false
+          if (!option.disabled && !fallback) fallback = option.value
+          select.appendChild(option)
+        }
+        select.value = previous
+        if (!select.selectedOptions.length || select.selectedOptions[0].disabled) {
+          select.value = fallback
+        }
+      }
+
+      async function exposeStandardFx(processor) {
+        await openParametersPage()
+        const state = currentState
+        if (!state || !state.ok) return
+        const targets = state.targets || []
+        const index = targets.findIndex(
+          (target) =>
+            target.fxId === processor.id &&
+            (target.groupId || 'master') === (processor.groupId || 'master'),
+        )
+        if (index < 0 || targets[index].supported === false) {
+          parametersError.textContent =
+            'That FX is not in the selected runtime profile, so it has no runtime target.'
+          return
+        }
+        targetSelect.value = String(index)
+        populateBindings()
+        const binding = currentBindings[Number(bindingSelect.value)]
+        if (!nameInput.value && binding) {
+          const suggestion = `${processor.type || 'fx'}_${binding.id || binding.label || 'param'}`
+          nameInput.value = suggestion.replace(/[^A-Za-z0-9_]/g, '_')
+        }
+        window.focus()
+        nameInput.focus()
+        nameInput.select()
+      }
+
       function beginEdit(parameter) {
         editingId = parameter.id
         if (parameter.targetIndex >= 0) {
@@ -945,6 +994,7 @@
 
       function renderParameterState(state) {
         currentState = state
+        parametersStatus.textContent = ''
         parametersError.textContent = ''
         if (!state || !state.ok) {
           parametersContext.textContent = 'No editable context.'
@@ -957,7 +1007,9 @@
           return
         }
 
-        parametersContext.textContent = state.context || ''
+        parametersContext.textContent =
+          (state.context || '') +
+          (state.profile ? ` · runtime profile: ${state.profile}` : '')
         parametersList.replaceChildren()
         const parameters = state.parameters || []
         parametersEmpty.style.display = parameters.length === 0 ? '' : 'none'
@@ -988,12 +1040,22 @@
         }
 
         targetSelect.replaceChildren()
+        let fallbackTarget = ''
         ;(state.targets || []).forEach((target, index) => {
           const option = document.createElement('option')
           option.value = String(index)
           option.textContent = target.label
+          option.disabled = target.supported === false
+          if (!option.disabled && !fallbackTarget) fallbackTarget = option.value
           targetSelect.appendChild(option)
         })
+        if (
+          targetSelect.selectedOptions.length === 0 ||
+          targetSelect.selectedOptions[0].disabled
+        ) {
+          targetSelect.value = fallbackTarget
+        }
+        if (state.fxTypes) populateStandardFxTypes(standardFxType, state.fxTypes)
         if (editingId === null) {
           populateBindings()
         }
@@ -1021,16 +1083,22 @@
           return
         }
 
-        standardFxContext.textContent = state.context || ''
+        standardFxContext.textContent =
+          (state.context || '') +
+          (state.profile ? ` · runtime profile: ${state.profile}` : '')
         standardFxList.replaceChildren()
         const processors = state.fx || []
         standardFxEmpty.style.display = processors.length === 0 ? '' : 'none'
+        if (state.types) populateStandardFxTypes(standardFxAddType, state.types)
         for (const processor of processors) {
           const row = document.createElement('div')
           row.className = 'row'
           const heading = document.createElement('div')
           const strong = document.createElement('strong')
-          strong.textContent = processor.type
+          strong.textContent =
+            processor.supported === false
+              ? processor.type + ' [not in target]'
+              : processor.type
           const sub = document.createElement('span')
           sub.textContent = processor.id
           heading.append(strong, sub)
@@ -1091,7 +1159,16 @@
             }
           })
 
-          actions.append(save, remove)
+          const expose = document.createElement('button')
+          expose.className = 'secondary'
+          expose.textContent = 'Expose parameter'
+          expose.disabled = processor.supported === false
+          if (processor.supported === false) {
+            expose.title = 'This FX type is not in the selected runtime profile.'
+          }
+          expose.addEventListener('click', () => exposeStandardFx(processor))
+
+          actions.append(save, expose, remove)
           row.append(heading, fields, actions)
           standardFxList.appendChild(row)
         }
@@ -1299,13 +1376,41 @@
       bindingSelect.addEventListener('change', applyBindingDefaults)
 
       document.getElementById('createStandardFx').addEventListener('click', async () => {
-        const result = await request('addStandardFx', { type: standardFxType.value })
-        if (result && result.ok) {
-          const next = await request('parametersState')
-          renderParameterState(next)
-        } else {
-          parametersError.textContent =
-            result && result.error ? result.error : 'Could not create standard FX.'
+        try {
+          const result = await request('addStandardFx', { type: standardFxType.value })
+          if (result && result.ok) {
+            const createdFx = result.fx || []
+            const created = createdFx.length ? createdFx[createdFx.length - 1] : null
+            const next = await request('parametersState')
+            renderParameterState(next)
+            const targetIndex = created
+              ? (next.targets || []).findIndex(
+                  (target) =>
+                    target.fxId === created.id &&
+                    (target.groupId || 'master') === (created.groupId || 'master'),
+                )
+              : -1
+            if (targetIndex >= 0) {
+              targetSelect.value = String(targetIndex)
+              populateBindings()
+              const binding = currentBindings[Number(bindingSelect.value)]
+              if (!nameInput.value && binding) {
+                const suggestion = `${created.type}_${binding.id || binding.label || 'param'}`
+                nameInput.value = suggestion.replace(/[^A-Za-z0-9_]/g, '_')
+              }
+              window.focus()
+              nameInput.focus()
+              nameInput.select()
+            }
+            parametersStatus.textContent = created
+              ? `Created ${created.type} (${created.id.slice(0, 8)}). The FX target is selected below — choose a property and public name, then Add parameter.`
+              : 'Standard FX created. Select its target below, then Add parameter.'
+          } else {
+            parametersError.textContent =
+              result && result.error ? result.error : 'Could not create standard FX.'
+          }
+        } catch (error) {
+          parametersError.textContent = 'Could not create standard FX: ' + error
         }
       })
 
@@ -1392,13 +1497,22 @@
       })
       document.getElementById('refreshStandardFx').addEventListener('click', openStandardFxPage)
       document.getElementById('addStandardFx').addEventListener('click', async () => {
-        const next = await request('addStandardFx', {
-          type: standardFxAddType.value,
-        })
-        if (next && next.ok) renderStandardFxState(next)
-        else {
-          standardFxError.textContent =
-            next && next.error ? next.error : 'Could not add standard FX.'
+        try {
+          const next = await request('addStandardFx', {
+            type: standardFxAddType.value,
+          })
+          if (next && next.ok) {
+            renderStandardFxState(next)
+            const last = standardFxList.lastElementChild
+            if (last) last.scrollIntoView({ block: 'nearest' })
+            standardFxError.textContent =
+              'Added ' + (standardFxAddType.value || 'processor') + '.'
+          } else {
+            standardFxError.textContent =
+              next && next.error ? next.error : 'Could not add standard FX.'
+          }
+        } catch (error) {
+          standardFxError.textContent = 'Could not add standard FX: ' + error
         }
       })
       document.getElementById('refreshParameters').addEventListener('click', openParametersPage)
@@ -1407,26 +1521,33 @@
         parametersError.textContent = ''
       })
       document.getElementById('addParameter').addEventListener('click', async () => {
-        const payload = {
-          target: Number(targetSelect.value),
-          binding: Number(bindingSelect.value),
-          name: nameInput.value.trim(),
-          min: Number(minInput.value),
-          max: Number(maxInput.value),
-          default: Number(defaultInput.value),
-        }
-        if (editingId !== null) payload.id = editingId
-        const next = await request(editingId !== null ? 'updateParameter' : 'addParameter', payload)
-        if (next && next.ok) {
-          resetForm()
-          renderParameterState(next)
-        } else {
-          parametersError.textContent =
-            next && next.error
-              ? next.error
-              : editingId !== null
-                ? 'Could not update parameter.'
-                : 'Could not add parameter.'
+        try {
+          const payload = {
+            target: Number(targetSelect.value),
+            binding: Number(bindingSelect.value),
+            name: nameInput.value.trim(),
+            min: Number(minInput.value),
+            max: Number(maxInput.value),
+            default: Number(defaultInput.value),
+          }
+          if (editingId !== null) payload.id = editingId
+          const next = await request(
+            editingId !== null ? 'updateParameter' : 'addParameter',
+            payload,
+          )
+          if (next && next.ok) {
+            resetForm()
+            renderParameterState(next)
+          } else {
+            parametersError.textContent =
+              next && next.error
+                ? next.error
+                : editingId !== null
+                  ? 'Could not update parameter.'
+                  : 'Could not add parameter.'
+          }
+        } catch (error) {
+          parametersError.textContent = 'Could not add parameter: ' + error
         }
       })
 

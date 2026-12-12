@@ -37,8 +37,8 @@ void addStandardFx(std::vector<InstanceOption>& options,
     option.groupId = groupId;
     option.fxId = processor.id;
     option.fxType = processor.type;
-    option.label = "FX \"" + processor.id + "\" (" + processor.type + ") on " +
-                   owner;
+    option.label = "FX " + processor.type + " (" + processor.id.substr(0, 8) +
+                   ") on " + owner;
     options.push_back(std::move(option));
   }
 }

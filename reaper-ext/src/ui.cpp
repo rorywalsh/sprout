@@ -11,6 +11,8 @@
 #include "workspace_assets.h"
 
 #ifdef __APPLE__
+#import <Cocoa/Cocoa.h>
+#import <objc/runtime.h>
 #include "swell-dlggen.h"
 #endif
 
@@ -25,6 +27,14 @@ constexpr UINT_PTR kSelectionTimer = 1;
 constexpr UINT_PTR kResizeTimer = 2;
 MediaTrack* g_lastTrack = nullptr;
 bool g_webviewReady = false;
+
+#ifdef __APPLE__
+id g_clickMonitor = nil;
+bool g_webviewHasFocus = false;
+NSView* g_webviewFocusView = nil;
+bool g_sendEventSwizzled = false;
+void (*g_originalSendEvent)(id, SEL, NSEvent*) = nullptr;
+#endif
 
 #ifdef __APPLE__
 constexpr int kBrowserDialogId = 1001;
@@ -66,6 +76,136 @@ void resizeWorkspace(HWND window) {
                  area.bottom - area.top, SWP_NOZORDER | SWP_NOACTIVATE);
   }
 }
+
+// Give the embedded webview keyboard focus. A docked SWELL dialog can otherwise
+// keep first-responder status, so clicking a text field never lets the user
+// type into it.
+void focusWorkspace() {
+  if (g_webview) {
+    auto* child = static_cast<HWND>(g_webview->getViewHandle());
+    if (child != nullptr) {
+      if (GetFocus() != child) SetFocus(child);
+      return;
+    }
+  }
+  if (g_window != nullptr && GetFocus() != g_window) SetFocus(g_window);
+}
+
+#ifdef __APPLE__
+// SWELL's application `sendEvent:` sends key-downs into REAPER and can return
+// before Cocoa's local monitors run. Intercept at that level: while the last
+// click was inside the webview, hand typing to WebKit directly.
+void sproutSendEvent(id self, SEL command, NSEvent* event) {
+  if (g_webviewHasFocus && g_webviewFocusView != nil && g_webview != nullptr &&
+      [event type] == NSEventTypeKeyDown) {
+    NSView* view = static_cast<NSView*>(g_webview->getViewHandle());
+    NSWindow* window = [view window];
+    if (window != nil && [window isKeyWindow]) {
+      const NSEventModifierFlags flags =
+          [event modifierFlags] & NSEventModifierFlagDeviceIndependentFlagsMask;
+      bool forward = true;
+      if ((flags & NSEventModifierFlagCommand) != 0) {
+        // Keep A/C/X/V/Z/Y for the webview; let other Command shortcuts go to
+        // REAPER.
+        const unsigned short code = [event keyCode];
+        forward = code == 0 || code == 6 || code == 7 || code == 8 ||
+                  code == 9 || code == 16;
+      }
+      if (forward) {
+        [g_webviewFocusView keyDown:event];
+        return;
+      }
+    }
+  }
+  if (g_originalSendEvent != nullptr) {
+    g_originalSendEvent(self, command, event);
+  }
+}
+
+void installSendEventSwizzle() {
+  if (g_sendEventSwizzled) return;
+  Method method = class_getInstanceMethod([NSApp class], @selector(sendEvent:));
+  if (method == nullptr) return;
+  g_originalSendEvent = reinterpret_cast<void (*)(id, SEL, NSEvent*)>(
+      method_getImplementation(method));
+  method_setImplementation(method, reinterpret_cast<IMP>(sproutSendEvent));
+  g_sendEventSwizzled = true;
+}
+
+void removeSendEventSwizzle() {
+  if (!g_sendEventSwizzled) return;
+  Method method = class_getInstanceMethod([NSApp class], @selector(sendEvent:));
+  if (method != nullptr && g_originalSendEvent != nullptr) {
+    method_setImplementation(method,
+                             reinterpret_cast<IMP>(g_originalSendEvent));
+  }
+  g_sendEventSwizzled = false;
+  g_originalSendEvent = nullptr;
+}
+
+// WKWebView is a plain NSView inside a docked SWELL window, so clicking a text
+// field does not automatically move first-responder status to it. Intercept the
+// mouse-down before WebKit handles it and make the webview (or its text-input
+// subview) the key window's first responder; WebKit then focuses the clicked
+// input normally.
+void installWebFocusMonitor() {
+  if (g_clickMonitor == nil) {
+    g_clickMonitor =
+        [[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown
+                                               handler:^NSEvent*(NSEvent* event) {
+          bool inside = false;
+          if (g_webview) {
+            NSView* view = static_cast<NSView*>(g_webview->getViewHandle());
+            NSWindow* window = [view window];
+            NSView* content = [window contentView];
+            if (view != nil && window != nil && content != nil &&
+                [event window] == window) {
+              NSPoint point =
+                  [content convertPoint:[event locationInWindow] fromView:nil];
+              NSView* hit = [content hitTest:point];
+              if (hit != nil && (hit == view || [hit isDescendantOf:view])) {
+                inside = true;
+                if (![window isKeyWindow]) [window makeKeyWindow];
+                // Give first-responder status to the deepest view under the
+                // click (WebKit's content view). That is the view that
+                // implements text input, so keystrokes are handled by WebKit.
+                NSView* focusView = hit;
+                while (focusView != nil && focusView != view &&
+                       ![focusView acceptsFirstResponder]) {
+                  focusView = [focusView superview];
+                }
+                if (focusView == nil || ![focusView acceptsFirstResponder]) {
+                  focusView = view;
+                }
+                if (g_webviewFocusView != focusView) {
+                  [g_webviewFocusView release];
+                  g_webviewFocusView = [focusView retain];
+                }
+                [window makeFirstResponder:focusView];
+              }
+            }
+          }
+          // A click outside the webview hands keyboard focus back to REAPER.
+          g_webviewHasFocus = inside;
+          return event;
+        }] retain];
+  }
+
+  installSendEventSwizzle();
+}
+
+void removeWebFocusMonitor() {
+  if (g_clickMonitor != nil) {
+    [NSEvent removeMonitor:g_clickMonitor];
+    [g_clickMonitor release];
+    g_clickMonitor = nil;
+  }
+  removeSendEventSwizzle();
+  g_webviewHasFocus = false;
+  [g_webviewFocusView release];
+  g_webviewFocusView = nil;
+}
+#endif
 
 void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
   g_workspaceDispatch = dispatch;
@@ -211,6 +351,9 @@ void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
     showPage(webview, g_pendingPage);
   };
   g_webview = std::make_unique<choc::ui::WebView>(options);
+#ifdef __APPLE__
+  installWebFocusMonitor();
+#endif
 }
 
 void paint(HWND window) {
@@ -241,6 +384,9 @@ SPROUT_WINDOW_PROC browserProc(HWND window, UINT message, WPARAM wParam, LPARAM 
     case WM_SIZE:
       resizeWorkspace(window);
       return 0;
+    case WM_SETFOCUS:
+      focusWorkspace();
+      return 0;
     case WM_TIMER:
       if (wParam == kSelectionTimer && g_webviewReady && g_webview) {
         MediaTrack* track = sprout::inspector::activeTrack();
@@ -262,6 +408,9 @@ SPROUT_WINDOW_PROC browserProc(HWND window, UINT message, WPARAM wParam, LPARAM 
       KillTimer(window, kResizeTimer);
       g_webviewReady = false;
       g_webview.reset();
+#ifdef __APPLE__
+      removeWebFocusMonitor();
+#endif
       return 0;
     default:
       return DefWindowProc(window, message, wParam, lParam);
@@ -341,7 +490,7 @@ SproutShowResult sproutShowBrowser(const SproutUiHost& host,
     if (host.dockWindowActivate != nullptr) host.dockWindowActivate(g_window);
     resizeWorkspace(g_window);
     SetTimer(g_window, kResizeTimer, 50, nullptr);
-    SetFocus(g_window);
+    focusWorkspace();
     logWindow(host, "docked (DockWindowAddEx)");
     return SproutShowResult::DockedWithEx;
   }
@@ -352,7 +501,7 @@ SproutShowResult sproutShowBrowser(const SproutUiHost& host,
     if (host.dockWindowActivate != nullptr) host.dockWindowActivate(g_window);
     resizeWorkspace(g_window);
     SetTimer(g_window, kResizeTimer, 50, nullptr);
-    SetFocus(g_window);
+    focusWorkspace();
     logWindow(host, "docked (DockWindowAdd)");
     return SproutShowResult::DockedWithLegacy;
   }

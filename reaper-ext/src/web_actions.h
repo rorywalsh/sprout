@@ -19,6 +19,15 @@ choc::value::Value bankState(MediaTrack* track);
 choc::value::Value updateBank(MediaTrack* track,
                               const choc::value::ValueView& payload);
 
+/** Installed runtime profiles and the current capability selection. */
+choc::value::Value runtimeProfileState();
+
+/** Select None, an installed profile, or a file path. */
+choc::value::Value selectRuntimeProfile(const choc::value::ValueView& payload);
+
+/** Prompt for a capability JSON file and select it. */
+choc::value::Value chooseRuntimeProfileFile();
+
 /** All events in the current project, grouped by bank, plus the active event. */
 choc::value::Value eventListState(MediaTrack* track);
 

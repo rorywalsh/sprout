@@ -657,6 +657,61 @@ std::vector<RuntimeProfileEntry> discoverRuntimeProfiles() {
   return entries;
 }
 
+bool runtimeProfileFromEnvironment() {
+  for (const char* name : {"SPROUT_RUNTIME_PROFILE", "SPROUT_VALIDATION_TARGET",
+                           "SPROUT_TARGET_CAPABILITIES"}) {
+    const char* environment = std::getenv(name);
+    if (environment != nullptr && environment[0] != '\0') return true;
+  }
+  return false;
+}
+
+bool setRuntimeProfilePath(const std::string& path, std::string& error) {
+  error.clear();
+  if (path.empty()) {
+    for (const std::filesystem::path& config :
+         {runtimeProfileConfigPath(), legacyProfileConfigPath(),
+          olderProfileConfigPath()}) {
+      if (config.empty()) continue;
+      std::error_code code;
+      std::filesystem::remove(config, code);
+    }
+    return true;
+  }
+
+  std::vector<std::string> tried;
+  const std::filesystem::path resolved = resolveUserPath(path, &tried);
+  std::error_code code;
+  if (!std::filesystem::is_regular_file(resolved, code)) {
+    error = "Runtime profile not found: " + resolved.string();
+    return false;
+  }
+  providers::Capabilities capabilities;
+  std::string loadError;
+  if (!providers::loadCapabilitiesFile(resolved, capabilities, loadError)) {
+    error = "Invalid runtime profile: " + loadError;
+    return false;
+  }
+
+  const std::filesystem::path config = runtimeProfileConfigPath();
+  if (config.empty()) {
+    error = "No per-user Sprout directory for the runtime profile.";
+    return false;
+  }
+  std::filesystem::create_directories(config.parent_path(), code);
+  std::ofstream stream(config, std::ios::trunc);
+  if (!stream) {
+    error = "Could not write " + config.string();
+    return false;
+  }
+  stream << resolved.string() << '\n';
+  if (!stream) {
+    error = "Failed while writing " + config.string();
+    return false;
+  }
+  return true;
+}
+
 bool standardFxSupported(const ValidationTarget& target,
                          const std::string& type) {
   if (!target.configured || !target.loaded) return true;

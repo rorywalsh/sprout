@@ -253,6 +253,19 @@ void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
             }
             return sprout::web_actions::updateBank(track, args[1]);
           }
+          if (request == "runtimeProfileState") {
+            return sprout::web_actions::runtimeProfileState();
+          }
+          if (request == "selectRuntimeProfile") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing profile payload.");
+            }
+            return sprout::web_actions::selectRuntimeProfile(args[1]);
+          }
+          if (request == "chooseRuntimeProfileFile") {
+            return sprout::web_actions::chooseRuntimeProfileFile();
+          }
           if (request == "eventList") {
             return sprout::web_actions::eventListState(track);
           }

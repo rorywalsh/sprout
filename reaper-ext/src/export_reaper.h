@@ -64,6 +64,15 @@ std::string runtimeProfilesDirectory();
 /** Scan the runtime-profiles folder; invalid JSON is listed with its error. */
 std::vector<RuntimeProfileEntry> discoverRuntimeProfiles();
 
+/** True when the selected profile comes from a SPROUT_* environment variable. */
+bool runtimeProfileFromEnvironment();
+
+/**
+ * Persist or clear the selected runtime profile path. An empty path clears all
+ * configuration files; a non-empty path must point at a valid capability JSON.
+ */
+bool setRuntimeProfilePath(const std::string& path, std::string& error);
+
 /** True unless a loaded profile explicitly omits the standard FX type. */
 bool standardFxSupported(const ValidationTarget& target, const std::string& type);
 

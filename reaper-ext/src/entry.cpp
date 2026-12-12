@@ -375,6 +375,14 @@ int commandHook(int command, int flag) {
   }
 
   if (command == g_target_capabilities_command) {
+    switch (sproutShowBrowser(g_host, dispatchWorkspaceCommand, "profile")) {
+      case SproutShowResult::DockedWithEx:
+      case SproutShowResult::DockedWithLegacy:
+        logLine("Sprout: runtime profile opened in the workspace.\n");
+        return 1;
+      default:
+        break;
+    }
     const sprout::exporter::ExportResult result =
         sprout::exporter::setTargetCapabilitiesInteractive();
     logLine((result.message + "\n").c_str());

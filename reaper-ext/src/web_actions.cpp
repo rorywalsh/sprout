@@ -568,6 +568,24 @@ std::string trimmed(const std::string& value) {
   return value.substr(first, last - first + 1);
 }
 
+choc::value::Value stringArray(const std::vector<std::string>& values) {
+  auto array = choc::value::createEmptyArray();
+  for (const auto& value : values) {
+    array.addArrayElement(choc::value::Value(value));
+  }
+  return array;
+}
+
+choc::value::Value capabilityProviders(
+    const std::vector<providers::CapabilityProvider>& values) {
+  auto array = choc::value::createEmptyArray();
+  for (const auto& value : values) {
+    array.addArrayElement(choc::value::createObject(
+        {}, "id", value.id, "version", value.version, "hash", value.hash));
+  }
+  return array;
+}
+
 std::string profileLabel(const exporter::ValidationTarget& profile) {
   if (!profile.configured) return {};
   if (profile.loaded && !profile.capabilities.name.empty()) {
@@ -1275,6 +1293,95 @@ choc::value::Value updateBank(MediaTrack* track,
     return errorState("Could not save the bank properties.");
   }
   return bankState(track);
+}
+
+choc::value::Value runtimeProfileState() {
+  const exporter::ValidationTarget current =
+      exporter::currentValidationTarget();
+  const std::vector<exporter::RuntimeProfileEntry> entries =
+      exporter::discoverRuntimeProfiles();
+
+  auto profiles = choc::value::createEmptyArray();
+  for (const auto& entry : entries) {
+    providers::Capabilities capabilities;
+    std::string error;
+    const bool loaded =
+        entry.valid &&
+        providers::loadCapabilitiesFile(entry.path, capabilities, error);
+    profiles.addArrayElement(choc::value::createObject(
+        {}, "path", entry.path, "name", entry.name, "kind", entry.kind,
+        "valid", entry.valid, "error", entry.error, "loaded", loaded, "codecs",
+        stringArray(capabilities.codecs), "standardFx",
+        stringArray(capabilities.standardFx), "providers",
+        capabilityProviders(capabilities.providers)));
+  }
+
+  const bool fromEnvironment = exporter::runtimeProfileFromEnvironment();
+  const std::string source =
+      fromEnvironment ? "environment"
+                      : (current.configured ? "file" : "none");
+  const std::string currentName =
+      current.loaded && !current.capabilities.name.empty()
+          ? current.capabilities.name
+          : current.path;
+
+  return choc::value::createObject(
+      {}, "ok", true, "directory", exporter::runtimeProfilesDirectory(),
+      "currentPath", current.path, "currentName", currentName, "source",
+      source, "loaded", current.loaded, "error", current.error, "codecs",
+      stringArray(current.capabilities.codecs), "standardFx",
+      stringArray(current.capabilities.standardFx), "providers",
+      capabilityProviders(current.capabilities.providers), "profiles",
+      std::move(profiles));
+}
+
+choc::value::Value selectRuntimeProfile(
+    const choc::value::ValueView& payload) {
+  if (!payload.isObject()) return errorState("Invalid profile payload.");
+  const bool none = payload["none"].getWithDefault<bool>(false);
+  const std::string path = payload["path"].getWithDefault<std::string>("");
+  if (!none && path.empty()) return errorState("Choose a runtime profile.");
+
+  std::string error;
+  if (!exporter::setRuntimeProfilePath(none ? "" : path, error)) {
+    return errorState(error);
+  }
+  return runtimeProfileState();
+}
+
+choc::value::Value chooseRuntimeProfileFile() {
+  const exporter::ValidationTarget current =
+      exporter::currentValidationTarget();
+  std::string chosen;
+  if (SproutGetUserFileName != nullptr) {
+    char buffer[4096] = {};
+    std::snprintf(buffer, sizeof(buffer), "%s", current.path.c_str());
+    if (!SproutGetUserFileName(1, "Sprout: Runtime profile",
+                               current.path.c_str(),
+                               "JSON files|*.json|All files|*.*", buffer,
+                               static_cast<int>(sizeof(buffer)))) {
+      return runtimeProfileState();
+    }
+    chosen = buffer;
+  } else {
+    if (GetUserInputs == nullptr) {
+      return errorState("This REAPER build has no file picker.");
+    }
+    char buffer[2048] = {};
+    std::snprintf(buffer, sizeof(buffer), "%s", current.path.c_str());
+    if (!GetUserInputs("Sprout: Runtime profile", 1,
+                       "Capabilities JSON path (empty clears)", buffer,
+                       static_cast<int>(sizeof(buffer)))) {
+      return runtimeProfileState();
+    }
+    chosen = buffer;
+  }
+
+  std::string error;
+  if (!exporter::setRuntimeProfilePath(chosen, error)) {
+    return errorState(error);
+  }
+  return runtimeProfileState();
 }
 
 choc::value::Value eventState(MediaTrack* track) {

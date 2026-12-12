@@ -532,6 +532,36 @@
       </div>
     </div>
 
+    <div id="profilePage" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1>Runtime Profile</h1>
+          <div id="profileContext" class="context">No profile selected.</div>
+        </div>
+        <button id="backFromProfile" class="secondary">Back</button>
+      </div>
+
+      <div class="panel">
+        <div class="form-grid">
+          <label>Profile<select id="profileSelect"></select></label>
+        </div>
+        <div id="profileSummary" class="hint"></div>
+        <div id="profilePeek" class="context"></div>
+        <div id="profileError" class="error"></div>
+        <div id="profileStatus" class="hint"></div>
+        <div class="actions">
+          <button id="applyProfile">Apply</button>
+          <button id="chooseProfileFile" class="secondary">Choose file...</button>
+          <button id="refreshProfile" class="secondary">Refresh</button>
+        </div>
+        <div class="hint">
+          Profiles live in the per-user <code>runtime-profiles</code> folder. Environment variables
+          (<code>SPROUT_RUNTIME_PROFILE</code>, <code>SPROUT_VALIDATION_TARGET</code>,
+          <code>SPROUT_TARGET_CAPABILITIES</code>) override this selection.
+        </div>
+      </div>
+    </div>
+
     <div id="playlistPage" class="hidden">
       <div class="page-header">
         <div>
@@ -749,6 +779,13 @@
       const bankId = document.getElementById('bankId')
       const bankError = document.getElementById('bankError')
       const bankStatus = document.getElementById('bankStatus')
+      const profilePage = document.getElementById('profilePage')
+      const profileContext = document.getElementById('profileContext')
+      const profileSelect = document.getElementById('profileSelect')
+      const profileSummary = document.getElementById('profileSummary')
+      const profilePeek = document.getElementById('profilePeek')
+      const profileError = document.getElementById('profileError')
+      const profileStatus = document.getElementById('profileStatus')
       const parametersList = document.getElementById('parametersList')
       const parametersEmpty = document.getElementById('parametersEmpty')
       const parametersContext = document.getElementById('parametersContext')
@@ -921,6 +958,7 @@
         else if (!standardFxPage.classList.contains('hidden')) openStandardFxPage()
         else if (!providerFxPage.classList.contains('hidden')) openProviderFxPage()
         else if (!bankPage.classList.contains('hidden')) openBankPage()
+        else if (!profilePage.classList.contains('hidden')) openProfilePage()
         else if (!playlistPage.classList.contains('hidden')) openPlaylistPage()
         else if (!scatterPage.classList.contains('hidden')) openScatterPage()
         else if (!eventPage.classList.contains('hidden')) openEventPage()
@@ -943,6 +981,10 @@
           openBankPage()
           return
         }
+        if (page === 'profile') {
+          openProfilePage()
+          return
+        }
         if (page === 'playlist') {
           openPlaylistPage()
           return
@@ -960,6 +1002,7 @@
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
+        profilePage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1140,6 +1183,7 @@
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
+        profilePage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1252,6 +1296,7 @@
         parametersPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
+        profilePage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1391,6 +1436,7 @@
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
+        profilePage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1456,6 +1502,114 @@
         renderBankState(state)
       }
 
+      let currentProfileState = null
+
+      function profileCapabilities(state) {
+        const codecs = (state.codecs || []).join(', ') || 'none'
+        const fx = (state.standardFx || []).join(', ') || 'none'
+        const providers =
+          (state.providers || []).map((provider) => provider.id).join(', ') || 'none'
+        return `Codecs: ${codecs} · Standard FX: ${fx} · Providers: ${providers}`
+      }
+
+      function renderProfilePeek(state) {
+        const profiles = (state && state.profiles) || []
+        const selected = profiles.find((profile) => profile.path === profileSelect.value)
+        if (!selected) {
+          profilePeek.textContent = ''
+          return
+        }
+        if (!selected.valid) {
+          profilePeek.textContent = `Invalid: ${selected.error || 'unknown error'}`
+          return
+        }
+        profilePeek.textContent = `${selected.name} · ${profileCapabilities(selected)}`
+      }
+
+      function renderProfileState(state) {
+        currentProfileState = state
+        profileError.textContent = ''
+        profileStatus.textContent = ''
+        if (!state || !state.ok) {
+          profileContext.textContent = 'No profile data.'
+          profileSelect.replaceChildren()
+          profileSummary.textContent = ''
+          profilePeek.textContent = ''
+          profileError.textContent =
+            state && state.error ? state.error : 'Could not load runtime profiles.'
+          return
+        }
+
+        const source =
+          state.source === 'environment'
+            ? 'environment override'
+            : state.source === 'file'
+              ? 'saved selection'
+              : 'none'
+        profileContext.textContent =
+          `Current: ${state.currentName || 'None'} (${source})` +
+          (state.currentPath ? ` · ${state.currentPath}` : '')
+
+        profileSelect.replaceChildren()
+        const none = document.createElement('option')
+        none.value = ''
+        none.textContent = 'None (engine-agnostic)'
+        profileSelect.appendChild(none)
+
+        let currentListed = false
+        for (const profile of state.profiles || []) {
+          const option = document.createElement('option')
+          option.value = profile.path
+          option.textContent =
+            `${profile.name}${profile.kind ? ` [${profile.kind}]` : ''}` +
+            (profile.valid ? '' : ' [invalid]')
+          option.disabled = !profile.valid
+          if (profile.path === state.currentPath) {
+            option.selected = true
+            currentListed = true
+          }
+          profileSelect.appendChild(option)
+        }
+        if (state.currentPath && !currentListed) {
+          const current = document.createElement('option')
+          current.value = state.currentPath
+          current.textContent = `Current: ${state.currentName || state.currentPath}`
+          current.selected = true
+          profileSelect.appendChild(current)
+        }
+
+        const environment = state.source === 'environment'
+        profileSelect.disabled = environment
+        document.getElementById('applyProfile').disabled = environment
+        document.getElementById('chooseProfileFile').disabled = environment
+        if (environment) {
+          profileStatus.textContent =
+            'The active profile is set by an environment variable; clear it to edit the saved selection.'
+        } else if (state.currentPath && !state.loaded) {
+          profileError.textContent = state.error || 'The selected profile could not be loaded.'
+        } else if (state.currentPath) {
+          profileStatus.textContent = state.loaded ? 'Loaded.' : ''
+        }
+        profileSummary.textContent = state.currentPath
+          ? profileCapabilities(state)
+          : 'No profile selected: engine-agnostic, all optional capabilities allowed.'
+        renderProfilePeek(state)
+      }
+
+      async function openProfilePage() {
+        launcher.classList.add('hidden')
+        parametersPage.classList.add('hidden')
+        standardFxPage.classList.add('hidden')
+        providerFxPage.classList.add('hidden')
+        bankPage.classList.add('hidden')
+        playlistPage.classList.add('hidden')
+        scatterPage.classList.add('hidden')
+        eventPage.classList.add('hidden')
+        profilePage.classList.remove('hidden')
+        const state = await request('runtimeProfileState')
+        renderProfileState(state)
+      }
+
       function renderPlaylistState(state) {
         playlistError.textContent = ''
         if (!state || !state.ok) {
@@ -1519,6 +1673,7 @@
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
+        profilePage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         playlistPage.classList.remove('hidden')
@@ -1550,6 +1705,7 @@
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
+        profilePage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.remove('hidden')
@@ -1641,6 +1797,7 @@
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
+        profilePage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         scatterPage.classList.remove('hidden')
@@ -1699,6 +1856,7 @@
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
+        profilePage.classList.add('hidden')
         launcher.classList.remove('hidden')
       })
       document.getElementById('backFromPlaylist').addEventListener('click', () => {
@@ -1778,6 +1936,7 @@
       document.getElementById('backFromProviderFx').addEventListener('click', () => {
         providerFxPage.classList.add('hidden')
         bankPage.classList.add('hidden')
+        profilePage.classList.add('hidden')
         launcher.classList.remove('hidden')
       })
       document.getElementById('refreshProviderFx').addEventListener('click', openProviderFxPage)
@@ -1797,6 +1956,7 @@
       })
       document.getElementById('backFromBank').addEventListener('click', () => {
         bankPage.classList.add('hidden')
+        profilePage.classList.add('hidden')
         launcher.classList.remove('hidden')
       })
       document.getElementById('refreshBank').addEventListener('click', openBankPage)
@@ -1815,6 +1975,38 @@
           }
         } catch (error) {
           bankError.textContent = 'Could not save bank properties: ' + error
+        }
+      })
+      document.getElementById('backFromProfile').addEventListener('click', () => {
+        profilePage.classList.add('hidden')
+        launcher.classList.remove('hidden')
+      })
+      document.getElementById('refreshProfile').addEventListener('click', openProfilePage)
+      profileSelect.addEventListener('change', () => renderProfilePeek(currentProfileState))
+      document.getElementById('applyProfile').addEventListener('click', async () => {
+        try {
+          const value = profileSelect.value
+          const next = await request(
+            'selectRuntimeProfile',
+            value ? { path: value } : { none: true },
+          )
+          if (next && next.ok) {
+            renderProfileState(next)
+            profileStatus.textContent = 'Runtime profile updated.'
+          } else {
+            profileError.textContent =
+              next && next.error ? next.error : 'Could not select the runtime profile.'
+          }
+        } catch (error) {
+          profileError.textContent = 'Could not select the runtime profile: ' + error
+        }
+      })
+      document.getElementById('chooseProfileFile').addEventListener('click', async () => {
+        try {
+          const next = await request('chooseRuntimeProfileFile')
+          renderProfileState(next)
+        } catch (error) {
+          profileError.textContent = 'Could not choose a runtime profile: ' + error
         }
       })
       document.getElementById('addStandardFx').addEventListener('click', async () => {
@@ -1888,6 +2080,10 @@
           }
           if (command === 'bankProperties') {
             openBankPage()
+            return
+          }
+          if (command === 'profile') {
+            openProfilePage()
             return
           }
           if (command === 'eventProperties') {

@@ -44,6 +44,21 @@ choc::value::Value addStandardFx(MediaTrack* track,
 /** State for the web Standard FX editor. */
 choc::value::Value standardFxState(MediaTrack* track);
 
+/** State for the web Provider FX editor. */
+choc::value::Value providerFxState(MediaTrack* track);
+
+/** Add a provider FX instance to the selected event/group. */
+choc::value::Value addProviderFx(MediaTrack* track,
+                                 const choc::value::ValueView& payload);
+
+/** Update a provider FX instance by id. */
+choc::value::Value updateProviderFx(MediaTrack* track,
+                                    const choc::value::ValueView& payload);
+
+/** Remove a provider FX instance by id. */
+choc::value::Value removeProviderFx(MediaTrack* track,
+                                    const choc::value::ValueView& payload);
+
 /** State for the web event-properties editor. */
 choc::value::Value eventState(MediaTrack* track);
 

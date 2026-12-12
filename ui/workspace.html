@@ -470,6 +470,38 @@
       </div>
     </div>
 
+    <div id="providerFxPage" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1>Event/Group FX — Provider</h1>
+          <div id="providerFxContext" class="context">Select an event or group folder.</div>
+        </div>
+        <button id="backFromProviderFx" class="secondary">Back</button>
+      </div>
+
+      <div class="panel">
+        <h2>Processors</h2>
+        <div id="providerFxList" class="rows"></div>
+        <div id="providerFxEmpty" class="empty">No provider FX on this event/group.</div>
+      </div>
+
+      <div class="panel">
+        <h2>Add provider</h2>
+        <div class="form-grid">
+          <label>Provider<select id="providerFxAddProvider"></select></label>
+        </div>
+        <div id="providerFxError" class="error"></div>
+        <div class="actions">
+          <button id="addProviderFx">Add provider</button>
+          <button id="refreshProviderFx" class="secondary">Refresh</button>
+        </div>
+        <div class="hint">
+          Provider FX come from installed packages. Expose at least one parameter so the runtime can
+          control it; fixed processing should be a normal REAPER FX and will be baked.
+        </div>
+      </div>
+    </div>
+
     <div id="playlistPage" class="hidden">
       <div class="page-header">
         <div>
@@ -674,6 +706,12 @@
       const standardFxContext = document.getElementById('standardFxContext')
       const standardFxError = document.getElementById('standardFxError')
       const standardFxAddType = document.getElementById('standardFxAddType')
+      const providerFxPage = document.getElementById('providerFxPage')
+      const providerFxList = document.getElementById('providerFxList')
+      const providerFxEmpty = document.getElementById('providerFxEmpty')
+      const providerFxContext = document.getElementById('providerFxContext')
+      const providerFxError = document.getElementById('providerFxError')
+      const providerFxAddProvider = document.getElementById('providerFxAddProvider')
       const parametersList = document.getElementById('parametersList')
       const parametersEmpty = document.getElementById('parametersEmpty')
       const parametersContext = document.getElementById('parametersContext')
@@ -844,6 +882,7 @@
         refreshEventList()
         if (!parametersPage.classList.contains('hidden')) openParametersPage()
         else if (!standardFxPage.classList.contains('hidden')) openStandardFxPage()
+        else if (!providerFxPage.classList.contains('hidden')) openProviderFxPage()
         else if (!playlistPage.classList.contains('hidden')) openPlaylistPage()
         else if (!scatterPage.classList.contains('hidden')) openScatterPage()
         else if (!eventPage.classList.contains('hidden')) openEventPage()
@@ -856,6 +895,10 @@
         }
         if (page === 'standardFx') {
           openStandardFxPage()
+          return
+        }
+        if (page === 'providerFx') {
+          openProviderFxPage()
           return
         }
         if (page === 'playlist') {
@@ -873,6 +916,7 @@
         launcher.classList.remove('hidden')
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
+        providerFxPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1051,6 +1095,7 @@
       async function openParametersPage() {
         launcher.classList.add('hidden')
         standardFxPage.classList.add('hidden')
+        providerFxPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1161,12 +1206,177 @@
       async function openStandardFxPage() {
         launcher.classList.add('hidden')
         parametersPage.classList.add('hidden')
+        providerFxPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         standardFxPage.classList.remove('hidden')
         const state = await request('standardFxState')
         renderStandardFxState(state)
+      }
+
+      function renderProviderFxState(state) {
+        providerFxError.textContent = ''
+        if (!state || !state.ok) {
+          providerFxContext.textContent = 'No editable context.'
+          providerFxList.replaceChildren()
+          providerFxEmpty.style.display = ''
+          providerFxAddProvider.replaceChildren()
+          providerFxError.textContent =
+            state && state.error ? state.error : 'Could not load provider FX.'
+          return
+        }
+
+        providerFxContext.textContent =
+          (state.context || '') + (state.profile ? ` · runtime profile: ${state.profile}` : '')
+        providerFxList.replaceChildren()
+        const processors = state.fx || []
+        providerFxEmpty.style.display = processors.length === 0 ? '' : 'none'
+        for (const processor of processors) {
+          const row = document.createElement('div')
+          row.className = 'row'
+          const heading = document.createElement('div')
+          const strong = document.createElement('strong')
+          const badges = []
+          if (processor.missing) badges.push('missing provider')
+          else if (processor.unavailable) badges.push('provider unavailable')
+          if (!processor.supported) badges.push('not in target')
+          strong.textContent = processor.provider + (badges.length ? ` [${badges.join(', ')}]` : '')
+          const sub = document.createElement('span')
+          sub.textContent = `${processor.id} · ${processor.vendor}`
+          heading.append(strong, sub)
+
+          const fields = document.createElement('div')
+          fields.className = 'form-grid'
+          for (const parameter of processor.params || []) {
+            const label = document.createElement('label')
+            label.textContent = parameter.label || parameter.name
+            const input = document.createElement('input')
+            input.type = 'number'
+            input.step = '0.001'
+            input.min = '0'
+            input.max = '1'
+            input.value = String(parameter.value)
+            input.dataset.param = parameter.name
+            label.appendChild(input)
+            fields.appendChild(label)
+          }
+
+          const actions = document.createElement('div')
+          actions.className = 'actions'
+          const bypassLabel = document.createElement('label')
+          bypassLabel.textContent = 'Bypass'
+          const bypass = document.createElement('input')
+          bypass.type = 'checkbox'
+          bypass.checked = Boolean(processor.bypass)
+          bypassLabel.appendChild(bypass)
+          actions.appendChild(bypassLabel)
+
+          const save = document.createElement('button')
+          save.className = 'secondary'
+          save.textContent = 'Save'
+          save.addEventListener('click', async () => {
+            const params = []
+            for (const input of fields.querySelectorAll('input[data-param]')) {
+              params.push({ name: input.dataset.param, value: Number(input.value) })
+            }
+            const next = await request('updateProviderFx', {
+              id: processor.id,
+              bypass: bypass.checked,
+              params,
+            })
+            if (next && next.ok) renderProviderFxState(next)
+            else {
+              providerFxError.textContent =
+                next && next.error ? next.error : 'Could not save provider FX.'
+            }
+          })
+
+          const expose = document.createElement('button')
+          expose.className = 'secondary'
+          expose.textContent = 'Expose parameter'
+          expose.disabled = !processor.supported
+          if (!processor.supported) {
+            expose.title = 'This provider is not in the selected runtime profile.'
+          }
+          expose.addEventListener('click', () => exposeProviderFx(processor))
+
+          const remove = document.createElement('button')
+          remove.className = 'danger'
+          remove.textContent = 'Remove'
+          remove.addEventListener('click', async () => {
+            const next = await request('removeProviderFx', { id: processor.id })
+            if (next && next.ok) renderProviderFxState(next)
+            else {
+              providerFxError.textContent =
+                next && next.error ? next.error : 'Could not remove provider FX.'
+            }
+          })
+
+          actions.append(save, expose, remove)
+          row.append(heading, fields, actions)
+          providerFxList.appendChild(row)
+        }
+
+        providerFxAddProvider.replaceChildren()
+        let fallback = ''
+        for (const provider of state.providers || []) {
+          const option = document.createElement('option')
+          option.value = provider.id
+          const badges = []
+          if (!provider.platformBinary) badges.push('unavailable')
+          if (!provider.supported) badges.push('not in target')
+          option.textContent =
+            `${provider.id} (${provider.name})` + (badges.length ? ` [${badges.join(', ')}]` : '')
+          option.disabled = !provider.supported || !provider.platformBinary
+          if (!option.disabled && !fallback) fallback = provider.id
+          providerFxAddProvider.appendChild(option)
+        }
+        if (
+          providerFxAddProvider.selectedOptions.length === 0 ||
+          providerFxAddProvider.selectedOptions[0].disabled
+        ) {
+          providerFxAddProvider.value = fallback
+        }
+      }
+
+      async function openProviderFxPage() {
+        launcher.classList.add('hidden')
+        parametersPage.classList.add('hidden')
+        standardFxPage.classList.add('hidden')
+        providerFxPage.classList.add('hidden')
+        playlistPage.classList.add('hidden')
+        scatterPage.classList.add('hidden')
+        eventPage.classList.add('hidden')
+        providerFxPage.classList.remove('hidden')
+        const state = await request('providerFxState')
+        renderProviderFxState(state)
+      }
+
+      async function exposeProviderFx(processor) {
+        await openParametersPage()
+        const state = currentState
+        if (!state || !state.ok) return
+        const targets = state.targets || []
+        const index = targets.findIndex(
+          (target) =>
+            target.fxId === processor.id &&
+            (target.groupId || 'master') === (processor.groupId || 'master'),
+        )
+        if (index < 0 || targets[index].supported === false) {
+          parametersError.textContent = 'That provider FX is not available as a runtime target.'
+          return
+        }
+        targetSelect.value = String(index)
+        populateBindings()
+        const binding = currentBindings[Number(bindingSelect.value)]
+        if (!nameInput.value && binding) {
+          const suggestion = `${processor.provider}_${binding.id || binding.label || 'param'}`
+          nameInput.value = suggestion.replace(/[^A-Za-z0-9_]/g, '_')
+        }
+        window.focus()
+        nameInput.focus()
+        nameInput.select()
       }
 
       function renderPlaylistState(state) {
@@ -1230,6 +1440,7 @@
         launcher.classList.add('hidden')
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
+        providerFxPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         playlistPage.classList.remove('hidden')
@@ -1259,6 +1470,7 @@
         launcher.classList.add('hidden')
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
+        providerFxPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.remove('hidden')
@@ -1348,6 +1560,7 @@
         launcher.classList.add('hidden')
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
+        providerFxPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         scatterPage.classList.remove('hidden')
@@ -1404,6 +1617,7 @@
       })
       document.getElementById('backFromStandardFx').addEventListener('click', () => {
         standardFxPage.classList.add('hidden')
+        providerFxPage.classList.add('hidden')
         launcher.classList.remove('hidden')
       })
       document.getElementById('backFromPlaylist').addEventListener('click', () => {
@@ -1480,6 +1694,25 @@
         }
       })
       document.getElementById('refreshStandardFx').addEventListener('click', openStandardFxPage)
+      document.getElementById('backFromProviderFx').addEventListener('click', () => {
+        providerFxPage.classList.add('hidden')
+        launcher.classList.remove('hidden')
+      })
+      document.getElementById('refreshProviderFx').addEventListener('click', openProviderFxPage)
+      document.getElementById('addProviderFx').addEventListener('click', async () => {
+        try {
+          const next = await request('addProviderFx', {
+            provider: providerFxAddProvider.value,
+          })
+          if (next && next.ok) renderProviderFxState(next)
+          else {
+            providerFxError.textContent =
+              next && next.error ? next.error : 'Could not add provider FX.'
+          }
+        } catch (error) {
+          providerFxError.textContent = 'Could not add provider FX: ' + error
+        }
+      })
       document.getElementById('addStandardFx').addEventListener('click', async () => {
         try {
           const next = await request('addStandardFx', {
@@ -1543,6 +1776,10 @@
           }
           if (command === 'standardFx') {
             openStandardFxPage()
+            return
+          }
+          if (command === 'providerFx') {
+            openProviderFxPage()
             return
           }
           if (command === 'eventProperties') {

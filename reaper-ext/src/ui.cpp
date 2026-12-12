@@ -287,6 +287,30 @@ void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
           if (request == "standardFxState") {
             return sprout::web_actions::standardFxState(track);
           }
+          if (request == "providerFxState") {
+            return sprout::web_actions::providerFxState(track);
+          }
+          if (request == "addProviderFx") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing provider FX payload.");
+            }
+            return sprout::web_actions::addProviderFx(track, args[1]);
+          }
+          if (request == "updateProviderFx") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing provider FX payload.");
+            }
+            return sprout::web_actions::updateProviderFx(track, args[1]);
+          }
+          if (request == "removeProviderFx") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing provider FX payload.");
+            }
+            return sprout::web_actions::removeProviderFx(track, args[1]);
+          }
           if (request == "eventState") {
             return sprout::web_actions::eventState(track);
           }

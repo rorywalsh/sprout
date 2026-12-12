@@ -546,6 +546,21 @@ std::vector<std::string> standardFxTypeNames() {
           "lowshelf", "highshelf", "compressor", "delay"};
 }
 
+std::string providerVendor(const std::string& provider) {
+  std::string vendor;
+  for (const char character : provider) {
+    if (character == '.' || character == '-') break;
+    if ((character >= 'a' && character <= 'z') ||
+        (character >= '0' && character <= '9') || character == '_') {
+      vendor.push_back(character);
+    }
+  }
+  if (vendor.empty() || !(vendor.front() >= 'a' && vendor.front() <= 'z')) {
+    return {};
+  }
+  return vendor;
+}
+
 std::string profileLabel(const exporter::ValidationTarget& profile) {
   if (!profile.configured) return {};
   if (profile.loaded && !profile.capabilities.name.empty()) {
@@ -930,6 +945,253 @@ choc::value::Value standardFxState(MediaTrack* track) {
       {}, "ok", true, "context", contextLabel(context), "profile",
       profileLabel(profile), "types", std::move(typeArray), "fx",
       std::move(fxArray));
+}
+
+choc::value::Value providerFxState(MediaTrack* track) {
+  HostContext context;
+  if (!findContext(track, context)) {
+    return errorState("Select an event or group folder track.");
+  }
+  if (context.event == nullptr) {
+    return errorState("Provider FX live on an event or group folder, not a bank.");
+  }
+
+  std::vector<metadata::ExtFxSpec> chain;
+  std::vector<metadata::Issue> issues;
+  if (!metadata::parseExtFxChain(trackString(context.host, metadata::kExtFxKey),
+                                 chain, issues)) {
+    return errorState(issues.empty() ? "Existing provider FX chain is invalid."
+                                     : issues.front().message);
+  }
+
+  const providers::Catalog catalog =
+      providers::scan(providers::defaultDirectories());
+  const exporter::ValidationTarget profile =
+      exporter::currentValidationTarget();
+  const std::string ownerGroupId =
+      context.group != nullptr ? context.group->id : "master";
+
+  auto providerArray = choc::value::createEmptyArray();
+  for (const auto& entry : catalog.providers) {
+    const providers::Provider& provider = entry.second;
+    if (provider.kind != "effect") continue;
+    auto parameterArray = choc::value::createEmptyArray();
+    for (const auto& parameter : provider.parameters) {
+      parameterArray.addArrayElement(choc::value::createObject(
+          {}, "id", parameter.id, "label", parameter.label, "default",
+          parameter.defaultValue));
+    }
+    providerArray.addArrayElement(choc::value::createObject(
+        {}, "id", provider.id, "name", provider.name, "kind", provider.kind,
+        "version", provider.version, "abiVersion", provider.abiVersion,
+        "platformBinary", provider.platformBinary, "supported",
+        provider.platformBinary && exporter::providerSupported(profile, provider),
+        "parameters", std::move(parameterArray)));
+  }
+
+  auto fxArray = choc::value::createEmptyArray();
+  for (const auto& processor : chain) {
+    const providers::Provider* provider = catalog.find(processor.provider);
+    const bool missing = provider == nullptr;
+    const bool unavailable = provider != nullptr && !provider->platformBinary;
+    const bool supported =
+        provider != nullptr && provider->platformBinary &&
+        exporter::providerSupported(profile, *provider);
+
+    auto parameterArray = choc::value::createEmptyArray();
+    std::set<std::string> seen;
+    for (const auto& entry : processor.params) {
+      const providers::Parameter* declared = nullptr;
+      if (provider != nullptr) {
+        for (const auto& parameter : provider->parameters) {
+          if (parameter.id == entry.first) {
+            declared = &parameter;
+            break;
+          }
+        }
+      }
+      parameterArray.addArrayElement(choc::value::createObject(
+          {}, "name", entry.first, "label",
+          declared != nullptr ? declared->label : entry.first, "value",
+          entry.second, "default",
+          declared != nullptr ? declared->defaultValue : entry.second, "min", 0.0,
+          "max", 1.0));
+      seen.insert(entry.first);
+    }
+    if (provider != nullptr) {
+      for (const auto& parameter : provider->parameters) {
+        if (seen.count(parameter.id) != 0) continue;
+        parameterArray.addArrayElement(choc::value::createObject(
+            {}, "name", parameter.id, "label", parameter.label, "value",
+            parameter.defaultValue, "default", parameter.defaultValue, "min",
+            0.0, "max", 1.0));
+      }
+    }
+
+    fxArray.addArrayElement(choc::value::createObject(
+        {}, "id", processor.id, "vendor", processor.vendor, "provider",
+        processor.provider, "bypass", processor.bypass, "missing", missing,
+        "unavailable", unavailable, "supported", supported, "groupId",
+        ownerGroupId, "params", std::move(parameterArray)));
+  }
+
+  return choc::value::createObject(
+      {}, "ok", true, "context", contextLabel(context), "profile",
+      profileLabel(profile), "groupId", ownerGroupId, "providers",
+      std::move(providerArray), "fx", std::move(fxArray));
+}
+
+choc::value::Value addProviderFx(MediaTrack* track,
+                                 const choc::value::ValueView& payload) {
+  HostContext context;
+  if (!findContext(track, context) || context.event == nullptr) {
+    return errorState("Select an event or group folder track.");
+  }
+  if (!payload.isObject()) return errorState("Invalid provider FX payload.");
+  const std::string providerId =
+      payload["provider"].getWithDefault<std::string>("");
+  if (providerId.empty()) return errorState("Choose an effect provider.");
+
+  const providers::Catalog catalog =
+      providers::scan(providers::defaultDirectories());
+  const providers::Provider* provider = catalog.find(providerId);
+  if (provider == nullptr) {
+    return errorState("Provider \"" + providerId +
+                      "\" is not installed. Install the package first.");
+  }
+  if (provider->kind != "effect") {
+    return errorState("Provider \"" + providerId + "\" is not an effect.");
+  }
+  if (!provider->platformBinary) {
+    return errorState("Provider \"" + providerId +
+                      "\" has no binary for this platform.");
+  }
+  const exporter::ValidationTarget profile =
+      exporter::currentValidationTarget();
+  if (!exporter::providerSupported(profile, *provider)) {
+    return errorState("Provider \"" + providerId +
+                      "\" is not in the selected runtime profile.");
+  }
+
+  std::vector<metadata::ExtFxSpec> chain;
+  std::vector<metadata::Issue> issues;
+  if (!metadata::parseExtFxChain(trackString(context.host, metadata::kExtFxKey),
+                                 chain, issues)) {
+    return errorState(issues.empty() ? "Existing provider FX chain is invalid."
+                                     : issues.front().message);
+  }
+
+  metadata::ExtFxSpec processor;
+  processor.id = layout::newUuidV7();
+  processor.vendor = providerVendor(providerId);
+  processor.provider = providerId;
+  if (!metadata::isValidVendorSlug(processor.vendor)) {
+    return errorState("Provider \"" + providerId +
+                      "\" does not have a valid vendor prefix.");
+  }
+  for (const auto& parameter : provider->parameters) {
+    processor.params[parameter.id] = parameter.defaultValue;
+  }
+  chain.push_back(std::move(processor));
+  const std::string updated = metadata::serialiseExtFxChain(chain);
+  setTrackString(context.host, metadata::kExtFxKey, updated);
+  if (trackString(context.host, metadata::kExtFxKey) != updated) {
+    return errorState("Could not save the provider FX on this track.");
+  }
+  return providerFxState(track);
+}
+
+choc::value::Value updateProviderFx(MediaTrack* track,
+                                    const choc::value::ValueView& payload) {
+  HostContext context;
+  if (!findContext(track, context) || context.event == nullptr) {
+    return errorState("Select an event or group folder track.");
+  }
+  if (!payload.isObject()) return errorState("Invalid provider FX payload.");
+  const std::string id = payload["id"].getWithDefault<std::string>("");
+  if (id.empty()) return errorState("Missing provider FX id.");
+
+  std::vector<metadata::ExtFxSpec> chain;
+  std::vector<metadata::Issue> issues;
+  if (!metadata::parseExtFxChain(trackString(context.host, metadata::kExtFxKey),
+                                 chain, issues)) {
+    return errorState(issues.empty() ? "Existing provider FX chain is invalid."
+                                     : issues.front().message);
+  }
+  auto found = std::find_if(chain.begin(), chain.end(),
+                            [&id](const metadata::ExtFxSpec& processor) {
+                              return processor.id == id;
+                            });
+  if (found == chain.end()) return errorState("Provider FX not found.");
+
+  const providers::Catalog catalog =
+      providers::scan(providers::defaultDirectories());
+  const providers::Provider* provider = catalog.find(found->provider);
+  found->params.clear();
+  if (payload["params"].isArray()) {
+    const int count = static_cast<int>(payload["params"].size());
+    for (int index = 0; index < count; index += 1) {
+      const auto entry = payload["params"][index];
+      const std::string name = entry["name"].getWithDefault<std::string>("");
+      const double value = entry["value"].getWithDefault<double>(0);
+      if (name.empty() || !std::isfinite(value) || value < 0 || value > 1) {
+        return errorState("Provider FX parameter \"" + name +
+                          "\" must be normalized 0..1.");
+      }
+      if (provider != nullptr) {
+        const auto declared = std::find_if(
+            provider->parameters.begin(), provider->parameters.end(),
+            [&name](const providers::Parameter& parameter) {
+              return parameter.id == name;
+            });
+        if (declared == provider->parameters.end()) {
+          return errorState("Provider \"" + provider->id +
+                            "\" does not declare parameter \"" + name + "\".");
+        }
+      }
+      found->params[name] = value;
+    }
+  }
+  found->bypass = payload["bypass"].getWithDefault<bool>(false);
+
+  const std::string updated = metadata::serialiseExtFxChain(chain);
+  setTrackString(context.host, metadata::kExtFxKey, updated);
+  if (trackString(context.host, metadata::kExtFxKey) != updated) {
+    return errorState("Could not save the provider FX on this track.");
+  }
+  return providerFxState(track);
+}
+
+choc::value::Value removeProviderFx(MediaTrack* track,
+                                    const choc::value::ValueView& payload) {
+  HostContext context;
+  if (!findContext(track, context) || context.event == nullptr) {
+    return errorState("Select an event or group folder track.");
+  }
+  if (!payload.isObject()) return errorState("Invalid provider FX payload.");
+  const std::string id = payload["id"].getWithDefault<std::string>("");
+  if (id.empty()) return errorState("Missing provider FX id.");
+
+  std::vector<metadata::ExtFxSpec> chain;
+  std::vector<metadata::Issue> issues;
+  if (!metadata::parseExtFxChain(trackString(context.host, metadata::kExtFxKey),
+                                 chain, issues)) {
+    return errorState(issues.empty() ? "Existing provider FX chain is invalid."
+                                     : issues.front().message);
+  }
+  const auto found =
+      std::remove_if(chain.begin(), chain.end(),
+                     [&id](const metadata::ExtFxSpec& processor) {
+                       return processor.id == id;
+                     });
+  if (found == chain.end()) return errorState("Provider FX not found.");
+  chain.erase(found, chain.end());
+  const std::string updated = metadata::serialiseExtFxChain(chain);
+  setTrackString(context.host, metadata::kExtFxKey, updated);
+  if (trackString(context.host, metadata::kExtFxKey) != updated) {
+    return errorState("Could not save the provider FX on this track.");
+  }
+  return providerFxState(track);
 }
 
 choc::value::Value eventState(MediaTrack* track) {

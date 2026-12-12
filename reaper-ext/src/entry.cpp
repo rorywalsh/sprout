@@ -331,6 +331,14 @@ int commandHook(int command, int flag) {
   }
 
   if (command == g_extension_fx_command) {
+    switch (sproutShowBrowser(g_host, dispatchWorkspaceCommand, "providerFx")) {
+      case SproutShowResult::DockedWithEx:
+      case SproutShowResult::DockedWithLegacy:
+        logLine("Sprout: provider FX opened in the workspace.\n");
+        return 1;
+      default:
+        break;
+    }
     MediaTrack* track = sprout::inspector::activeTrack();
     if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
     const sprout::inspector::Result result =

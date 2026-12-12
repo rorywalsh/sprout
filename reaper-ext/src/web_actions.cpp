@@ -561,6 +561,13 @@ std::string providerVendor(const std::string& provider) {
   return vendor;
 }
 
+std::string trimmed(const std::string& value) {
+  const std::size_t first = value.find_first_not_of(" \t\r\n");
+  if (first == std::string::npos) return {};
+  const std::size_t last = value.find_last_not_of(" \t\r\n");
+  return value.substr(first, last - first + 1);
+}
+
 std::string profileLabel(const exporter::ValidationTarget& profile) {
   if (!profile.configured) return {};
   if (profile.loaded && !profile.capabilities.name.empty()) {
@@ -1192,6 +1199,82 @@ choc::value::Value removeProviderFx(MediaTrack* track,
     return errorState("Could not save the provider FX on this track.");
   }
   return providerFxState(track);
+}
+
+choc::value::Value bankState(MediaTrack* track) {
+  HostContext context;
+  if (!findContext(track, context) || context.bank == nullptr) {
+    return errorState("Select a bank or a track inside a bank.");
+  }
+  if (GetTrack == nullptr || context.bank->trackIndex < 0) {
+    return errorState("The bank folder no longer exists.");
+  }
+  MediaTrack* bankTrack = GetTrack(nullptr, context.bank->trackIndex);
+  if (bankTrack == nullptr) {
+    return errorState("The bank folder no longer exists.");
+  }
+
+  std::string name = trackString(bankTrack, metadata::kBankNameKey);
+  if (name.empty()) name = trackDisplayName(bankTrack);
+
+  const std::string reverbKey =
+      std::string(metadata::kBankParameterPrefix) + "reverbSend";
+  const std::string reverbText = trackString(bankTrack, reverbKey.c_str());
+  double reverbSend = 0;
+  if (!reverbText.empty()) {
+    char* end = nullptr;
+    const double parsed = std::strtod(reverbText.c_str(), &end);
+    if (end != reverbText.c_str() && *end == '\0' && std::isfinite(parsed) &&
+        parsed >= 0 && parsed <= 1) {
+      reverbSend = parsed;
+    }
+  }
+
+  return choc::value::createObject(
+      {}, "ok", true, "context",
+      "Bank \"" +
+          (context.bank->name.empty() ? name : context.bank->name) + "\"",
+      "bankId", context.bank->id, "name", name, "reverbSend", reverbSend);
+}
+
+choc::value::Value updateBank(MediaTrack* track,
+                              const choc::value::ValueView& payload) {
+  HostContext context;
+  if (!findContext(track, context) || context.bank == nullptr) {
+    return errorState("Select a bank or a track inside a bank.");
+  }
+  if (!payload.isObject()) return errorState("Invalid bank payload.");
+  if (GetTrack == nullptr || context.bank->trackIndex < 0) {
+    return errorState("The bank folder no longer exists.");
+  }
+  MediaTrack* bankTrack = GetTrack(nullptr, context.bank->trackIndex);
+  if (bankTrack == nullptr) {
+    return errorState("The bank folder no longer exists.");
+  }
+
+  const std::string name = trimmed(
+      payload["name"].getWithDefault<std::string>(""));
+  const double reverbSend = payload["reverbSend"].getWithDefault<double>(0);
+  if (name.empty()) return errorState("The bank name must not be empty.");
+  if (!std::isfinite(reverbSend) || reverbSend < 0 || reverbSend > 1) {
+    return errorState("Reverb send must be between 0 and 1.");
+  }
+
+  const std::string reverbKey =
+      std::string(metadata::kBankParameterPrefix) + "reverbSend";
+  const std::string reverbText = std::to_string(reverbSend);
+  setTrackString(bankTrack, metadata::kBankNameKey, name);
+  setTrackString(bankTrack, reverbKey.c_str(), reverbText);
+  if (GetSetMediaTrackInfo_String != nullptr) {
+    GetSetMediaTrackInfo_String(bankTrack, "P_NAME",
+                               const_cast<char*>(name.c_str()), true);
+  }
+
+  if (trackString(bankTrack, metadata::kBankNameKey) != name ||
+      trackString(bankTrack, reverbKey.c_str()) != reverbText) {
+    return errorState("Could not save the bank properties.");
+  }
+  return bankState(track);
 }
 
 choc::value::Value eventState(MediaTrack* track) {

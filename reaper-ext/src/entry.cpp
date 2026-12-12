@@ -305,6 +305,14 @@ int commandHook(int command, int flag) {
   }
 
   if (command == g_bank_properties_command) {
+    switch (sproutShowBrowser(g_host, dispatchWorkspaceCommand, "bank")) {
+      case SproutShowResult::DockedWithEx:
+      case SproutShowResult::DockedWithLegacy:
+        logLine("Sprout: bank properties opened in the workspace.\n");
+        return 1;
+      default:
+        break;
+    }
     MediaTrack* track = sprout::inspector::activeTrack();
     if (track != nullptr && SetOnlyTrackSelected != nullptr) SetOnlyTrackSelected(track);
     const sprout::inspector::Result result = sprout::inspector::editBank(track);

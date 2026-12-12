@@ -12,6 +12,13 @@ choc::value::Value parametersState(MediaTrack* track);
 /** Selected bank/event/group context. */
 choc::value::Value contextState(MediaTrack* track);
 
+/** State for the web bank-properties editor. */
+choc::value::Value bankState(MediaTrack* track);
+
+/** Update bank name and reverb send. */
+choc::value::Value updateBank(MediaTrack* track,
+                              const choc::value::ValueView& payload);
+
 /** All events in the current project, grouped by bank, plus the active event. */
 choc::value::Value eventListState(MediaTrack* track);
 

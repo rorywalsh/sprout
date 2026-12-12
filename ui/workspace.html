@@ -502,6 +502,36 @@
       </div>
     </div>
 
+    <div id="bankPage" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1>Bank Properties</h1>
+          <div id="bankContext" class="context">Select a bank.</div>
+        </div>
+        <button id="backFromBank" class="secondary">Back</button>
+      </div>
+
+      <div class="panel">
+        <div class="form-grid">
+          <label>Bank name<input id="bankName" type="text" /></label>
+          <label
+            >Reverb send (0..1)<input id="bankReverb" type="number" min="0" max="1" step="0.01"
+          /></label>
+          <label>Bank id<input id="bankId" type="text" readonly /></label>
+        </div>
+        <div id="bankError" class="error"></div>
+        <div id="bankStatus" class="hint"></div>
+        <div class="actions">
+          <button id="saveBank">Save</button>
+          <button id="refreshBank" class="secondary">Refresh</button>
+        </div>
+        <div class="hint">
+          The bank name is also written to the track name. Reverb send is exported as the bank's
+          <code>reverbSend</code> parameter.
+        </div>
+      </div>
+    </div>
+
     <div id="playlistPage" class="hidden">
       <div class="page-header">
         <div>
@@ -712,6 +742,13 @@
       const providerFxContext = document.getElementById('providerFxContext')
       const providerFxError = document.getElementById('providerFxError')
       const providerFxAddProvider = document.getElementById('providerFxAddProvider')
+      const bankPage = document.getElementById('bankPage')
+      const bankContext = document.getElementById('bankContext')
+      const bankName = document.getElementById('bankName')
+      const bankReverb = document.getElementById('bankReverb')
+      const bankId = document.getElementById('bankId')
+      const bankError = document.getElementById('bankError')
+      const bankStatus = document.getElementById('bankStatus')
       const parametersList = document.getElementById('parametersList')
       const parametersEmpty = document.getElementById('parametersEmpty')
       const parametersContext = document.getElementById('parametersContext')
@@ -883,6 +920,7 @@
         if (!parametersPage.classList.contains('hidden')) openParametersPage()
         else if (!standardFxPage.classList.contains('hidden')) openStandardFxPage()
         else if (!providerFxPage.classList.contains('hidden')) openProviderFxPage()
+        else if (!bankPage.classList.contains('hidden')) openBankPage()
         else if (!playlistPage.classList.contains('hidden')) openPlaylistPage()
         else if (!scatterPage.classList.contains('hidden')) openScatterPage()
         else if (!eventPage.classList.contains('hidden')) openEventPage()
@@ -901,6 +939,10 @@
           openProviderFxPage()
           return
         }
+        if (page === 'bank') {
+          openBankPage()
+          return
+        }
         if (page === 'playlist') {
           openPlaylistPage()
           return
@@ -917,6 +959,7 @@
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
+        bankPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1096,6 +1139,7 @@
         launcher.classList.add('hidden')
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
+        bankPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1207,6 +1251,7 @@
         launcher.classList.add('hidden')
         parametersPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
+        bankPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1345,6 +1390,7 @@
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
+        bankPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
@@ -1377,6 +1423,37 @@
         window.focus()
         nameInput.focus()
         nameInput.select()
+      }
+
+      function renderBankState(state) {
+        bankError.textContent = ''
+        bankStatus.textContent = ''
+        if (!state || !state.ok) {
+          bankContext.textContent = 'No editable bank.'
+          bankName.value = ''
+          bankReverb.value = '0'
+          bankId.value = ''
+          bankError.textContent =
+            state && state.error ? state.error : 'Could not load bank properties.'
+          return
+        }
+        bankContext.textContent = state.context || ''
+        bankName.value = state.name || ''
+        bankReverb.value = String(state.reverbSend ?? 0)
+        bankId.value = state.bankId || ''
+      }
+
+      async function openBankPage() {
+        launcher.classList.add('hidden')
+        parametersPage.classList.add('hidden')
+        standardFxPage.classList.add('hidden')
+        providerFxPage.classList.add('hidden')
+        playlistPage.classList.add('hidden')
+        scatterPage.classList.add('hidden')
+        eventPage.classList.add('hidden')
+        bankPage.classList.remove('hidden')
+        const state = await request('bankState')
+        renderBankState(state)
       }
 
       function renderPlaylistState(state) {
@@ -1441,6 +1518,7 @@
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
+        bankPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         playlistPage.classList.remove('hidden')
@@ -1471,6 +1549,7 @@
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
+        bankPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         scatterPage.classList.add('hidden')
         eventPage.classList.remove('hidden')
@@ -1561,6 +1640,7 @@
         parametersPage.classList.add('hidden')
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
+        bankPage.classList.add('hidden')
         playlistPage.classList.add('hidden')
         eventPage.classList.add('hidden')
         scatterPage.classList.remove('hidden')
@@ -1618,6 +1698,7 @@
       document.getElementById('backFromStandardFx').addEventListener('click', () => {
         standardFxPage.classList.add('hidden')
         providerFxPage.classList.add('hidden')
+        bankPage.classList.add('hidden')
         launcher.classList.remove('hidden')
       })
       document.getElementById('backFromPlaylist').addEventListener('click', () => {
@@ -1696,6 +1777,7 @@
       document.getElementById('refreshStandardFx').addEventListener('click', openStandardFxPage)
       document.getElementById('backFromProviderFx').addEventListener('click', () => {
         providerFxPage.classList.add('hidden')
+        bankPage.classList.add('hidden')
         launcher.classList.remove('hidden')
       })
       document.getElementById('refreshProviderFx').addEventListener('click', openProviderFxPage)
@@ -1711,6 +1793,28 @@
           }
         } catch (error) {
           providerFxError.textContent = 'Could not add provider FX: ' + error
+        }
+      })
+      document.getElementById('backFromBank').addEventListener('click', () => {
+        bankPage.classList.add('hidden')
+        launcher.classList.remove('hidden')
+      })
+      document.getElementById('refreshBank').addEventListener('click', openBankPage)
+      document.getElementById('saveBank').addEventListener('click', async () => {
+        try {
+          const next = await request('updateBank', {
+            name: bankName.value,
+            reverbSend: Number(bankReverb.value),
+          })
+          if (next && next.ok) {
+            renderBankState(next)
+            bankStatus.textContent = 'Bank properties saved.'
+          } else {
+            bankError.textContent =
+              next && next.error ? next.error : 'Could not save bank properties.'
+          }
+        } catch (error) {
+          bankError.textContent = 'Could not save bank properties: ' + error
         }
       })
       document.getElementById('addStandardFx').addEventListener('click', async () => {
@@ -1780,6 +1884,10 @@
           }
           if (command === 'providerFx') {
             openProviderFxPage()
+            return
+          }
+          if (command === 'bankProperties') {
+            openBankPage()
             return
           }
           if (command === 'eventProperties') {

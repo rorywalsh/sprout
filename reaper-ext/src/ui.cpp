@@ -243,6 +243,16 @@ void createWorkspace(HWND window, SproutWorkspaceDispatch dispatch) {
           if (request == "context") {
             return sprout::web_actions::contextState(track);
           }
+          if (request == "bankState") {
+            return sprout::web_actions::bankState(track);
+          }
+          if (request == "updateBank") {
+            if (args.size() < 2) {
+              return choc::value::createObject({}, "ok", false, "error",
+                                               "Missing bank payload.");
+            }
+            return sprout::web_actions::updateBank(track, args[1]);
+          }
           if (request == "eventList") {
             return sprout::web_actions::eventListState(track);
           }

@@ -255,6 +255,10 @@
     </div>
 
     <script>
+      /*__SPROUT_HOST_JS__*/
+      /*__SPROUT_UI_JS__*/
+    </script>
+    <script>
       const startButton = document.getElementById('start')
       const stopButton = document.getElementById('stop')
       const eventName = document.getElementById('eventName')
@@ -274,11 +278,7 @@
       const parameterElements = new Map()
 
       function appendLog(text) {
-        if (!text) return
-        const line = document.createElement('div')
-        line.textContent = text
-        log.appendChild(line)
-        log.scrollTop = log.scrollHeight
+        SproutUI.appendLog(log, text)
       }
 
       window.addEventListener('error', (event) => {
@@ -289,10 +289,8 @@
       })
 
       function send(message) {
-        if (window.sendMessageFromUI) {
-          window.sendMessageFromUI(message)
-        } else {
-          appendLog('sendMessageFromUI is not available yet')
+        if (!SproutHost.send(message)) {
+          appendLog('Sprout host is not available yet')
         }
       }
 
@@ -444,6 +442,8 @@
         if (parsed.command === 'status') applyStatus(parsed)
       }
 
+      SproutHost.onMessage(hostMessageCallback)
+
       startButton.addEventListener('click', () => send({ command: 'start' }))
       stopButton.addEventListener('click', () => send({ command: 'stop' }))
 
@@ -469,7 +469,7 @@
       })
 
       function requestStatus(attempt = 0) {
-        if (window.sendMessageFromUI) {
+        if (SproutHost.kind === 'plugin') {
           send({ command: 'status' })
           return
         }
@@ -482,7 +482,7 @@
       setTimeout(() => requestStatus(), 250)
       // Keep the variation/transport display in step with the audio thread.
       setInterval(() => {
-        if (loaded && window.sendMessageFromUI) send({ command: 'status' })
+        if (loaded && SproutHost.kind === 'plugin') send({ command: 'status' })
       }, 300)
     </script>
   </body>

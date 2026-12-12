@@ -656,6 +656,10 @@
     </div>
 
     <script>
+      /*__SPROUT_HOST_JS__*/
+      /*__SPROUT_UI_JS__*/
+    </script>
+    <script>
       const launcher = document.getElementById('launcher')
       const workspaceContext = document.getElementById('workspaceContext')
       const eventSelect = document.getElementById('eventSelect')
@@ -714,24 +718,11 @@
       let editingId = null
 
       function appendLog(text) {
-        if (!log) return
-        const line = document.createElement('div')
-        line.textContent = text
-        log.appendChild(line)
-        log.scrollTop = log.scrollHeight
+        SproutUI.appendLog(log, text)
       }
 
       async function request(name, payload) {
-        if (!window.sproutRequest) return { ok: false, error: 'Sprout host is not ready' }
-        let result = await window.sproutRequest(name, payload)
-        if (typeof result === 'string') {
-          try {
-            result = JSON.parse(result)
-          } catch {
-            /* leave as string */
-          }
-        }
-        return result
+        return SproutHost.request(name, payload)
       }
 
       async function refreshContext() {
@@ -1008,8 +999,7 @@
         }
 
         parametersContext.textContent =
-          (state.context || '') +
-          (state.profile ? ` · runtime profile: ${state.profile}` : '')
+          (state.context || '') + (state.profile ? ` · runtime profile: ${state.profile}` : '')
         parametersList.replaceChildren()
         const parameters = state.parameters || []
         parametersEmpty.style.display = parameters.length === 0 ? '' : 'none'
@@ -1049,10 +1039,7 @@
           if (!option.disabled && !fallbackTarget) fallbackTarget = option.value
           targetSelect.appendChild(option)
         })
-        if (
-          targetSelect.selectedOptions.length === 0 ||
-          targetSelect.selectedOptions[0].disabled
-        ) {
+        if (targetSelect.selectedOptions.length === 0 || targetSelect.selectedOptions[0].disabled) {
           targetSelect.value = fallbackTarget
         }
         if (state.fxTypes) populateStandardFxTypes(standardFxType, state.fxTypes)
@@ -1084,8 +1071,7 @@
         }
 
         standardFxContext.textContent =
-          (state.context || '') +
-          (state.profile ? ` · runtime profile: ${state.profile}` : '')
+          (state.context || '') + (state.profile ? ` · runtime profile: ${state.profile}` : '')
         standardFxList.replaceChildren()
         const processors = state.fx || []
         standardFxEmpty.style.display = processors.length === 0 ? '' : 'none'
@@ -1096,9 +1082,7 @@
           const heading = document.createElement('div')
           const strong = document.createElement('strong')
           strong.textContent =
-            processor.supported === false
-              ? processor.type + ' [not in target]'
-              : processor.type
+            processor.supported === false ? processor.type + ' [not in target]' : processor.type
           const sub = document.createElement('span')
           sub.textContent = processor.id
           heading.append(strong, sub)
@@ -1505,8 +1489,7 @@
             renderStandardFxState(next)
             const last = standardFxList.lastElementChild
             if (last) last.scrollIntoView({ block: 'nearest' })
-            standardFxError.textContent =
-              'Added ' + (standardFxAddType.value || 'processor') + '.'
+            standardFxError.textContent = 'Added ' + (standardFxAddType.value || 'processor') + '.'
           } else {
             standardFxError.textContent =
               next && next.error ? next.error : 'Could not add standard FX.'
@@ -1575,9 +1558,7 @@
             return
           }
           appendLog('> ' + button.textContent.trim())
-          if (window.sproutCommand) {
-            window.sproutCommand(command)
-          } else {
+          if (!SproutHost.command(command)) {
             appendLog('Sprout host is not ready')
           }
         })

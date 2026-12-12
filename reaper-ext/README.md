@@ -87,9 +87,10 @@ mutes every track outside that event so REAPER timeline playback auditions only 
 The non-event track panels are tinted dark and their mixer strips are hidden; **All events** restores
 the original track colours, mute state, folder state and mixer strips.
 
-The workspace and the Sprout Player share one palette from `ui/sprout.css`. The file is inlined into
-both pages at build time, so the workspace has no runtime stylesheet dependency and the plugin keeps
-working from its bundle resources.
+The workspace and the Sprout Player share the design tokens, host bridge and small UI helpers from
+`ui/` (`sprout.css`, `host.js`, `components.js`). They are inlined into both pages at build time, so
+the workspace has no runtime stylesheet dependency and the plugin keeps working from its bundle
+resources.
 
 Open **Extensions → Sprout: Inspect layout** to dump the detected authoring tree to the REAPER
 console. A hand-built project follows this shape:

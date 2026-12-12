@@ -15,10 +15,18 @@ include(cmake/FetchDependencies.cmake)
 # Embed the shared Sprout workspace page so the extension DLL is self-contained.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/../ui/workspace.html"
-  "${CMAKE_CURRENT_SOURCE_DIR}/../ui/sprout.css")
+  "${CMAKE_CURRENT_SOURCE_DIR}/../ui/sprout.css"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../ui/host.js"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../ui/components.js")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../ui/sprout.css" SPROUT_SHARED_CSS)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../ui/host.js" SPROUT_SHARED_HOST_JS)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../ui/components.js" SPROUT_SHARED_UI_JS)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../ui/workspace.html" SPROUT_WORKSPACE_HTML)
 string(REPLACE "/*__SPROUT_SHARED_CSS__*/" "${SPROUT_SHARED_CSS}"
+  SPROUT_WORKSPACE_HTML "${SPROUT_WORKSPACE_HTML}")
+string(REPLACE "/*__SPROUT_HOST_JS__*/" "${SPROUT_SHARED_HOST_JS}"
+  SPROUT_WORKSPACE_HTML "${SPROUT_WORKSPACE_HTML}")
+string(REPLACE "/*__SPROUT_UI_JS__*/" "${SPROUT_SHARED_UI_JS}"
   SPROUT_WORKSPACE_HTML "${SPROUT_WORKSPACE_HTML}")
 
 # REAPER cannot read CSS. Generate the C++ track-colour mirror from the same

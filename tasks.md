@@ -12,7 +12,7 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an 
 Last reconciled 2026-12-12 against the tree: `[x]` means implemented and verified; `[~]` means the
 deliverable exists but a done-when criterion is still missing (see the task's **Done when** column).
 
-> **2026-12-12:** T113 landed: the preview page, host bridge, UI helpers and design tokens now live in `ui/` and are inlined into both the extension and plugin builds. The macOS WKWebView focus path was fixed too.
+> **2026-12-12:** T113 and T115 landed: the preview page, host bridge, UI helpers, design tokens, typography, controls and brand mark now live in `ui/` and are inlined into both the extension and plugin builds. The macOS WKWebView focus path was fixed too.
 
 > **2026-12-07:** P6c added for the provider/parameter decisions: standard FX become an optional
 > capability profile, providers get a native ABI and manifests, runtime parameters become a first
@@ -196,7 +196,7 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 | [x] | T120 | Event retrigger cooldown: add `event.cooldownSec`, remove variation-pool/item cooldown, enforce FMOD-style trigger rejection in the reference runtime and Sprout Player, and add the Event properties workspace page. | T098, T114 | EVT-13 | Triggers inside the window are rejected and logged; pool cooldown is gone from schema, authoring and exports; docs and fixtures updated. |
 | [x] | T121 | Bump the bank format to v2.0.0: update the schema `$id`, example and fixture `schemaVersion` values, export/preview writers, generated references and status docs. | T120 | BANK-2 | Every bank declares `schemaVersion: "2.0.0"`, the schema `$id` is `/v2/`, and reference/native runtimes agree. |
 | [x] | T122 | Per-item gain: expose Gain in the Variation pool and Scatter pages, write it to item/take volume, carry `gainDb` in export/preview banks, and apply it in the reference runtime and Sprout Player alongside layer and per-spawn gain. | T120, T114 | LAY-4, PLA-7, SCT-4 | Each playlist and scatter item can be trimmed by its own gain; preview and reference agree. |
-| [ ] | T115 | Branding pass: shared logo, colour tokens, typography, icons and control styling across extension and preview plugin. | T113, T114 | DOC-1, DOC-4 | Extension and plugin use the same visual system and assets. |
+| [x] | T115 | Branding pass: shared logo, colour tokens, typography, icons and control styling across extension and preview plugin. | T113, T114 | DOC-1, DOC-4 | Extension and plugin use the same visual system and assets. |
 | [ ] | T116 | Advanced fixed bus FX: explicit, visible engine-FX mode for fixed processing that must run after summing (e.g. group compressor). Never implicit; preview and export both show it. | T111 | EXP-38, EXP-39, GRP-4 | A fixed bus processor can be authored deliberately, is visible in preview, and is documented as the exception to the baked-fixed rule. |
 | [x] | T119 | Event navigator and focus mode: workspace Event dropdown, collapse non-selected bank/event folders, mute tracks outside the selected event, open/select/scroll it, and restore the previous collapse/mute state via All events. | T114 | EXP-1, EXP-15 | Selecting an event focuses its folder, collapses others and auditions only that event in REAPER; All events restores the earlier layout and mutes; no project or track data is modified. |
 

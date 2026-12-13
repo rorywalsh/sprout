@@ -70,7 +70,11 @@ export function createReferenceAdapter(): BankAdapter {
     },
 
     capabilities(): AdapterCapabilities {
-      return { codecs: [...SUPPORTED_CODECS], fxTypes: [...SUPPORTED_FX_TYPES] }
+      return {
+        codecs: [...SUPPORTED_CODECS],
+        standardFx: [...SUPPORTED_FX_TYPES],
+        providers: [],
+      }
     },
 
     takeLog(): Observation[] {

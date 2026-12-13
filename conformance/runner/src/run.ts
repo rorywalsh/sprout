@@ -4,9 +4,10 @@ import { basename, join, resolve } from 'node:path'
 import type { Bank } from '@sprout/core'
 import type { Observation } from '@sprout/player'
 
-import type { BankAdapter } from './adapter.js'
+import type { BankAdapter, CapabilityProfile } from './adapter.js'
 import { executeScript } from './execute.js'
 import type { FixtureScript } from './execute.js'
+import { checkProfile, requiredCapabilities } from './profile.js'
 import { createReferenceAdapter } from './reference.js'
 
 export type AdapterFactory = () => BankAdapter | Promise<BankAdapter>
@@ -21,6 +22,9 @@ export interface FixtureResult {
   readonly id: string
   readonly directory: string
   readonly ok: boolean
+  readonly skipped?: boolean
+  readonly reason?: string
+  readonly error?: string
   readonly actual: readonly Observation[]
   readonly expected: readonly Observation[]
   readonly differences: readonly string[]
@@ -31,6 +35,8 @@ export interface RunOptions {
   readonly update?: boolean
   /** Adapter under test; defaults to the headless reference runtime. */
   readonly adapter?: AdapterFactory
+  /** Optional capability profile; fixtures outside it are skipped. */
+  readonly profile?: CapabilityProfile
 }
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T
@@ -80,7 +86,38 @@ export async function runFixture(
   const makeAdapter = options.adapter ?? createReferenceAdapter
   const adapter = await makeAdapter()
 
-  const actual = await executeScript(bank, script, adapter, { bundle })
+  if (options.profile !== undefined) {
+    const capabilities = await adapter.capabilities()
+    const checked = checkProfile(requiredCapabilities(bank), options.profile, capabilities)
+    if (checked.skipped) {
+      return {
+        id,
+        directory,
+        ok: true,
+        skipped: true,
+        reason: checked.message,
+        actual: [],
+        expected: [],
+        differences: [],
+      }
+    }
+    if (!checked.ok) {
+      return {
+        id,
+        directory,
+        ok: false,
+        error: checked.message,
+        actual: [],
+        expected: [],
+        differences: [checked.message],
+      }
+    }
+  }
+
+  const actual = await executeScript(bank, script, adapter, {
+    bundle,
+    ...(options.profile === undefined ? {} : { profile: options.profile }),
+  })
 
   if (options.update === true) {
     writeFileSync(expectedPath, `${JSON.stringify(actual, null, 2)}\n`)

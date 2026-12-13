@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "Standard FX profile",
+  "kind": "runtime",
+  "codecs": ["wav", "ogg"],
+  "standardFx": [
+    "gain",
+    "lowpass",
+    "highpass",
+    "bandpass",
+    "peaking",
+    "lowshelf",
+    "highshelf",
+    "compressor",
+    "delay"
+  ],
+  "providers": []
+}

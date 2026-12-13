@@ -22,6 +22,23 @@ test selection, transport and parameter state without an audio device. Any other
 the JSON-lines adapter protocol — the same suite is used for the C++ preview and CsoundUnity. The
 contract, message reference and fixture formats are in [`PROTOCOL.md`](./PROTOCOL.md).
 
+### Capability profiles
+
+A profile is a `capabilities.json` manifest. `--profile` checks the bank's requirements against the
+profile and the adapter's declared capabilities:
+
+```sh
+pnpm conformance -- --profile conformance/profiles/media.json
+pnpm conformance -- --profile conformance/profiles/standard-fx.json
+pnpm conformance -- --profile conformance/profiles/provider.json
+```
+
+- **media** has no standard FX or providers; FX/provider fixtures are skipped.
+- **standard-fx** declares the full standard-FX table; FX fixtures run.
+- **provider** is the provider configuration. Provider fixtures are added with provider adapters.
+- A fixture outside the profile is skipped. A fixture inside the profile that the adapter cannot
+  realise fails with an explicit diagnostic; unsupported FX/providers are never silently ignored.
+
 `pnpm fixtures:validate` validates every bundle with the validator. Valid fixtures must load
 cleanly; the intentionally failing bundles must fail with their documented code. Adding a new
 failing bundle without classifying it in `conformance/runner/src/verify.ts` fails CI (T058).
@@ -78,6 +95,7 @@ serial number are pinned, so regenerating yields byte-identical files (T051, pla
 | `timeline-loop-tail` | Loop, then jump into a non-looping tail (`AC-19`, `AC-20`) |
 | `timeline-hard-switch` | `crossfadeSec: 0` jump; edge fade is asserted in the runtime tests (`AC-22`) |
 | `timeline-unknown-jump` | Unknown segment logs a diagnostic and playback continues (`AC-25`) |
+| `standard-fx` | Group lowpass with a parameter target; skipped by the media profile and run by the standard-FX profile (`CON-5`, `CON-6`) |
 
 Failing bundles live alongside the scripted cases and are exercised by the validator tests.
 `conformance/fixtures/invalid/<CODE>/` holds one minimal bundle per documented diagnostic, each with a

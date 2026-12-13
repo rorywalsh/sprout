@@ -24,9 +24,14 @@ interface BankAdapter {
   ): Promise<void> | void
   setParameter(name: string, value: number, at: number): Promise<void> | void
   advance(to: number): Promise<void> | void
-  capabilities(): Promise<{ codecs: string[]; fxTypes: string[] }> | {
+  capabilities(): Promise<{
     codecs: string[]
-    fxTypes: string[]
+    standardFx: string[]
+    providers: string[]
+  }> | {
+    codecs: string[]
+    standardFx: string[]
+    providers: string[]
   }
   takeLog(): Promise<Observation[]> | Observation[]
 }
@@ -59,14 +64,14 @@ stderr is included in the runner's error.
 
 | `type` | Fields | Meaning |
 | :--- | :--- | :--- |
-| `load` | `id`, `bundle`, `bank`, `seed` | Absolute bundle directory, the parsed bank, and the seed |
+| `load` | `id`, `bundle`, `bank`, `seed`, `profile?` | Absolute bundle directory, the parsed bank, the seed, and the optional capability profile |
 | `trigger` | `id`, `event`, `at` | Fire an action event |
 | `start` | `id`, `event`, `instance`, `at` | Start a timeline under the script alias `instance` |
 | `jump` | `id`, `instance`, `segment`, `at`, `crossfadeSec?` | Jump an aliased timeline |
 | `stop` | `id`, `instance`, `at` | Stop an aliased timeline |
 | `parameter` | `id`, `name`, `value`, `at` | Set a parameter |
 | `advance` | `id`, `at` | Advance the clock without another operation |
-| `capabilities` | `id` | Ask for `{ codecs, fxTypes }` |
+| `capabilities` | `id` | Ask for `{ codecs, standardFx, providers }` |
 | `finish` | `id` | Flush and end the run |
 
 ### Replies (adapter → runner)
@@ -76,7 +81,7 @@ stderr is included in the runner's error.
 | `ready` | `protocol` | First line; must be protocol `1` |
 | `observation` | `observation` | One entry of the observation log |
 | `ack` | `id` | Command applied |
-| `capabilities` | `id`, `codecs`, `fxTypes` | Reply to `capabilities` |
+| `capabilities` | `id`, `codecs`, `standardFx`, `providers` | Reply to `capabilities` |
 | `done` | `id` | Reply to `finish`; no more messages |
 | `error` | `id?`, `message` | Fail the fixture |
 

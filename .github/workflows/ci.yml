@@ -27,6 +27,9 @@ jobs:
       - run: pnpm docs:check
       - run: pnpm fixtures:validate
       - run: pnpm conformance
+      - run: pnpm conformance -- --profile conformance/profiles/media.json
+      - run: pnpm conformance -- --profile conformance/profiles/standard-fx.json
+      - run: pnpm conformance -- --profile conformance/profiles/provider.json
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm viewer:check

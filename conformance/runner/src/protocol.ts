@@ -1,7 +1,7 @@
 import type { Bank } from '@sprout/core'
 import type { Observation } from '@sprout/player'
 
-import type { AdapterCapabilities } from './adapter.js'
+import type { AdapterCapabilities, CapabilityProfile } from './adapter.js'
 
 export const PROTOCOL_VERSION = 1
 
@@ -17,6 +17,7 @@ export type AdapterCommand =
       readonly bundle: string
       readonly bank: Bank
       readonly seed: number
+      readonly profile?: CapabilityProfile
     }
   | { readonly type: 'trigger'; readonly id: number; readonly event: string; readonly at: number }
   | {

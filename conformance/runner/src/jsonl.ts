@@ -99,7 +99,13 @@ class JsonLinesAdapter implements BankAdapter {
 
   async load(bank: Bank, options: AdapterLoadOptions): Promise<void> {
     await this.ready
-    await this.send({ type: 'load', bundle: options.bundle, bank, seed: options.seed })
+    await this.send({
+      type: 'load',
+      bundle: options.bundle,
+      bank,
+      seed: options.seed,
+      ...(options.profile === undefined ? {} : { profile: options.profile }),
+    })
   }
 
   async trigger(eventId: string, at: number): Promise<void> {
@@ -140,10 +146,16 @@ class JsonLinesAdapter implements BankAdapter {
   async capabilities(): Promise<AdapterCapabilities> {
     const result = (await this.send({ type: 'capabilities' })) as
       AdapterCapabilitiesMessage | undefined
-    if (result === undefined || !Array.isArray(result.codecs) || !Array.isArray(result.fxTypes)) {
+    if (result === undefined || !Array.isArray(result.codecs)) {
       throw new Error('Adapter returned an invalid capabilities reply.')
     }
-    return { codecs: result.codecs, fxTypes: result.fxTypes }
+    const standardFx = Array.isArray(result.standardFx)
+      ? result.standardFx
+      : Array.isArray((result as { fxTypes?: unknown }).fxTypes)
+        ? ((result as { fxTypes?: string[] }).fxTypes ?? [])
+        : []
+    const providers = Array.isArray(result.providers) ? result.providers : []
+    return { codecs: result.codecs, standardFx, providers }
   }
 
   async takeLog(): Promise<Observation[]> {

@@ -33,7 +33,7 @@ class StubAdapter implements BankAdapter {
   advance(): void {}
 
   capabilities(): AdapterCapabilities {
-    return { codecs: ['wav'], fxTypes: [] }
+    return { codecs: ['wav'], standardFx: [], providers: [] }
   }
 
   takeLog(): Observation[] {

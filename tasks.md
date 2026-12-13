@@ -9,7 +9,7 @@ Companion to [spec.md](./spec.md) and [plan.md](./plan.md). One task = one revie
 
 Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked on an open question
 
-Last reconciled 2026-12-12 against the tree: `[x]` means implemented and verified; `[~]` means the
+Last reconciled 2026-12-13 against the tree: `[x]` means implemented and verified; `[~]` means the
 deliverable exists but a done-when criterion is still missing (see the task's **Done when** column).
 
 > **2026-12-12:** T113 and T115 landed: the preview page, host bridge, UI helpers, design tokens, typography, controls and brand mark now live in `ui/` and are inlined into both the extension and plugin builds. The macOS WKWebView focus path was fixed too.
@@ -182,7 +182,7 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 | [x] | T106 | Runtime Parameters authoring UX: event/group/bank context menu plus manager; Add wizard selects an actual target instance, a searchable public provider parameter, then public name/min/max/default; inline “Expose” in the Bank FX and generator editors; provider availability and missing-provider badges. | T104, T105, T084b | EXP-27, AC-53 | A designer exposes a provider parameter without editing JSON; the manager lists/edits/removes mappings and blocks duplicates; 10 providers × 54 params stays instance-first and searchable. |
 | [x] | T107 | Export runtime parameters and requirements: write event/bank `parameters` with `property` or `providerParam`; emit a sibling `requirements.json` with standard FX and provider ids/versions/hashes; optional validation against a chosen target capability manifest. Export remains independent of the preview plugin. | T102, T105 | EXP-27, EXP-33 | A bank with provider FX and parameters exports; the requirements list matches; a missing target is reported only when a target profile is selected, and export works with preview absent. |
 | [ ] | T108 | Source/generator provider (action events): add the `generator` layer, create one provider instance per trigger, expose provider parameters, pass a deterministic seed and retire finished voices. No timeline seek, playlist/scatter generator items or baking in v1. | T103, T104, T098 | LAY-2, EXP-18, EXP-24 | A procedural donkey-call fixture previews without the game engine; overlapping triggers have independent state; a missing source provider is reported, not crashed. |
-| [ ] | T109 | Capability profiles and conformance: media/codecs mandatory; optional standard-FX profile; provider profile. Update fixtures, the runner and T079. | T101, T102, T079 | CON-1…CON-4, FX-4 | CI runs zero-FX, standard-FX and provider configurations; a zero-FX adapter passes the media profile and unsupported FX is diagnosed, never silent. |
+| [~] | T109 | Capability profiles and conformance: media/codecs mandatory; optional standard-FX profile; provider profile. Update fixtures, the runner and T079. | T101, T102, T079 | CON-1…CON-4, FX-4 | CI runs zero-FX, standard-FX and provider configurations; a zero-FX adapter passes the media profile and unsupported FX is diagnosed, never silent. Runner/profile matrix landed; the native plugin adapter is T079. |
 | [x] | T110 | Runtime profile discovery: scan `Sprout/runtime-profiles/*.json`, show a native dropdown with None, installed profiles and Choose file, persist the selection, and document the capability-manifest shape. | T107 | EXP-35 | Profiles appear in the menu by name, invalid files are marked, and export uses the selected profile. |
 
 ## P6d — Shared UI and runtime-FX policy

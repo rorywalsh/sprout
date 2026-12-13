@@ -1,0 +1,8 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "Media profile (zero FX)",
+  "kind": "runtime",
+  "codecs": ["wav", "ogg"],
+  "standardFx": [],
+  "providers": []
+}

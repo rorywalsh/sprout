@@ -30,7 +30,7 @@ lines.on('line', (line) => {
       break
 
     case 'capabilities':
-      send({ type: 'capabilities', id: command.id, codecs: ['wav'], fxTypes: [] })
+      send({ type: 'capabilities', id: command.id, codecs: ['wav'], standardFx: [], providers: [] })
       break
 
     case 'finish':

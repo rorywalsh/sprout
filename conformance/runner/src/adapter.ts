@@ -4,8 +4,18 @@ import type { Observation } from '@sprout/player'
 export interface AdapterCapabilities {
   /** Audio codecs the adapter can decode, by container/codec name (`wav`, `ogg`, …). */
   readonly codecs: readonly string[]
-  /** FX types the adapter can realise (`lowpass`, `compressor`, …). */
-  readonly fxTypes: readonly string[]
+  /** Standard FX types the adapter can realise; empty for a zero-FX runtime. */
+  readonly standardFx: readonly string[]
+  /** Stable provider ids the adapter can realise. */
+  readonly providers: readonly string[]
+}
+
+/** One capability profile from `conformance/profiles/`. */
+export interface CapabilityProfile {
+  readonly name: string
+  readonly codecs: readonly string[]
+  readonly standardFx: readonly string[]
+  readonly providers: readonly string[]
 }
 
 export interface AdapterLoadOptions {
@@ -15,6 +25,8 @@ export interface AdapterLoadOptions {
    * `audio/*` references; the in-process reference adapter ignores it.
    */
   readonly bundle: string
+  /** Optional conformance profile, so an adapter can restrict itself to it. */
+  readonly profile?: CapabilityProfile
 }
 
 /**

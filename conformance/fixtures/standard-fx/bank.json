@@ -1,0 +1,48 @@
+{
+  "$schema": "https://sprout.example/schema/v2/audio-bank.schema.json",
+  "schemaVersion": "2.0.0",
+  "bankId": "fixture_standard_fx",
+  "name": "Standard FX",
+  "events": [
+    {
+      "id": "evt_filtered",
+      "name": "Filtered",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr_tone",
+          "audio": "audio/tone_48000.wav",
+          "groupId": "grp_filtered"
+        }
+      ],
+      "groups": [
+        {
+          "id": "grp_filtered",
+          "name": "Filtered Bus",
+          "fx": [
+            {
+              "id": "fx_lp",
+              "type": "lowpass",
+              "params": { "cutoffHz": 1000, "q": 0.707 }
+            }
+          ]
+        }
+      ],
+      "parameters": [
+        {
+          "id": "param_cutoff",
+          "name": "cutoff",
+          "defaultValue": 1000,
+          "min": 20,
+          "max": 24000,
+          "target": {
+            "scope": "fx",
+            "groupId": "grp_filtered",
+            "fxId": "fx_lp",
+            "property": "cutoffHz"
+          }
+        }
+      ]
+    }
+  ]
+}

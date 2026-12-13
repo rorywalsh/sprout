@@ -1,19 +1,23 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
+import type { CapabilityProfile } from './adapter.js'
 import { createJsonLinesAdapter } from './jsonl.js'
 import { runFixture } from './index.js'
+import { loadProfile } from './profile.js'
 
-const usage = `Usage: sprout-conformance [fixtures] [--update] [--adapter <command>]
+const usage = `Usage: sprout-conformance [fixtures] [--update] [--adapter <command>] [--profile <file>]
 
   fixtures           Directory of fixture cases (default: conformance/fixtures)
   --update           Regenerate expected.json from the reference runtime
-  --adapter <cmd>    Run every fixture against an external JSON-lines adapter`
+  --adapter <cmd>    Run every fixture against an external JSON-lines adapter
+  --profile <file>   Run only the fixtures covered by a capability profile`
 
 const args = process.argv.slice(2)
 let update = false
 let root = 'conformance/fixtures'
 let adapterCommand: string | undefined
+let profile: CapabilityProfile | undefined
 
 for (let index = 0; index < args.length; index += 1) {
   const argument = args[index]!
@@ -27,6 +31,15 @@ for (let index = 0; index < args.length; index += 1) {
       console.error(usage)
       process.exit(2)
     }
+    index += 1
+  } else if (argument === '--profile') {
+    const path = args[index + 1]
+    if (path === undefined) {
+      console.error('--profile needs a capabilities JSON file.\n')
+      console.error(usage)
+      process.exit(2)
+    }
+    profile = loadProfile(path)
     index += 1
   } else if (argument === '--help' || argument === '-h') {
     console.log(usage)
@@ -71,7 +84,13 @@ for (const directory of directories) {
     const result = await runFixture(directory, {
       update,
       ...(adapter === undefined ? {} : { adapter }),
+      ...(profile === undefined ? {} : { profile }),
     })
+
+    if (result.skipped === true) {
+      console.log(`skip ${result.id} (${result.reason ?? 'not covered by profile'})`)
+      continue
+    }
 
     if (result.ok) {
       console.log(`ok   ${result.id} (${result.actual.length} observation(s))`)
@@ -80,6 +99,7 @@ for (const directory of directories) {
 
     failures += 1
     console.error(`FAIL ${result.id}`)
+    if (result.error !== undefined) console.error(`     ${result.error}`)
     for (const line of result.differences) console.error(`     ${line}`)
   } catch (error) {
     failures += 1

@@ -1,7 +1,7 @@
 import type { Bank } from '@sprout/core'
 import type { Observation } from '@sprout/player'
 
-import type { BankAdapter } from './adapter.js'
+import type { BankAdapter, CapabilityProfile } from './adapter.js'
 
 export type ScriptStep =
   | { readonly at: number; readonly op: 'trigger'; readonly event: string }
@@ -26,6 +26,8 @@ export interface FixtureScript {
 export interface ExecuteOptions {
   /** Absolute path to the bundle directory, passed through to the adapter on load. */
   readonly bundle: string
+  /** Optional conformance profile passed to the adapter. */
+  readonly profile?: CapabilityProfile
 }
 
 /**
@@ -38,7 +40,11 @@ export async function executeScript(
   adapter: BankAdapter,
   options: ExecuteOptions,
 ): Promise<Observation[]> {
-  await adapter.load(bank, { seed: script.seed, bundle: options.bundle })
+  await adapter.load(bank, {
+    seed: script.seed,
+    bundle: options.bundle,
+    ...(options.profile === undefined ? {} : { profile: options.profile }),
+  })
 
   const ordered = script.steps
     .map((step, index) => ({ step, index }))

@@ -1,6 +1,73 @@
-import type { PlaylistItem, PlaylistMode } from '@sprout/core'
+import type { Playlist, PlaylistItem, PlaylistMode } from '@sprout/core'
 
 import type { Rng } from './random.js'
+
+/** Selector arguments passed to one action trigger (PLA-8…PLA-11). */
+export type SelectorArguments = Readonly<Record<string, string>>
+
+export interface ResolvedPlaylist {
+  readonly items: readonly PlaylistItem[]
+  /** Stable selection-state suffix; empty for ungrouped playlists. */
+  readonly groupKey: string
+  /** Requested selector value that did not match a group, if any. */
+  readonly fallbackFrom?: string
+}
+
+/**
+ * Resolve a playlist's eligible items for one trigger (PLA-9). Group fallback is
+ * deterministic: requested group → defaultGroup → ungrouped items → no selection.
+ */
+export function resolvePlaylistItems(
+  playlist: Playlist,
+  selectors?: SelectorArguments,
+): ResolvedPlaylist {
+  const all = playlist.items
+  if (playlist.selector === undefined) {
+    return { items: all, groupKey: '' }
+  }
+
+  const groups = new Set(
+    all.map((item) => item.group).filter((group): group is string => group !== undefined),
+  )
+  const requested = selectors?.[playlist.selector]
+  const fallbackFrom =
+    requested !== undefined && requested !== '' && !groups.has(requested) ? requested : undefined
+
+  if (requested !== undefined && requested !== '' && groups.has(requested)) {
+    return {
+      items: all.filter((item) => item.group === requested),
+      groupKey: requested,
+    }
+  }
+
+  if (playlist.defaultGroup !== undefined && groups.has(playlist.defaultGroup)) {
+    return {
+      items: all.filter((item) => item.group === playlist.defaultGroup),
+      groupKey: playlist.defaultGroup,
+      ...(fallbackFrom === undefined ? {} : { fallbackFrom }),
+    }
+  }
+
+  const ungrouped = all.filter((item) => item.group === undefined)
+  if (ungrouped.length > 0) {
+    return {
+      items: ungrouped,
+      groupKey: '',
+      ...(fallbackFrom === undefined ? {} : { fallbackFrom }),
+    }
+  }
+
+  return {
+    items: [],
+    groupKey: '',
+    ...(fallbackFrom === undefined ? {} : { fallbackFrom }),
+  }
+}
+
+/** Selection state is shared per event, layer and resolved group (PLA-10). */
+export function selectionStateKey(eventId: string, layerId: string, groupKey: string): string {
+  return groupKey === '' ? `${eventId}/${layerId}` : `${eventId}/${layerId}/${groupKey}`
+}
 
 /**
  * Per-(event, layer) selection memory. Lives for the runtime's lifetime so shuffle

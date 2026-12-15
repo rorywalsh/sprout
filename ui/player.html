@@ -165,6 +165,12 @@
     </div>
 
     <div class="panel">
+      <h2>Variation groups</h2>
+      <div id="selectors" class="form-grid"></div>
+      <div id="noSelectors" class="empty">No variation-group selectors in this event.</div>
+    </div>
+
+    <div class="panel">
       <h2>Variation pools</h2>
       <div id="variations" class="variations"></div>
       <div id="noVariations" class="empty">No variation pools in this event.</div>
@@ -201,6 +207,8 @@
       const crossfade = document.getElementById('crossfade')
       const cooldown = document.getElementById('cooldown')
       const segments = document.getElementById('segments')
+      const selectors = document.getElementById('selectors')
+      const noSelectors = document.getElementById('noSelectors')
       const variations = document.getElementById('variations')
       const noVariations = document.getElementById('noVariations')
       const parameters = document.getElementById('parameters')
@@ -210,6 +218,7 @@
       let loaded = false
       let lastRejected = false
       let parameterSignature = ''
+      let selectorSignature = ''
       const parameterElements = new Map()
 
       SproutUI.renderBrand(
@@ -245,6 +254,37 @@
           button.title = `${segment.start.toFixed(2)}–${segment.end.toFixed(2)} s`
           button.addEventListener('click', () => send({ command: 'jump', segment: segment.id }))
           segments.appendChild(button)
+        }
+      }
+
+      function renderSelectors(data) {
+        const list = Array.isArray(data.selectors) ? data.selectors : []
+        const signature = list
+          .map((selector) =>
+            [selector.name, selector.selected, ...(selector.groups || [])].join(':'),
+          )
+          .join('|')
+        if (signature === selectorSignature) return
+        selectorSignature = signature
+        selectors.replaceChildren()
+        noSelectors.style.display = list.length === 0 ? '' : 'none'
+        for (const selector of list) {
+          const label = document.createElement('label')
+          label.textContent = selector.name || 'group'
+          const select = document.createElement('select')
+          for (const group of selector.groups || []) {
+            const option = document.createElement('option')
+            option.value = group
+            option.textContent = group
+            select.appendChild(option)
+          }
+          if (selector.selected) select.value = selector.selected
+          if (selector.defaultGroup) select.dataset.defaultGroup = selector.defaultGroup
+          select.addEventListener('change', () => {
+            send({ command: 'selector', name: selector.name, value: select.value })
+          })
+          label.appendChild(select)
+          selectors.appendChild(label)
         }
       }
 
@@ -372,6 +412,7 @@
         startButton.disabled = !loaded
         stopButton.disabled = !loaded
         renderSegments(data)
+        renderSelectors(data)
         renderVariations(data)
         renderParameters(data)
         for (const error of data.fxErrors || []) appendLog('FX: ' + error)

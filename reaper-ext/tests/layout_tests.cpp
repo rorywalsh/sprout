@@ -794,6 +794,59 @@ void testRuntimeParameters() {
   CHECK(contains(badLayout.errors, "is greater than max"));
 }
 
+void testVariationGroups() {
+  std::vector<TrackSnapshot> tracks = {
+      {"Core", 1, "bank_core", "Core", "", "", 0, 0, 0},
+      {"Footsteps", 1, "", "", "evt_steps", "action", 0, 0, 0},
+      {"lyr_steps", -2, "", "", "", "", 4, 4, 4},
+  };
+  tracks[1].eventSlug = "footsteps";
+  tracks[2].layerId = "lyr_steps";
+  tracks[2].layerSlug = "steps";
+  tracks[2].playlistMode = "shuffle";
+  tracks[2].playlistSelector = "surface";
+  tracks[2].playlistDefaultGroup = "gravel";
+  tracks[2].variations = {
+      {"var_g1", "g1", "g1", "g1.ogg", 0, 0, 0.5},
+      {"var_g2", "g2", "g2", "g2.ogg", 1, 0, 0.5},
+      {"var_c1", "c1", "c1", "c1.ogg", 2, 0, 0.5},
+      {"var_w1", "w1", "w1", "w1.ogg", 3, 0, 0.5},
+  };
+  tracks[2].variations[0].group = "gravel";
+  tracks[2].variations[1].group = "gravel";
+  tracks[2].variations[2].group = "concrete";
+  tracks[2].variations[3].group = "wood";
+
+  const ProjectLayout layout = sprout::layout::detectLayout(tracks);
+  CHECK(layout.errors.empty());
+  const auto& layer = layout.banks[0].events[0].layers[0];
+  CHECK(layer.playlistSelector == "surface");
+  CHECK(layer.playlistDefaultGroup == "gravel");
+  CHECK(layer.variations[2].group == "concrete");
+
+  // Replacing an item drops its item-level extension block; the track's
+  // lane-group map restores the group for that lane (EXP-40).
+  std::vector<TrackSnapshot> replaced = tracks;
+  replaced[2].variations[2].group.clear();
+  replaced[2].playlistGroups[2] = "concrete";
+  const ProjectLayout replacedLayout = sprout::layout::detectLayout(replaced);
+  CHECK(replacedLayout.errors.empty());
+  CHECK(replacedLayout.banks[0].events[0].layers[0].variations[2].group == "concrete");
+
+  std::vector<TrackSnapshot> noSelector = tracks;
+  noSelector[2].playlistSelector.clear();
+  const ProjectLayout noSelectorLayout = sprout::layout::detectLayout(noSelector);
+  CHECK(contains(noSelectorLayout.errors,
+                 "labels variations with groups but has no SPROUT_PLAYLIST_SELECTOR"));
+
+  std::vector<TrackSnapshot> unknownDefault = tracks;
+  unknownDefault[2].playlistDefaultGroup = "metal";
+  const ProjectLayout unknownDefaultLayout =
+      sprout::layout::detectLayout(unknownDefault);
+  CHECK(contains(unknownDefaultLayout.errors,
+                 "matches no variation group in the layer"));
+}
+
 }  // namespace
 
 int main() {
@@ -818,6 +871,7 @@ int main() {
   testStableIdsSurviveRename();
   testLayerSourceValidation();
   testRuntimeParameters();
+  testVariationGroups();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d layout check(s) failed\n", g_failures);

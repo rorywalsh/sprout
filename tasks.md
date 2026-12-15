@@ -204,8 +204,8 @@ deliverable exists but a done-when criterion is still missing (see the task's **
 
 | | ID | Task | Deps | Requirements | Done when |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [ ] | T117 | Variation groups: add optional named groups to a playlist layer and a selector (event parameter or trigger argument) that chooses one group, with defined fallback, weight, cooldown and avoid-repeat semantics within the selected group. | T121, T105 | new PLA-*, PAR-*, EXP-39 | Spec, schema and plan agree; a bank with gravel/wood/metal groups and a selector validates; ungrouped playlists behave exactly as before. |
-| [ ] | T118 | Variation-group runtime and authoring: reference-runtime and preview selection, export, REAPER variation-pool label/group editing, conformance fixtures and docs. | T117, T098 | new PLA-*, CON-2, EXP-39 | Preview and reference runtime choose the same group and variation; a designer can label groups and switch them without editing JSON; fixtures cover selection and fallback. |
+| [x] | T117 | Variation groups: add optional named groups to a playlist layer and a named trigger-argument selector that chooses one group, with defined fallback and weight/avoid-repeat semantics within the selected group. | T121, T105 | PLA-8…PLA-11, EVT-9, SD-23, AC-61, AC-62 | Spec, schema and plan agree; a bank with gravel/wood/metal groups and a selector validates; ungrouped playlists behave exactly as before. |
+| [x] | T118 | Variation-group runtime and authoring: reference-runtime and preview selection, export, REAPER variation-pool group editing, conformance fixtures and docs. | T117, T098 | PLA-8…PLA-11, CON-2, EXP-40 | Preview and reference runtime choose the same group and variation; a designer can label groups and switch them without editing JSON; fixtures cover selection and fallback. |
 
 ## P7 — CsoundUnity adapter (post-v1 gate)
 

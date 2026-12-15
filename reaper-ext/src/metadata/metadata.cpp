@@ -60,6 +60,112 @@ bool isValidParameterName(const std::string& value) {
   return true;
 }
 
+bool isValidVariationGroupName(const std::string& value) {
+  if (value.empty() || value.size() > 64) return false;
+  if (!isAlphaNumeric(value.front())) return false;
+  for (const char character : value) {
+    if (!isAlphaNumeric(character) && character != '.' && character != '_' &&
+        character != '-') {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool parsePlaylistGroups(const std::string& spec,
+                         std::map<int, std::string>& groups,
+                         std::vector<Issue>& issues) {
+  groups.clear();
+  if (spec.empty()) return true;
+
+  bool ok = true;
+  std::size_t start = 0;
+  while (start <= spec.size()) {
+    const std::size_t end = spec.find(';', start);
+    const std::string record =
+        spec.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    start = end == std::string::npos ? spec.size() + 1 : end + 1;
+    if (record.empty()) continue;
+
+    const std::size_t separator = record.find('=');
+    if (separator == std::string::npos || separator == 0) {
+      report(issues, Severity::Error, kPlaylistGroupsKey,
+             "record \"" + record + "\" must be lane=group");
+      ok = false;
+      continue;
+    }
+    const std::string laneText = record.substr(0, separator);
+    const std::string group = record.substr(separator + 1);
+    if (laneText.empty() ||
+        !std::all_of(laneText.begin(), laneText.end(),
+                     [](char character) { return isDigit(character); })) {
+      report(issues, Severity::Error, kPlaylistGroupsKey,
+             "lane \"" + laneText + "\" must be a non-negative integer");
+      ok = false;
+      continue;
+    }
+    if (!isValidVariationGroupName(group)) {
+      report(issues, Severity::Error, kPlaylistGroupsKey,
+             "group \"" + group + "\" is not a valid variation group name");
+      ok = false;
+      continue;
+    }
+    groups[std::atoi(laneText.c_str())] = group;
+  }
+  return ok;
+}
+
+std::string serialisePlaylistGroups(const std::map<int, std::string>& groups) {
+  std::ostringstream out;
+  bool first = true;
+  for (const auto& entry : groups) {
+    if (entry.first < 0 || entry.second.empty()) continue;
+    if (!first) out << ';';
+    first = false;
+    out << entry.first << '=' << entry.second;
+  }
+  return out.str();
+}
+
+bool parseVariationGroupNames(const std::string& spec,
+                              std::vector<std::string>& names,
+                              std::vector<Issue>& issues) {
+  names.clear();
+  if (spec.empty()) return true;
+  bool ok = true;
+  std::size_t start = 0;
+  while (start <= spec.size()) {
+    const std::size_t end = spec.find(';', start);
+    const std::string name =
+        spec.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    start = end == std::string::npos ? spec.size() + 1 : end + 1;
+    if (name.empty()) continue;
+    if (!isValidVariationGroupName(name)) {
+      report(issues, Severity::Error, kPlaylistGroupNamesKey,
+             "group \"" + name + "\" is not a valid variation group name");
+      ok = false;
+      continue;
+    }
+    if (std::find(names.begin(), names.end(), name) == names.end()) {
+      names.push_back(name);
+    }
+  }
+  return ok;
+}
+
+std::string serialiseVariationGroupNames(const std::vector<std::string>& names) {
+  std::ostringstream out;
+  bool first = true;
+  std::set<std::string> seen;
+  for (const std::string& name : names) {
+    if (!isValidVariationGroupName(name) || !seen.insert(name).second) continue;
+    if (!first) out << ';';
+    first = false;
+    out << name;
+  }
+  return out.str();
+}
+
 bool isValidEventType(const std::string& value) {
   return value == "action" || value == "timeline";
 }

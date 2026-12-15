@@ -40,7 +40,7 @@ const silentWav = () => {
 }
 
 const action = (event = {}) => ({
-  schemaVersion: '2.0.0',
+  schemaVersion: '2.1.0',
   bankId: 'fixture_invalid',
   name: 'Invalid',
   events: [
@@ -55,7 +55,7 @@ const action = (event = {}) => ({
 })
 
 const timeline = (event = {}) => ({
-  schemaVersion: '2.0.0',
+  schemaVersion: '2.1.0',
   bankId: 'fixture_invalid',
   name: 'Invalid',
   events: [
@@ -277,6 +277,41 @@ add('LAY_UNKNOWN_GROUP', {
   build: () => action({ layers: [{ id: 'lyr', audio: 'audio/tone.wav', groupId: 'ghost' }] }),
 })
 
+// Variation groups.
+add('PLA_GROUP_NO_SELECTOR', {
+  build: () =>
+    action({
+      layers: [
+        {
+          id: 'lyr',
+          playlist: {
+            mode: 'shuffle',
+            items: [
+              { id: 'a', audio: 'audio/tone.wav', group: 'gravel' },
+              { id: 'b', audio: 'audio/tone.wav', group: 'concrete' },
+            ],
+          },
+        },
+      ],
+    }),
+})
+add('PLA_UNKNOWN_DEFAULT_GROUP', {
+  build: () =>
+    action({
+      layers: [
+        {
+          id: 'lyr',
+          playlist: {
+            mode: 'shuffle',
+            selector: 'surface',
+            defaultGroup: 'wood',
+            items: [{ id: 'a', audio: 'audio/tone.wav', group: 'gravel' }],
+          },
+        },
+      ],
+    }),
+})
+
 // Segments.
 add('SEG_UNKNOWN_START', { build: () => timeline({ startSegmentId: 'ghost' }) })
 add('SEG_EMPTY', {
@@ -312,7 +347,7 @@ add('ENV_NOT_MONOTONIC', {
         parameter({
           envelope: {
             enabled: true,
-            domain: 'parameter',
+            domain: 'timeline_seconds',
             points: [
               { x: 0, value: 0 },
               { x: 0, value: 1 },
@@ -402,7 +437,7 @@ add('ENV_EXP_NONPOSITIVE', {
         parameter({
           envelope: {
             enabled: true,
-            domain: 'parameter',
+            domain: 'timeline_seconds',
             points: [
               { x: 0, value: 0, curve: 'exp' },
               { x: 1, value: 1 },
@@ -430,7 +465,11 @@ for (const entry of cases) {
   }
 
   if (entry.unreadable === true) {
-    mkdirSync(join(directory, 'bank.json'))
+    mkdirSync(join(directory, 'bank.json'), { recursive: true })
+    writeFileSync(
+      join(directory, 'bank.json', '.gitkeep'),
+      'This directory is intentionally named bank.json so readFileSync fails with EISDIR.\n',
+    )
     continue
   }
 

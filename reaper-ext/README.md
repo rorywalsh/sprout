@@ -165,6 +165,10 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Event | `SPROUT_EVENT_COOLDOWN` | Retrigger cooldown in seconds (EVT-13) |
 | Layer | `SPROUT_PLAYLIST_MODE` | `random`, `shuffle`, `round_robin` or `concurrent` |
 | Layer | `SPROUT_PLAYLIST_AVOID_REPEAT` | `1` or `0` |
+| Layer | `SPROUT_PLAYLIST_SELECTOR` | Trigger argument name that selects a variation group, e.g. `surface` |
+| Layer | `SPROUT_PLAYLIST_DEFAULT_GROUP` | Group label used when the selector argument is omitted or unknown |
+| Layer | `SPROUT_PLAYLIST_GROUPS` | Lane-to-group fallback map (`lane=group` separated by `;`) so replacing an item source keeps the lane's group |
+| Layer | `SPROUT_PLAYLIST_GROUP_NAMES` | Declared variation-group labels (`;`-separated) for the Variation Pool group picker |
 | Layer | `SPROUT_SCATTER_RATE` | Spawns per second |
 | Layer | `SPROUT_SCATTER_RATE_RANDOM` | Interval jitter fraction, 0..1 |
 | Layer | `SPROUT_SCATTER_MAX_COUNT` | Per-pass spawn cap, 0 = unlimited |
@@ -177,6 +181,7 @@ Metadata is stored in REAPER's `P_EXT` state using the same canonical keys the e
 | Variation (item) | `SPROUT_VARIATION_ID` | Stable generated id, unique within the layer |
 | Variation (item) | `SPROUT_VARIATION_SLUG` | Stable export slug, unique within the layer |
 | Variation (item) | `SPROUT_VARIATION_WEIGHT` | Variation-pool weight, greater than zero |
+| Variation (item) | `SPROUT_VARIATION_GROUP` | Optional variation-group label, e.g. `gravel` or `concrete` |
 
 `SPROUT_PARAMS` records carry `id`, `name`, `min`, `max`, `default`, an optional `label`, and an
 optional target: `scope` (`bank`, `event`, `layer`, `group` or `fx`), the owner ids for that scope,
@@ -451,7 +456,12 @@ Right-click a folder or layer track in the track control panel to edit it withou
 - **Sprout: Runtime parameters...** on bank, event and group folders.
 - **Sprout: Event properties...** — the action event's retrigger cooldown (EVT-13).
 - **Sprout: Variation pool...** — selection mode (`random`, `shuffle`, `round_robin`,
-  `concurrent`), avoid-repeat, and per-variation weight.
+  `concurrent`), avoid-repeat, per-variation weight and variation group, plus the layer's group
+  selector name and default group. In the workspace Variation Pool page, label variants with groups
+  such as `gravel` or `concrete`, set the selector to `surface`, and choose a default group so one
+  event can serve several surfaces. Saving also writes a lane-to-group map on the track so replacing
+  an item with a new file in REAPER does not lose that lane's group. The Sprout Player shows a
+  selector dropdown and passes the chosen group to triggers.
 - **Sprout: Scatter properties...** — spawn rate, rate jitter, max count/concurrent, pan spread,
   gain/pitch randomisation, cooldown and avoid-repeat.
 

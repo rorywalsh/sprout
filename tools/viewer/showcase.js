@@ -2,7 +2,7 @@
 // Do not edit by hand; run `pnpm viewer` to refresh.
 window.SPROUT_BANK = {
   "$schema": "https://sprout.example/schema/v2/audio-bank.schema.json",
-  "schemaVersion": "2.0.0",
+  "schemaVersion": "2.1.0",
   "bankId": "bank_demo_showcase",
   "name": "VehicleAndAmbienceShowcase",
   "parameters": [

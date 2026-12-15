@@ -19,7 +19,13 @@ export type AdapterCommand =
       readonly seed: number
       readonly profile?: CapabilityProfile
     }
-  | { readonly type: 'trigger'; readonly id: number; readonly event: string; readonly at: number }
+  | {
+      readonly type: 'trigger'
+      readonly id: number
+      readonly event: string
+      readonly at: number
+      readonly selectors?: Readonly<Record<string, string>>
+    }
   | {
       readonly type: 'start'
       readonly id: number

@@ -34,7 +34,7 @@ const parameter = (overrides: Partial<Parameter> = {}): Parameter => ({
 })
 
 const bank = (events: Event[], parameters: Parameter[] = []): Bank => ({
-  schemaVersion: '2.0.0',
+  schemaVersion: '2.1.0',
   bankId: 'bank_test',
   name: 'Test',
   events,
@@ -211,6 +211,71 @@ describe('references', () => {
     ])
 
     expect(codes(validateSemantics(value))).toContain('PAR_UNKNOWN_LAYER')
+  })
+
+  it('reports grouped playlist items without a selector', () => {
+    const value = bank([
+      timeline({
+        layers: [
+          {
+            id: 'lyr_a',
+            playlist: {
+              mode: 'shuffle',
+              items: [
+                { id: 'a', audio: 'audio/a.wav', group: 'gravel' },
+                { id: 'b', audio: 'audio/b.wav', group: 'concrete' },
+              ],
+            },
+          },
+        ],
+      }),
+    ])
+
+    expect(codes(validateSemantics(value))).toContain('PLA_GROUP_NO_SELECTOR')
+  })
+
+  it('reports a default group that matches no item group', () => {
+    const value = bank([
+      timeline({
+        layers: [
+          {
+            id: 'lyr_a',
+            playlist: {
+              mode: 'shuffle',
+              selector: 'surface',
+              defaultGroup: 'wood',
+              items: [{ id: 'a', audio: 'audio/a.wav', group: 'gravel' }],
+            },
+          },
+        ],
+      }),
+    ])
+
+    expect(codes(validateSemantics(value))).toContain('PLA_UNKNOWN_DEFAULT_GROUP')
+  })
+
+  it('accepts named variation groups with a selector and default group', () => {
+    const value = bank([
+      timeline({
+        layers: [
+          {
+            id: 'lyr_a',
+            playlist: {
+              mode: 'shuffle',
+              selector: 'surface',
+              defaultGroup: 'gravel',
+              items: [
+                { id: 'a', audio: 'audio/a.wav', group: 'gravel' },
+                { id: 'b', audio: 'audio/b.wav', group: 'concrete' },
+                { id: 'c', audio: 'audio/c.wav', group: 'wood' },
+              ],
+            },
+          },
+        ],
+      }),
+    ])
+
+    expect(validateSemantics(value)).toEqual([])
   })
 
   it('reports a layer routed to an unknown group', () => {

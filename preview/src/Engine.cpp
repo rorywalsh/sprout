@@ -9,6 +9,7 @@
 #include <map>
 #include <numeric>
 #include <random>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -180,10 +181,10 @@ struct BankRuntime {
   std::vector<std::vector<double>> variationGainDb;
   std::vector<ParameterRuntime> parameters;
   std::vector<std::string> errors;
-  /** Variation-pool selection state, one entry per bank layer. */
-  std::vector<PlaylistRuntime> playlists;
-  /** Selected variation index per layer, one vector per voice. */
-  std::array<std::vector<int>, 2> voiceSelections;
+  /** Variation-pool selection state, keyed by resolved group per bank layer. */
+  std::vector<std::map<std::string, PlaylistRuntime>> playlists;
+  /** Selected variation indices per layer, one vector per voice (PLA-10). */
+  std::array<std::vector<std::vector<int>>, 2> voiceSelections;
   /** Monotonic audition clock used for event cooldowns, in seconds. */
   double clock = 0;
   double lastEventStart = -1e9;
@@ -261,9 +262,8 @@ int weightedPick(const std::vector<int>& candidates, const AudioLayer& layer,
 }
 
 void refillShuffle(const AudioLayer& layer, PlaylistRuntime& state,
-                   std::mt19937& rng) {
-  std::vector<int> pool(layer.variations.size());
-  std::iota(pool.begin(), pool.end(), 0);
+                   const std::vector<int>& eligible, std::mt19937& rng) {
+  std::vector<int> pool = eligible;
 
   std::vector<int> deck;
   deck.reserve(pool.size());
@@ -284,17 +284,19 @@ void refillShuffle(const AudioLayer& layer, PlaylistRuntime& state,
 }
 
 int selectVariation(const AudioLayer& layer, PlaylistRuntime& state,
-                    std::mt19937& rng) {
-  const int count = static_cast<int>(layer.variations.size());
+                    const std::vector<int>& eligible, std::mt19937& rng) {
+  const int count = static_cast<int>(eligible.size());
   if (count <= 0) return -1;
 
   int chosen = -1;
   if (layer.playlistMode == "round_robin") {
-    chosen = static_cast<int>(state.roundRobinCursor % count);
-    state.roundRobinCursor = static_cast<std::size_t>((chosen + 1) % count);
+    const int position = static_cast<int>(state.roundRobinCursor % count);
+    chosen = eligible[static_cast<std::size_t>(position)];
+    state.roundRobinCursor =
+        static_cast<std::size_t>((position + 1) % count);
   } else if (layer.playlistMode == "shuffle") {
     if (state.shuffleDeck.empty()) {
-      refillShuffle(layer, state, rng);
+      refillShuffle(layer, state, eligible, rng);
     } else if (layer.avoidImmediateRepeat && state.shuffleDeck.size() > 1 &&
                state.shuffleDeck.front() == state.lastPick) {
       std::uniform_int_distribution<std::size_t> distribution(
@@ -307,24 +309,84 @@ int selectVariation(const AudioLayer& layer, PlaylistRuntime& state,
     state.shuffleDeck.erase(state.shuffleDeck.begin());
   } else {
     // PLA-2: weighted random, with avoid-immediate-repeat when possible.
-    std::vector<int> candidates(static_cast<std::size_t>(count));
-    std::iota(candidates.begin(), candidates.end(), 0);
+    std::vector<int> candidates = eligible;
     if (layer.avoidImmediateRepeat && candidates.size() > 1) {
       candidates.erase(
           std::remove(candidates.begin(), candidates.end(), state.lastPick),
           candidates.end());
     }
     chosen = weightedPick(candidates, layer, rng);
-    if (chosen < 0) {
-      candidates.resize(static_cast<std::size_t>(count));
-      std::iota(candidates.begin(), candidates.end(), 0);
-      chosen = weightedPick(candidates, layer, rng);
-    }
+    if (chosen < 0) chosen = weightedPick(eligible, layer, rng);
   }
 
-  if (chosen < 0) chosen = 0;
+  if (chosen < 0) chosen = eligible.front();
   state.lastPick = chosen;
   return chosen;
+}
+
+struct ResolvedVariationGroup {
+  std::vector<int> indices;
+  std::string key;
+  std::string fallbackFrom;
+};
+
+ResolvedVariationGroup resolveVariationGroup(
+    const AudioLayer& layer,
+    const std::map<std::string, std::string>* selectors) {
+  ResolvedVariationGroup resolved;
+  const auto allIndices = [&layer]() {
+    std::vector<int> result;
+    result.reserve(layer.variations.size());
+    for (std::size_t index = 0; index < layer.variations.size(); index += 1) {
+      result.push_back(static_cast<int>(index));
+    }
+    return result;
+  };
+
+  if (layer.playlistSelector.empty()) {
+    resolved.indices = allIndices();
+    return resolved;
+  }
+
+  std::set<std::string> groups;
+  for (const AudioVariation& variation : layer.variations) {
+    if (!variation.group.empty()) groups.insert(variation.group);
+  }
+
+  std::string requested;
+  if (selectors != nullptr) {
+    const auto found = selectors->find(layer.playlistSelector);
+    if (found != selectors->end()) requested = found->second;
+  }
+  if (!requested.empty() && groups.find(requested) == groups.end()) {
+    resolved.fallbackFrom = requested;
+  }
+
+  const auto filterGroup = [&](const std::string& group) {
+    for (std::size_t index = 0; index < layer.variations.size(); index += 1) {
+      if (layer.variations[index].group == group) {
+        resolved.indices.push_back(static_cast<int>(index));
+      }
+    }
+  };
+
+  if (!requested.empty() && groups.find(requested) != groups.end()) {
+    resolved.key = requested;
+    filterGroup(requested);
+    return resolved;
+  }
+  if (!layer.playlistDefaultGroup.empty() &&
+      groups.find(layer.playlistDefaultGroup) != groups.end()) {
+    resolved.key = layer.playlistDefaultGroup;
+    filterGroup(layer.playlistDefaultGroup);
+    return resolved;
+  }
+  for (std::size_t index = 0; index < layer.variations.size(); index += 1) {
+    if (layer.variations[index].group.empty()) {
+      resolved.indices.push_back(static_cast<int>(index));
+    }
+  }
+  return resolved;
 }
 
 std::uint32_t stableSeed(const std::string& text, std::uint32_t salt) {
@@ -336,22 +398,34 @@ std::uint32_t stableSeed(const std::string& text, std::uint32_t salt) {
   return value;
 }
 
-void selectVoiceVariations(const std::shared_ptr<const BankAudio>& bank,
-                           const std::shared_ptr<BankRuntime>& runtime,
-                           std::vector<int>& selection) {
-  selection.resize(bank->layers.size());
-  std::fill(selection.begin(), selection.end(), -1);
+void selectVoiceVariations(
+    const std::shared_ptr<const BankAudio>& bank,
+    const std::shared_ptr<BankRuntime>& runtime,
+    std::vector<std::vector<int>>& selection,
+    const std::map<std::string, std::string>* selectors) {
+  selection.assign(bank->layers.size(), {});
   if (runtime == nullptr) return;
 
   for (std::size_t index = 0; index < bank->layers.size(); index += 1) {
     const AudioLayer& layer = bank->layers[index];
-    if (layer.scatter || layer.variations.empty() ||
-        layer.playlistMode == "concurrent") {
+    if (layer.scatter || layer.variations.empty()) continue;
+    if (index >= runtime->playlists.size()) continue;
+
+    const ResolvedVariationGroup resolved =
+        resolveVariationGroup(layer, selectors);
+    if (resolved.indices.empty()) {
+      selection[index].clear();
       continue;
     }
-    if (index >= runtime->playlists.size()) continue;
-    selection[index] = selectVariation(
-        layer, runtime->playlists[index], runtime->rng);
+    if (layer.playlistMode == "concurrent") {
+      selection[index] = resolved.indices;
+      continue;
+    }
+
+    PlaylistRuntime& state = runtime->playlists[index][resolved.key];
+    const int chosen =
+        selectVariation(layer, state, resolved.indices, runtime->rng);
+    if (chosen >= 0) selection[index].push_back(chosen);
   }
 }
 
@@ -408,7 +482,7 @@ bool prepareRuntime(const std::shared_ptr<const BankAudio>& bank,
 
   runtime->playlists.resize(bank->layers.size());
   for (auto& selection : runtime->voiceSelections) {
-    selection.assign(bank->layers.size(), -1);
+    selection.assign(bank->layers.size(), {});
   }
 
   for (const ParameterBinding& binding : bank->parameters) {
@@ -823,6 +897,7 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
         AudioVariation variation;
         variation.id = item.value("id", "");
         variation.name = item.value("name", variation.id);
+        variation.group = item.value("group", "");
         variation.samples = std::move(audio.samples);
         variation.channels = audio.channels;
         variation.sampleRate = audio.sampleRate;
@@ -847,6 +922,8 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
       layer.playlistMode = playlist.value("mode", "random");
       layer.avoidImmediateRepeat =
           playlist.value("avoidImmediateRepeat", true);
+      layer.playlistSelector = playlist.value("selector", "");
+      layer.playlistDefaultGroup = playlist.value("defaultGroup", "");
 
       if (!playlist.contains("items") || !playlist["items"].is_array()) {
         continue;
@@ -864,6 +941,7 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
         AudioVariation variation;
         variation.id = item.value("id", "");
         variation.name = item.value("name", variation.id);
+        variation.group = item.value("group", "");
         variation.samples = std::move(audio.samples);
         variation.channels = audio.channels;
         variation.sampleRate = audio.sampleRate;
@@ -956,7 +1034,8 @@ bool loadBankAudio(const std::string& path, std::shared_ptr<BankAudio>& out,
   return true;
 }
 
-PreviewEngine::PreviewEngine() = default;
+PreviewEngine::PreviewEngine()
+    : selectors_(std::make_shared<SelectorMap>()) {}
 PreviewEngine::~PreviewEngine() = default;
 
 void PreviewEngine::prepare(double sampleRate, uint32_t maxBlockSize) {
@@ -997,6 +1076,10 @@ bool PreviewEngine::loadBundle(const std::string& path,
   std::atomic_store_explicit(&bank_,
                              std::shared_ptr<const BankAudio>(bank),
                              std::memory_order_release);
+  std::atomic_store_explicit(
+      &selectors_, std::shared_ptr<const SelectorMap>(
+                       std::make_shared<SelectorMap>()),
+      std::memory_order_release);
   activeSegmentIndex_.store(bank->segmentIndex(bank->startSegmentId));
   bankChanged_.store(true);
   startRequested_.store(false);
@@ -1037,6 +1120,27 @@ std::shared_ptr<const BankAudio> PreviewEngine::bankSnapshot() const {
 
 std::shared_ptr<BankRuntime> PreviewEngine::runtimeSnapshot() const {
   return std::atomic_load_explicit(&runtime_, std::memory_order_acquire);
+}
+
+std::shared_ptr<const PreviewEngine::SelectorMap> PreviewEngine::selectorsSnapshot()
+    const {
+  return std::atomic_load_explicit(&selectors_, std::memory_order_acquire);
+}
+
+bool PreviewEngine::setSelector(const std::string& name, const std::string& value) {
+  if (name.empty()) return false;
+  const auto previous = selectorsSnapshot();
+  auto next = std::make_shared<SelectorMap>(
+      previous != nullptr ? *previous : SelectorMap{});
+  if (value.empty()) {
+    next->erase(name);
+  } else {
+    (*next)[name] = value;
+  }
+  std::atomic_store_explicit(
+      &selectors_, std::shared_ptr<const SelectorMap>(std::move(next)),
+      std::memory_order_release);
+  return true;
 }
 
 bool PreviewEngine::setParameter(const std::string& name, float value) {
@@ -1167,7 +1271,9 @@ void PreviewEngine::startRequestedVoice(int segmentIndex) {
 
   const auto runtime = runtimeSnapshot();
   if (runtime != nullptr) {
-    selectVoiceVariations(bank, runtime, runtime->voiceSelections[0]);
+    const auto selectors = selectorsSnapshot();
+    selectVoiceVariations(bank, runtime, runtime->voiceSelections[0],
+                          selectors.get());
     runtime->master.reset();
     for (GroupRuntime& group : runtime->groups) group.chain.reset();
   }
@@ -1208,8 +1314,10 @@ void PreviewEngine::startJump(int segmentIndex) {
 
   const auto runtime = runtimeSnapshot();
   if (runtime != nullptr) {
+    const auto selectors = selectorsSnapshot();
     selectVoiceVariations(bank, runtime,
-                          runtime->voiceSelections[incomingIndex]);
+                          runtime->voiceSelections[incomingIndex],
+                          selectors.get());
   }
   planScatterVoice(incoming, *bank, segmentIndex);
 
@@ -1397,7 +1505,7 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
     }
     anyActive = true;
 
-    const std::vector<int>* selection =
+    const std::vector<std::vector<int>>* selection =
         runtime != nullptr && voiceIndex < runtime->voiceSelections.size()
             ? &runtime->voiceSelections[voiceIndex]
             : nullptr;
@@ -1598,42 +1706,28 @@ void PreviewEngine::render(float** outputs, std::size_t frames) {
           mixSource(layer.samples, layer.channels, layer.sampleRate,
                     layer.duration(), 1.0, layer.fadeInSec, layer.fadeOutSec,
                     layer.fadeInShape, layer.fadeOutShape);
-        } else if (layer.playlistMode == "concurrent") {
-          for (std::size_t variationIndex = 0;
-               variationIndex < layer.variations.size(); variationIndex += 1) {
-            const AudioVariation& variation = layer.variations[variationIndex];
+        } else {
+          if (selection == nullptr || layerIndex >= selection->size()) {
+            continue;
+          }
+          for (const int selected : (*selection)[layerIndex]) {
+            if (selected < 0 ||
+                selected >= static_cast<int>(layer.variations.size())) {
+              continue;
+            }
+            const AudioVariation& variation =
+                layer.variations[static_cast<std::size_t>(selected)];
             if (variation.muted) continue;
             mixSource(variation.samples, variation.channels,
                       variation.sampleRate, variation.duration(),
                       std::pow(10.0,
                                variationGainValue(runtime.get(), layerIndex,
-                                                  variationIndex,
+                                                  static_cast<std::size_t>(selected),
                                                   variation.gainDb) /
                                    20.0),
                       variation.fadeInSec, variation.fadeOutSec,
                       variation.fadeInShape, variation.fadeOutShape);
           }
-        } else {
-          const int selected =
-              selection != nullptr && layerIndex < selection->size()
-                  ? (*selection)[layerIndex]
-                  : -1;
-          if (selected < 0 ||
-              selected >= static_cast<int>(layer.variations.size())) {
-            continue;
-          }
-          const AudioVariation& variation =
-              layer.variations[static_cast<std::size_t>(selected)];
-          if (variation.muted) continue;
-          mixSource(variation.samples, variation.channels,
-                    variation.sampleRate, variation.duration(),
-                    std::pow(10.0,
-                             variationGainValue(runtime.get(), layerIndex,
-                                                static_cast<std::size_t>(selected),
-                                                variation.gainDb) /
-                                 20.0),
-                    variation.fadeInSec, variation.fadeOutSec,
-                    variation.fadeInShape, variation.fadeOutShape);
         }
       }
 
@@ -1735,6 +1829,46 @@ nlohmann::json PreviewEngine::statusJson() const {
   status["parameters"] = nlohmann::json::array();
   status["fxErrors"] = nlohmann::json::array();
   status["variations"] = nlohmann::json::array();
+  status["selectors"] = nlohmann::json::array();
+  const auto selectors = selectorsSnapshot();
+  {
+    std::map<std::string, std::set<std::string>> groupsByName;
+    std::map<std::string, std::string> defaultByName;
+    for (const AudioLayer& layer : bank->layers) {
+      if (layer.playlistSelector.empty()) continue;
+      auto& groups = groupsByName[layer.playlistSelector];
+      for (const AudioVariation& variation : layer.variations) {
+        if (!variation.group.empty()) groups.insert(variation.group);
+      }
+      if (!layer.playlistDefaultGroup.empty() &&
+          defaultByName.find(layer.playlistSelector) ==
+              defaultByName.end()) {
+        defaultByName[layer.playlistSelector] = layer.playlistDefaultGroup;
+      }
+    }
+    for (const auto& entry : groupsByName) {
+      std::string selected;
+      if (selectors != nullptr) {
+        const auto found = selectors->find(entry.first);
+        if (found != selectors->end()) selected = found->second;
+      }
+      if (selected.empty()) {
+        const auto fallback = defaultByName.find(entry.first);
+        if (fallback != defaultByName.end()) selected = fallback->second;
+      }
+      nlohmann::json groups = nlohmann::json::array();
+      for (const std::string& group : entry.second) groups.push_back(group);
+      nlohmann::json selector = {
+          {"name", entry.first},
+          {"groups", std::move(groups)},
+          {"defaultGroup",
+           defaultByName.find(entry.first) == defaultByName.end()
+               ? std::string()
+               : defaultByName[entry.first]},
+          {"selected", selected}};
+      status["selectors"].push_back(std::move(selector));
+    }
+  }
   const auto runtime = runtimeSnapshot();
   if (runtime != nullptr) {
     status["cooldownRemaining"] =
@@ -1766,7 +1900,7 @@ nlohmann::json PreviewEngine::statusJson() const {
     }
 
     const int voiceIndex = activeVoice_;
-    const std::vector<int>* selection =
+    const std::vector<std::vector<int>>* selection =
         voiceIndex >= 0 && voiceIndex < 2
             ? &runtime->voiceSelections[static_cast<std::size_t>(voiceIndex)]
             : nullptr;
@@ -1841,15 +1975,12 @@ nlohmann::json PreviewEngine::statusJson() const {
           // A scatter layer can be between spawns even while the event plays.
           entryPlaying = entryPlaying && !active.empty();
         }
-      } else if (layer.playlistMode == "concurrent") {
-        for (const AudioVariation& variation : layer.variations) {
-          append(variation);
-        }
       } else if (selection != nullptr && index < selection->size()) {
-        const int selected = (*selection)[index];
-        if (selected >= 0 &&
-            selected < static_cast<int>(layer.variations.size())) {
-          append(layer.variations[static_cast<std::size_t>(selected)]);
+        for (const int selected : (*selection)[index]) {
+          if (selected >= 0 &&
+              selected < static_cast<int>(layer.variations.size())) {
+            append(layer.variations[static_cast<std::size_t>(selected)]);
+          }
         }
       }
       entry["playing"] = entryPlaying;

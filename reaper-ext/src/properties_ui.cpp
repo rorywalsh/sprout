@@ -205,31 +205,37 @@ Result editPlaylistText(MediaTrack* track) {
   std::string mode = trackString(track, metadata::kPlaylistModeKey);
   if (mode.empty()) mode = "random";
   const std::string avoid = trackString(track, metadata::kPlaylistAvoidRepeatKey);
+  const std::string selector = trackString(track, metadata::kPlaylistSelectorKey);
+  const std::string defaultGroup =
+      trackString(track, metadata::kPlaylistDefaultGroupKey);
 
   std::ostringstream captions;
-  captions << "Mode (random/shuffle/round_robin/concurrent),Avoid repeat (yes/no)";
+  captions << "Mode (random/shuffle/round_robin/concurrent),Avoid repeat (yes/no),"
+              "Group selector (optional),Default group (optional)";
   std::ostringstream values;
-  values << mode << ',' << (avoid.empty() || avoid != "0" ? "yes" : "no");
+  values << mode << ',' << (avoid.empty() || avoid != "0" ? "yes" : "no")
+         << ',' << selector << ',' << defaultGroup;
 
   for (const auto& ref : items) {
     const std::string captionName =
-        ref.name.size() > 32 ? ref.name.substr(0, 32) : ref.name;
-    captions << ",Weight: " << captionName;
+        ref.name.size() > 24 ? ref.name.substr(0, 24) : ref.name;
+    captions << ",Weight: " << captionName << ",Group: " << captionName;
     const std::string weight = itemString(ref.item, metadata::kVariationWeightKey);
-    values << ',' << (weight.empty() ? "1" : weight);
+    const std::string group = itemString(ref.item, metadata::kVariationGroupKey);
+    values << ',' << (weight.empty() ? "1" : weight) << ',' << group;
   }
 
   const std::string valueText = values.str();
   std::vector<char> buffer(valueText.begin(), valueText.end());
   buffer.push_back('\0');
   if (!GetUserInputs("Sprout: Variation pool",
-                     static_cast<int>(2 + items.size()), captions.str().c_str(),
+                     static_cast<int>(4 + items.size() * 2), captions.str().c_str(),
                      buffer.data(), static_cast<int>(buffer.size()))) {
     return {true, "Sprout: variation pool unchanged."};
   }
 
   const std::vector<std::string> fields = splitCsv(buffer.data());
-  if (fields.size() < 2 + items.size()) {
+  if (fields.size() < 4 + items.size() * 2) {
     return {false, "Sprout: the variation pool dialog returned an unexpected value."};
   }
 
@@ -239,20 +245,62 @@ Result editPlaylistText(MediaTrack* track) {
     return {false, "Sprout: variation pool mode must be random, shuffle, round_robin or concurrent."};
   }
 
+  const auto validGroup = [](const std::string& value) {
+    return metadata::isValidVariationGroupName(value);
+  };
+  bool hasGroups = false;
+  bool hasDefaultGroup = false;
   for (std::size_t index = 0; index < items.size(); index += 1) {
-    if (parseNumber(fields[2 + index], 1) <= 0) {
+    if (parseNumber(fields[4 + index * 2], 1) <= 0) {
       return {false, "Sprout: variation pool weights must be greater than zero."};
     }
+    const std::string& group = fields[5 + index * 2];
+    if (group.empty()) continue;
+    if (!validGroup(group)) {
+      return {false, "Sprout: variation group names must start with a letter or digit and use letters, digits, '.', '_' or '-'."};
+    }
+    hasGroups = true;
+    if (group == fields[3]) hasDefaultGroup = true;
+  }
+  if (hasGroups && fields[2].empty()) {
+    return {false, "Sprout: variation groups need a group selector name."};
+  }
+  if (!fields[3].empty() && !hasDefaultGroup) {
+    return {false, "Sprout: the default group must match a variation group."};
   }
 
   setTrackString(track, metadata::kPlaylistModeKey, newMode);
   setTrackString(track, metadata::kPlaylistAvoidRepeatKey,
                  isYes(fields[1]) ? "1" : "0");
+  setTrackString(track, metadata::kPlaylistSelectorKey, fields[2]);
+  setTrackString(track, metadata::kPlaylistDefaultGroupKey, fields[3]);
 
+  std::vector<std::string> declaredGroups;
+  {
+    std::vector<metadata::Issue> ignored;
+    metadata::parseVariationGroupNames(
+        trackString(track, metadata::kPlaylistGroupNamesKey), declaredGroups,
+        ignored);
+  }
+  std::map<int, std::string> laneGroups;
   for (std::size_t index = 0; index < items.size(); index += 1) {
     setItemString(items[index].item, metadata::kVariationWeightKey,
-                  formatNumber(parseNumber(fields[2 + index], 1)));
+                  formatNumber(parseNumber(fields[4 + index * 2], 1)));
+    setItemString(items[index].item, metadata::kVariationGroupKey,
+                  fields[5 + index * 2]);
+    const std::string& group = fields[5 + index * 2];
+    if (!group.empty()) {
+      laneGroups[items[index].lane] = group;
+      if (std::find(declaredGroups.begin(), declaredGroups.end(), group) ==
+          declaredGroups.end()) {
+        declaredGroups.push_back(group);
+      }
+    }
   }
+  setTrackString(track, metadata::kPlaylistGroupsKey,
+                 metadata::serialisePlaylistGroups(laneGroups));
+  setTrackString(track, metadata::kPlaylistGroupNamesKey,
+                 metadata::serialiseVariationGroupNames(declaredGroups));
 
   std::string message = "Sprout: variation pool updated (" +
                         std::to_string(items.size()) + " variation(s))";

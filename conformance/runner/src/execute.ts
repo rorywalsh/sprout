@@ -4,7 +4,12 @@ import type { Observation } from '@sprout/player'
 import type { BankAdapter, CapabilityProfile } from './adapter.js'
 
 export type ScriptStep =
-  | { readonly at: number; readonly op: 'trigger'; readonly event: string }
+  | {
+      readonly at: number
+      readonly op: 'trigger'
+      readonly event: string
+      readonly selectors?: Readonly<Record<string, string>>
+    }
   | { readonly at: number; readonly op: 'start'; readonly event: string; readonly as: string }
   | {
       readonly at: number
@@ -58,7 +63,7 @@ export async function executeScript(
 
     switch (step.op) {
       case 'trigger':
-        await adapter.trigger(step.event, step.at)
+        await adapter.trigger(step.event, step.at, 'selectors' in step ? step.selectors : undefined)
         break
       case 'start':
         await adapter.startTimeline(step.event, step.at, step.as)

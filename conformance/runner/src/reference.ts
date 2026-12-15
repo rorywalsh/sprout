@@ -27,10 +27,10 @@ export function createReferenceAdapter(): BankAdapter {
       aliases.clear()
     },
 
-    trigger(eventId: string, at: number): void {
+    trigger(eventId: string, at: number, selectors?: Readonly<Record<string, string>>): void {
       const active = current()
       active.advance(at)
-      active.trigger(eventId, at)
+      active.trigger(eventId, at, selectors === undefined ? {} : { selectors })
     },
 
     startTimeline(eventId: string, at: number, instanceId: string): void {

@@ -64,6 +64,8 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
   layer.pan = track.pan;
   layer.playlistMode = track.playlistMode;
   layer.avoidImmediateRepeat = track.avoidImmediateRepeat;
+  layer.playlistSelector = track.playlistSelector;
+  layer.playlistDefaultGroup = track.playlistDefaultGroup;
   layer.scatterRate = track.scatterRate;
   layer.scatterRateRandom = track.scatterRateRandom;
   layer.scatterMaxCount = track.scatterMaxCount;
@@ -112,6 +114,31 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
                               metadata::kPlaylistModeKey + " \"" + mode +
                               "\" must be random, shuffle, round_robin or concurrent");
     }
+    if (!layer.playlistSelector.empty() &&
+        !metadata::isValidParameterName(layer.playlistSelector)) {
+      layout.errors.push_back(
+          "layer \"" + track.name + "\": " + metadata::kPlaylistSelectorKey +
+          " \"" + layer.playlistSelector + "\" is not a valid selector name");
+    }
+    const auto validGroup = [](const std::string& value) {
+      if (value.empty() || value.size() > 64) return false;
+      const auto validFirst = [](unsigned char c) {
+        return std::isalnum(c) != 0;
+      };
+      if (!validFirst(static_cast<unsigned char>(value.front()))) return false;
+      for (const unsigned char c : value) {
+        if (std::isalnum(c) == 0 && c != '.' && c != '_' && c != '-') {
+          return false;
+        }
+      }
+      return true;
+    };
+    if (!layer.playlistDefaultGroup.empty() &&
+        !validGroup(layer.playlistDefaultGroup)) {
+      layout.errors.push_back(
+          "layer \"" + track.name + "\": " + metadata::kPlaylistDefaultGroupKey +
+          " \"" + layer.playlistDefaultGroup + "\" is not a valid group name");
+    }
   }
 
   if (layer.mode == "scatter") {
@@ -147,6 +174,12 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
 
   for (const auto& source : track.variations) {
     LayoutVariation variation = source;
+    if (variation.group.empty()) {
+      const auto fallback = track.playlistGroups.find(variation.lane);
+      if (fallback != track.playlistGroups.end()) {
+        variation.group = fallback->second;
+      }
+    }
     const std::string variationContext =
         "variation \"" + (source.name.empty() ? source.slug : source.name) + "\"";
 
@@ -175,6 +208,20 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
                               metadata::kVariationWeightKey +
                               " must be greater than zero");
     }
+    if (!source.group.empty()) {
+      bool validGroup = source.group.size() <= 64 &&
+                        std::isalnum(static_cast<unsigned char>(source.group.front())) != 0;
+      for (const unsigned char c : source.group) {
+        if (std::isalnum(c) == 0 && c != '.' && c != '_' && c != '-') {
+          validGroup = false;
+        }
+      }
+      if (!validGroup) {
+        layout.errors.push_back(variationContext + ": " +
+                                metadata::kVariationGroupKey + " \"" +
+                                source.group + "\" is not a valid group name");
+      }
+    }
     if (layer.mode == "playlist" && !lanes.insert(variation.lane).second) {
       layout.warnings.push_back("layer \"" + track.name + "\" has more than one item in "
                                 "lane " +
@@ -184,6 +231,28 @@ void addLayer(ProjectLayout& layout, const TrackSnapshot& track,
     }
 
     layer.variations.push_back(variation);
+  }
+
+  if (layer.mode == "playlist") {
+    bool hasGroups = false;
+    bool hasDefaultGroup = false;
+    for (const auto& variation : layer.variations) {
+      if (variation.group.empty()) continue;
+      hasGroups = true;
+      if (variation.group == layer.playlistDefaultGroup) hasDefaultGroup = true;
+    }
+    if (hasGroups && layer.playlistSelector.empty()) {
+      layout.errors.push_back(
+          "layer \"" + track.name +
+          "\" labels variations with groups but has no " +
+          metadata::kPlaylistSelectorKey);
+    }
+    if (!layer.playlistDefaultGroup.empty() && !hasDefaultGroup) {
+      layout.errors.push_back(
+          "layer \"" + track.name + "\": " + metadata::kPlaylistDefaultGroupKey +
+          " \"" + layer.playlistDefaultGroup +
+          "\" matches no variation group in the layer");
+    }
   }
 
   if (track.itemCount == 0) {

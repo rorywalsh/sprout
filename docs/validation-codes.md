@@ -58,3 +58,5 @@ Warnings do not fail validation unless `--strict-warnings` is passed.
 | `ENV_EXP_NONPOSITIVE` | warning | `exp` interpolation spans a value ≤ 0. | Exp needs positive endpoints; it falls back to linear (ENV-3). |
 | `LAY_DURATION_TRUNCATED` | warning | A layer's `duration` is shorter than its source audio. | Shorten the source, extend the layer, or remove `duration` (LAY-7). |
 | `PLA_CONCURRENT_UNEQUAL` | warning | `concurrent` playlist items differ in length by more than 50 ms. | Trim them to one length, or set a layer duration for even truncation (Q7). |
+| `PLA_GROUP_NO_SELECTOR` | error | A playlist item has a `group` label but the playlist declares no `selector`. | Add `selector` naming the trigger argument that chooses a group (PLA-8). |
+| `PLA_UNKNOWN_DEFAULT_GROUP` | error | `playlist.defaultGroup` names no group used by any item. | Set it to one of the item `group` labels, or remove it (PLA-9). |

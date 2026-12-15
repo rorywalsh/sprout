@@ -1,5 +1,5 @@
 /**
- * TypeScript view of the v2.0.0 bank document (spec.md §6). It mirrors the JSON
+ * TypeScript view of the v2.1.0 bank document (spec.md §6). It mirrors the JSON
  * Schema; the schema remains normative and `packages/validator/src/schema.test.ts`
  * guards the property vocabulary. Optional fields are absent-or-defaulted per spec.
  */
@@ -87,6 +87,7 @@ export interface Segment {
 export interface PlaylistItem {
   id: string
   audio: string
+  group?: string
   weight?: number
   gainDb?: number
   pitchSemitones?: number
@@ -95,6 +96,8 @@ export interface PlaylistItem {
 export interface Playlist {
   mode: PlaylistMode
   avoidImmediateRepeat?: boolean
+  selector?: string
+  defaultGroup?: string
   items: PlaylistItem[]
 }
 

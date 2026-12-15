@@ -13,7 +13,11 @@ and future engine adapters use the process boundary.
 ```ts
 interface BankAdapter {
   load(bank: Bank, options: { seed: number; bundle: string }): Promise<void> | void
-  trigger(eventId: string, at: number): Promise<void> | void
+  trigger(
+    eventId: string,
+    at: number,
+    selectors?: Readonly<Record<string, string>>,
+  ): Promise<void> | void
   startTimeline(eventId: string, at: number, instanceId: string): Promise<void> | void
   stop(instanceId: string, at: number): Promise<void> | void
   gotoSegment(
@@ -65,7 +69,7 @@ stderr is included in the runner's error.
 | `type` | Fields | Meaning |
 | :--- | :--- | :--- |
 | `load` | `id`, `bundle`, `bank`, `seed`, `profile?` | Absolute bundle directory, the parsed bank, the seed, and the optional capability profile |
-| `trigger` | `id`, `event`, `at` | Fire an action event |
+| `trigger` | `id`, `event`, `at`, `selectors?` | Fire an action event, optionally with variation-group selector arguments |
 | `start` | `id`, `event`, `instance`, `at` | Start a timeline under the script alias `instance` |
 | `jump` | `id`, `instance`, `segment`, `at`, `crossfadeSec?` | Jump an aliased timeline |
 | `stop` | `id`, `instance`, `at` | Stop an aliased timeline |
@@ -95,7 +99,7 @@ stderr is included in the runner's error.
 
 | `op` | Fields | Meaning |
 | :--- | :--- | :--- |
-| `trigger` | `event` | Fire an action event |
+| `trigger` | `event`, `selectors?` | Fire an action event, optionally with variation-group selector arguments |
 | `start` | `event`, `as` | Start a timeline and alias the instance |
 | `jump` | `instance`, `segment`, `crossfadeSec?` | Jump an aliased timeline |
 | `stop` | `instance` | Stop an aliased timeline |

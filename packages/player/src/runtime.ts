@@ -6,7 +6,7 @@ import { buildVoice } from './audio/voice.js'
 import type { BuiltVoice } from './audio/voice.js'
 import { createRng } from './random.js'
 import type { Rng } from './random.js'
-import type { SelectionState } from './select.js'
+import type { SelectionState, SelectorArguments } from './select.js'
 
 export interface RuntimeOptions {
   readonly seed?: number
@@ -21,9 +21,14 @@ export interface RuntimeVoiceInfo {
   readonly endsAt: number
 }
 
+export interface RuntimeTriggerOptions {
+  /** Named selector arguments for playlist variation groups (PLA-8, PLA-9). */
+  readonly selectors?: SelectorArguments
+}
+
 export interface Runtime {
   /** Fire an action event. Returns false when the voice limit rejects it. */
-  trigger(eventId: string, at?: number): boolean
+  trigger(eventId: string, at?: number, options?: RuntimeTriggerOptions): boolean
   /** Start a timeline and return its instance id. */
   startTimeline(eventId: string, at?: number): string
   /** Jump a timeline to another segment, crossfading voices (JMP-2). */
@@ -193,7 +198,7 @@ export async function createRuntime(
     return true
   }
 
-  const trigger = (eventId: string, at?: number): boolean => {
+  const trigger = (eventId: string, at?: number, options: RuntimeTriggerOptions = {}): boolean => {
     const event = bank.events.find((candidate) => candidate.id === eventId)
     if (event === undefined || event.type !== 'action') return false
 
@@ -225,6 +230,7 @@ export async function createRuntime(
       pass,
       rng,
       selection,
+      ...(options.selectors === undefined ? {} : { selectors: options.selectors }),
     })
     voice.fadeIn(now, edgeFade(event))
 

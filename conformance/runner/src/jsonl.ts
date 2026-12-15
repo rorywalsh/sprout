@@ -108,8 +108,17 @@ class JsonLinesAdapter implements BankAdapter {
     })
   }
 
-  async trigger(eventId: string, at: number): Promise<void> {
-    await this.send({ type: 'trigger', event: eventId, at })
+  async trigger(
+    eventId: string,
+    at: number,
+    selectors?: Readonly<Record<string, string>>,
+  ): Promise<void> {
+    await this.send({
+      type: 'trigger',
+      event: eventId,
+      at,
+      ...(selectors === undefined ? {} : { selectors }),
+    })
   }
 
   async startTimeline(eventId: string, at: number, instanceId: string): Promise<void> {

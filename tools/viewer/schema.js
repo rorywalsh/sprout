@@ -17,7 +17,7 @@ window.SPROUT_SCHEMA = {
     "schemaVersion": {
       "type": "string",
       "pattern": "^\\d+\\.\\d+\\.\\d+$",
-      "description": "Semantic version of the bank format, for example 2.0.0."
+      "description": "Semantic version of the bank format, for example 2.1.0."
     },
     "bankId": {
       "$ref": "#/$defs/Id",
@@ -65,6 +65,13 @@ window.SPROUT_SCHEMA = {
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
       "description": "Addressable parameter key used by host code and transition conditions (PAR-2)."
+    },
+    "GroupName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "Named variation-group label selected by a trigger argument, for example gravel or concrete (PLA-8)."
     },
     "AudioPath": {
       "type": "string",
@@ -588,6 +595,14 @@ window.SPROUT_SCHEMA = {
           "default": true,
           "description": "Never choose the same variation twice in a row (PLA-2)."
         },
+        "selector": {
+          "$ref": "#/$defs/ParameterName",
+          "description": "Trigger argument name that chooses a named variation group (PLA-8)."
+        },
+        "defaultGroup": {
+          "$ref": "#/$defs/GroupName",
+          "description": "Group used when the selector argument is omitted or names no existing group (PLA-10)."
+        },
         "items": {
           "type": "array",
           "minItems": 1,
@@ -608,11 +623,15 @@ window.SPROUT_SCHEMA = {
         "audio": {
           "$ref": "#/$defs/AudioPath"
         },
+        "group": {
+          "$ref": "#/$defs/GroupName",
+          "description": "Named variation group this item belongs to when the playlist has a selector (PLA-8)."
+        },
         "weight": {
           "type": "number",
           "exclusiveMinimum": 0,
           "default": 1,
-          "description": "Relative selection weight within its pool (PLA-7)."
+          "description": "Relative selection weight within its pool or group (PLA-7)."
         },
         "gainDb": {
           "type": "number",

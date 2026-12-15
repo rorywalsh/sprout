@@ -1,6 +1,6 @@
 # Sprout — Technical Plan
 
-**Implementation plan for format v2.0.0** — companion to [spec.md](./spec.md)
+**Implementation plan for format v2.1.0** — companion to [spec.md](./spec.md)
 
 This plan answers *how*. Requirement IDs refer to `spec.md`; decisions are numbered `D1…` and are
 referenced from `tasks.md`.
@@ -127,6 +127,7 @@ the requirements would produce an ambiguous or unvalidatable shape.
 | SD-20 | Retrigger suppression is an explicit event-level cooldown, not variation cooldown and not an implicit host rule. | The designer can suppress spam without hiding intentional overlaps, and the runtime reports a rejected trigger instead of silently changing which variation plays. The game may still suppress calls before `trigger`. | EVT-13 |
 | SD-21 | FX role follows authoring location: event/group folder FX are bank FX; layer/item/take FX are baked. | One unambiguous boundary. Folder FX map directly to the bank's event and group chains, while source FX belong to the rendered asset. Bypassing folder FX during bounce prevents double-processing and preserves the GRP-3 signal order. | EXP-11, EXP-31, AC-56 |
 | SD-22 | Bank FX use canonical processors or registered extension FX; preview providers come from a versioned, hash-pinned registry. | The bank must not contain plugin paths or opaque state. A registry lets stock/JSFX/Cabbage approximate an engine without changing the format; declared public parameters are the only serialised plugin values. | EXP-18, EXP-32, EXP-33, AC-57 |
+| SD-23 | Named variation groups: optional `playlist.selector` (trigger argument name), `playlist.defaultGroup` and `playlist.items[].group`; trigger arguments choose a group at trigger time instead of adding events or numeric parameters. | A single footstep event keeps one pool per surface; the selector snapshots per trigger, state is per group, and existing ungrouped playlists are unchanged. Trigger arguments avoid brittle numeric group indices. | PLA-8…PLA-11, EVT-9, AC-61, AC-62 |
 
 **Schema authoring rules**
 

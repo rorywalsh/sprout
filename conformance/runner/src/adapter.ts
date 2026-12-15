@@ -39,7 +39,11 @@ export interface AdapterLoadOptions {
  */
 export interface BankAdapter {
   load(bank: Bank, options: AdapterLoadOptions): Promise<void> | void
-  trigger(eventId: string, at: number): Promise<void> | void
+  trigger(
+    eventId: string,
+    at: number,
+    selectors?: Readonly<Record<string, string>>,
+  ): Promise<void> | void
   startTimeline(eventId: string, at: number, instanceId: string): Promise<void> | void
   stop(instanceId: string, at: number): Promise<void> | void
   gotoSegment(

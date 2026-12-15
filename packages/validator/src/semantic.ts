@@ -441,6 +441,34 @@ export function validateReferences(bank: Bank): Diagnostic[] {
           ),
         )
       }
+
+      const playlist = layer.playlist
+      if (playlist === undefined) return
+      const groupNames = new Set(
+        playlist.items
+          .map((item) => item.group)
+          .filter((group): group is string => group !== undefined),
+      )
+      if (groupNames.size > 0 && playlist.selector === undefined) {
+        diagnostics.push(
+          error(
+            'PLA_GROUP_NO_SELECTOR',
+            pointer(['layers', index, 'playlist']),
+            `Layer "${layer.id}" labels variations with groups but has no selector.`,
+            'Add playlist.selector naming the trigger argument that picks a group (spec.md PLA-8).',
+          ),
+        )
+      }
+      if (playlist.defaultGroup !== undefined && !groupNames.has(playlist.defaultGroup)) {
+        diagnostics.push(
+          error(
+            'PLA_UNKNOWN_DEFAULT_GROUP',
+            pointer(['layers', index, 'playlist', 'defaultGroup']),
+            `Default group "${playlist.defaultGroup}" matches no variation group in layer "${layer.id}".`,
+            'Use one of the group labels present on the playlist items (spec.md PLA-9).',
+          ),
+        )
+      }
     })
 
     ;(event.parameters ?? []).forEach((parameter, index) => {

@@ -1,10 +1,10 @@
 # Sprout — Engine-Agnostic Interactive Audio Bank
 
-**Specification** — target format version `2.0.0`
+**Specification** — target format version `2.1.0`
 
 | | |
 | :--- | :--- |
-| Status | Approved for implementation (format v2.0.0) |
+| Status | Approved for implementation (format v2.1.0) |
 | Licence | MIT |
 | Machine-readable contract | `schema/audio-bank.schema.json` (to be authored; see `plan.md` §4) |
 | Companion docs | `plan.md` (how), `tasks.md` (order of work) |
@@ -92,6 +92,7 @@ Explicitly out of scope. Each is either deferred or belongs to a different layer
 | **Playlist** | The bank-level name for a variation pool: a layer's pool of interchangeable variations plus the rule for choosing among them. |
 | **Variation pool** | The designer-facing name for a `playlist` layer. A trigger plays one variation (or all of them in `concurrent` mode). |
 | **Variation** | One audio item inside a playlist or a scatter pool. |
+| **Variation group** | An optional named label on playlist items (for example `gravel` or `concrete`), selected by a trigger argument through the playlist's `selector`. |
 | **Scatter** | A layer mode that spawns variations over time while the playhead is inside the layer's span, with per-spawn timing and pan/gain/pitch randomisation. |
 | **Generator source** | A layer mode whose audio is produced at runtime by a registered provider (for example a procedural animal call) instead of a stored file. |
 | **Segment** | A named, contiguous time span of a timeline event. The unit of looping and branching. |
@@ -177,7 +178,7 @@ Three layers, strictly separated:
 | EVT-6 | `maxVoices` bounds concurrently sounding voices of **one instance**. When exceeded, `stealPolicy` applies: `oldest` (stop earliest-started), `newest` (stop most recently started), `quietest` (stop lowest instantaneous level, or oldest if unknowable), `reject` (refuse the trigger and return a failure to the caller). |
 | EVT-7 | Event-level `gainDb`, `pan` and `pitchSemitones` are applied to the instance output after the master chain, and are the base values that event-scoped parameters may drive. |
 | EVT-8 | Stopping an instance fades out over a caller-specified duration (default 50 ms, must be ≥ 10 ms to avoid clicks) and releases its voices. Stopping is idempotent. |
-| EVT-9 | A runtime exposes at minimum: trigger action, start timeline, jump to a segment, stop instance, set parameter, query transport (current segment, position, elapsed), query voice count and declare supported codecs and FX types. Exact API shape is runtime-specific. |
+| EVT-9 | A runtime exposes at minimum: trigger action (with optional selector arguments, PLA-8), start timeline, jump to a segment, stop instance, set parameter, query transport (current segment, position, elapsed), query voice count and declare supported codecs and FX types. Exact API shape is runtime-specific. |
 | EVT-10 | A timeline instance stops when the playhead reaches the end of the timeline, unless the final segment loops. Stopping is a normal completion, not an error. |
 | EVT-11 | `defaultCrossfadeSec` is the crossfade used by jumps that do not pass an override (JMP-2). |
 | EVT-12 | `edgeFadeSec` (0 … 0.1 s) is a short fade applied to the start and end of every voice, so that hard switches, truncations and stops cannot click. It is suspended for the duration of a jump crossfade, where JMP-2's ramps already shape the handover. |
@@ -201,6 +202,10 @@ Three layers, strictly separated:
 | PLA-5 | `concurrent` starts **all** items simultaneously at layer start; `weight` and `avoidImmediateRepeat` are ignored. All items are expected to be the same length (Q7). |
 | PLA-6 | Selection state (shuffle order, round-robin cursor, last pick) is per **event ID and layer ID**, shared by all instances and voices of that event for the runtime's lifetime, and reset only when the bank is (re)loaded. This is what makes variation avoidance meaningful for one-shot action events. |
 | PLA-7 | A playlist item's `weight` is relative within its playlist and must be > 0. Weights are not renormalised across layers. |
+| PLA-8 | A playlist may declare an optional `selector` (a trigger-argument name matching PAR-2), and its items may carry an optional `group` label (GroupName). Every variation group in a playlist requires a declared `selector`; a playlist with no grouped items and no selector behaves exactly as in PLA-1…PLA-7. |
+| PLA-9 | A trigger supplies optional selector arguments as a name-to-group-label map. For each playlist layer with a selector, eligible items are those whose `group` matches the supplied argument value. If the argument is omitted or names no group in that playlist, the runtime falls back in order to the layer's `defaultGroup`, then to ungrouped items, then to no selection. `defaultGroup`, when present, must name a group label that exists in the playlist. |
+| PLA-10 | Selection mode, weights and `avoidImmediateRepeat` apply only within the eligible items. Selection state is per `(eventId, layerId, group)` — where the group key is the resolved group label, or empty for ungrouped items — so switching groups does not disturb another group's shuffle order, round-robin cursor or last pick. A trigger snapshots its resolved group when the instance starts; overlapping voices keep their own snapshot. |
+| PLA-11 | An invalid selector value that falls back logs a `PLA_GROUP_FALLBACK` diagnostic naming the layer and requested group. An ungrouped playlist ignores selector arguments; selector names are shared across layers by name, so one trigger argument can drive several playlist layers at once. |
 
 **Scatter (`SCT-*`).** A variation pool (the `playlist` layer mode) chooses one variation per
 trigger, like a multi-instrument. A
@@ -415,6 +420,7 @@ flowchart LR
 | EXP-37 | Standard FX are an optional profile (FX-7). Export must not assume a target runtime implements any standard type, and a bank with no FX must export and load without a standard-FX or provider dependency. |
 | EXP-38 | Bank FX are **runtime FX**: every standard or provider processor on an event/group must be targeted by at least one event-scoped parameter. A processor with no parameter target is an export warning (an error in strict mode): fixed processing belongs in layer/track/item FX and is baked. An explicit advanced “fixed engine FX” mode may exist later, but it must be visible in the editor and preview, never implicit. |
 | EXP-39 | Runtime parameters are the primary authoring path for bank FX: adding a standard or provider processor prompts to expose at least one parameter. Fixed linear processing on layers can be baked with normal REAPER FX; fixed bus dynamics that must run after summing are the explicit exception and require a visible engine-FX choice. |
+| EXP-40 | Variation groups are authored on a playlist layer with item-level `SPROUT_VARIATION_GROUP` labels plus layer-level `SPROUT_PLAYLIST_SELECTOR` and `SPROUT_PLAYLIST_DEFAULT_GROUP` metadata, exported directly into the playlist/item fields, and edited in the Variation Pool workspace page. The track also stores a lane-group map in `SPROUT_PLAYLIST_GROUPS` (`lane=group` records separated by `;`), used as a fallback when REAPER replaces an item with a new source and drops the item extension block, and the declared group labels in `SPROUT_PLAYLIST_GROUP_NAMES` (`;`-separated) so the workspace can list them once and assign them with dropdowns. |
 
 ### 6.11 Extension namespace (`EXT-*`)
 
@@ -579,6 +585,8 @@ v1; §9's phase table maps them to milestones.
 - **AC-58** Given an extension FX with a declared provider parameter and a bank parameter targeting it with `providerParam`, when previewed by a runtime that has the provider, then moving the parameter changes the provider's output; when the provider or parameter is missing, the mapping is reported unsupported and audio continues.
 - **AC-59** Given an action event whose only layer is a generator source, when triggered twice with overlapping voices, then each trigger creates an independent provider instance, both render, and the same seed reproduces the same output; no game engine is involved.
 - **AC-60** Given a bank with no FX and a runtime whose capability manifest declares no standard FX and no providers, when the bank is loaded, then it plays without errors and reports no missing FX capability.
+- **AC-61** Given a single action event with one playlist layer containing `gravel`, `concrete` and `wood` variation groups and `selector: "surface"`, when triggered with `surface = "concrete"`, then only concrete items are eligible and all selection state is independent from the gravel and wood groups.
+- **AC-62** Given a grouped playlist with `defaultGroup: "gravel"`, when triggered with an omitted or unknown selector value, then it falls back to gravel (or ungrouped items when no default group exists), logs `PLA_GROUP_FALLBACK` for an unknown value, and an ungrouped playlist keeps its original selection order.
 
 **Authoring/export**
 
@@ -647,7 +655,7 @@ v1; §9's phase table maps them to milestones.
 | Phase | Deliverable | Requirements satisfied |
 | :--- | :--- | :--- |
 | P0 | Decisions closed (§10), repository skeleton | — |
-| P1 | `schema/audio-bank.schema.json` v2.0.0 + design decisions | BANK-*, EVT-*, LAY-*, PLA-*, SCT-*, PAR-*, ENV-*, PROP-*, GRP-*, FX-*, SEG-*, JMP-*, EXT-* |
+| P1 | `schema/audio-bank.schema.json` v2.1.0 + design decisions | BANK-*, EVT-*, LAY-*, PLA-*, SCT-*, PAR-*, ENV-*, PROP-*, GRP-*, FX-*, SEG-*, JMP-*, EXT-* |
 | P2 | Semantic validator + CLI + documented codes | VAL-*, AC-1 … AC-10 |
 | P3 | Web Audio reference runtime with observation log | EVT-9, JMP-4, CON-3, SCT-*, AC-11 … AC-31, AC-41 … AC-45 |
 | P4 | Conformance fixtures + CI | CON-1 … CON-4, AC-6 |

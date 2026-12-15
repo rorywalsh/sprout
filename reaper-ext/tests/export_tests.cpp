@@ -1075,7 +1075,7 @@ void testStagedSetGate() {
   CHECK(stageReproducibleBundle(music, staging, error));
   {
     std::ofstream out(staging / "music" / "bank.json", std::ios::trunc);
-    out << "{\n  \"schemaVersion\": \"2.0.0\",\n  \"bankId\": \"bank_music\",\n"
+    out << "{\n  \"schemaVersion\": \"2.1.0\",\n  \"bankId\": \"bank_music\",\n"
            "  \"name\": \"Music\",\n  \"events\": []\n}\n";
   }
 
@@ -1390,7 +1390,7 @@ void testRuntimeParametersAndRequirements() {
     const std::filesystem::path path = directory / name;
     std::ofstream out(path, std::ios::trunc);
     out << "{\n"
-        << "  \"schemaVersion\": \"2.0.0\",\n"
+        << "  \"schemaVersion\": \"2.1.0\",\n"
         << "  \"name\": \"Target\",\n"
         << "  \"kind\": \"runtime\",\n"
         << "  \"codecs\": [\"wav\", \"ogg\"],\n"
@@ -1459,6 +1459,66 @@ void testRuntimeParametersAndRequirements() {
 
 }  // namespace
 
+void testVariationGroupsManifest() {
+  const std::filesystem::path directory = testDirectory() / "variation-groups";
+  std::filesystem::remove_all(directory);
+  std::filesystem::create_directories(directory);
+
+  layout::LayoutBank bank;
+  bank.id = "bank_groups";
+  bank.slug = "groups";
+  bank.name = "Groups";
+
+  layout::LayoutEvent event;
+  event.id = "evt_steps";
+  event.slug = "footsteps";
+  event.name = "Footsteps";
+  event.type = "action";
+
+  layout::LayoutLayer layer;
+  layer.id = "lyr_steps";
+  layer.slug = "steps";
+  layer.name = "Steps";
+  layer.mode = "playlist";
+  layer.playlistMode = "shuffle";
+  layer.playlistSelector = "surface";
+  layer.playlistDefaultGroup = "gravel";
+  layout::LayoutVariation gravel{"var_gravel", "gravel", "gravel", "gravel.wav", 0, 0, 0.5};
+  gravel.group = "gravel";
+  layout::LayoutVariation concrete{"var_concrete", "concrete", "concrete", "concrete.wav", 1, 0, 0.5};
+  concrete.group = "concrete";
+  layer.variations = {gravel, concrete};
+  event.layers.push_back(layer);
+  bank.events.push_back(event);
+
+  std::map<std::string, std::string> audio;
+  audio["footsteps__steps__gravel"] = "audio/footsteps__steps__gravel.wav";
+  audio["footsteps__steps__concrete"] = "audio/footsteps__steps__concrete.wav";
+
+  std::string error;
+  CHECK(sprout::exporting::writeBankManifest(bank, directory, audio, error));
+  CHECK(error.empty());
+
+  std::ifstream stream(directory / "bank.json");
+  const std::string text((std::istreambuf_iterator<char>(stream)),
+                         std::istreambuf_iterator<char>());
+  CHECK(text.find("\"selector\": \"surface\"") != std::string::npos);
+  CHECK(text.find("\"defaultGroup\": \"gravel\"") != std::string::npos);
+  CHECK(text.find("\"group\": \"concrete\"") != std::string::npos);
+
+  sprout::model::Bank parsed;
+  std::string parseError;
+  CHECK(sprout::model::loadBankFile((directory / "bank.json").string(), parsed,
+                                    parseError));
+  CHECK(parseError.empty());
+  CHECK(parsed.events[0].layers[0].playlist.has_value());
+  CHECK(parsed.events[0].layers[0].playlist->selector == "surface");
+  CHECK(parsed.events[0].layers[0].playlist->defaultGroup == "gravel");
+  CHECK(parsed.events[0].layers[0].playlist->items[1].group == "concrete");
+
+  std::filesystem::remove_all(directory);
+}
+
 int main() {
   testWavRoundTrip();
   testVerificationRejectsDamage();
@@ -1478,6 +1538,7 @@ int main() {
   testStagedSetGate();
   testCrossBankDuplication();
   testSubsetExport();
+  testVariationGroupsManifest();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d export check(s) failed\n", g_failures);

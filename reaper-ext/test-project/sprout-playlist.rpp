@@ -1,4 +1,4 @@
-<REAPER_PROJECT 0.1 "7.34/win64" 1796203437
+<REAPER_PROJECT 0.1 "7.27/macOS-arm64" 1797343041
   <NOTES 0 2
   >
   RIPPLE 0
@@ -55,16 +55,16 @@
     VOL 0.25 0.125
     BEATLEN 4
     FREQ 1760 880 1
-    SAMPLES "" "" "" ""
+    SAMPLES "" ""
     SPLIGNORE 0 0
-    SPLDEF 2 660 "" 0 ""
-    SPLDEF 3 440 "" 0 ""
+    SPLDEF 2 660 "" 0
+    SPLDEF 3 440 "" 0
     PATTERN 0 169
     PATTERNSTR ABBB
     MULT 1
   >
   GLOBAL_AUTO -1
-  TEMPO 120 4 4 0
+  TEMPO 120 4 4
   PLAYRATE 1 0 0 -1
   SELECTION 0 0
   SELECTION2 0 0
@@ -129,7 +129,7 @@
     MAINSEND 1 0
   >
   <TRACK {C1D2E3F4-2222-4222-8333-444455556666}
-    NAME "Footstep"
+    NAME Footstep
     PEAKCOL 27703316
     BEAT -1
     AUTOMODE 0
@@ -152,14 +152,14 @@
     PERF 0
     <EXT
       SPROUT_EVENT_ID 01a24030-0000-7000-8000-000000000002
-      SPROUT_EVENT_TYPE action
       SPROUT_EVENT_SLUG footstep
+      SPROUT_EVENT_TYPE action
     >
     MIDIOUT -1
     MAINSEND 1 0
   >
   <TRACK {C1D2E3F4-3333-4222-8333-444455556666}
-    NAME "Footsteps"
+    NAME Footsteps
     PEAKCOL 7037010
     BEAT -1
     AUTOMODE 0
@@ -173,7 +173,7 @@
     SHOWINMIX 1 0.6667 0.5 1 0.5 0 0 0
     FREEMODE 2
     FIXEDLANES 8 0 0 0 0
-    SEL 0
+    SEL 1
     REC 0 0 1 0 0 0 0 0
     VU 2
     TRACKHEIGHT 0 0 0 0 0 0 0
@@ -185,11 +185,12 @@
     <EXT
       SPROUT_LAYER_ID lyr_footsteps
       SPROUT_LAYER_SLUG footsteps
-      SPROUT_PLAYLIST_MODE shuffle
       SPROUT_PLAYLIST_AVOID_REPEAT 1
+      SPROUT_PLAYLIST_MODE shuffle
     >
     MIDIOUT -1
     MAINSEND 1 0
+    ITEMLANES 3
     <ITEM
       POSITION 0
       SNAPOFFS 0
@@ -200,22 +201,22 @@
       FADEOUT 1 0 0 1 0 0 0
       MUTE 0 0
       SEL 0
-      YPOS 0.000000 0.333333 2
+      YPOS 0 0.333333 2
       IGUID {D1E2F3A4-1111-4222-8333-444455556666}
       IID 1
-      NAME "soft"
+      NAME soft
       VOLPAN 1 0 1 -1
       SOFFS 0
       PLAYRATE 1 1 0 -1 0 0.0025
       CHANMODE 0
       GUID {D1E2F3A4-2222-4222-8333-444455556666}
+      <SOURCE VORBIS
+        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729196__techspiredminds__footsteps-gravelrockpebbles-18.ogg"
+      >
       <EXT
         SPROUT_VARIATION_ID var_soft
         SPROUT_VARIATION_SLUG soft
         SPROUT_VARIATION_WEIGHT 2
-      >
-      <SOURCE VORBIS
-        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729196__techspiredminds__footsteps-gravelrockpebbles-18.ogg"
       >
     >
     <ITEM
@@ -231,19 +232,19 @@
       YPOS 0.333333 0.333333 2
       IGUID {D1E2F3A4-3333-4222-8333-444455556666}
       IID 2
-      NAME "medium"
+      NAME medium
       VOLPAN 1 0 1 -1
       SOFFS 0
       PLAYRATE 1 1 0 -1 0 0.0025
       CHANMODE 0
       GUID {D1E2F3A4-4444-4222-8333-444455556666}
+      <SOURCE VORBIS
+        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729197__techspiredminds__footsteps-gravelrockpebbles-28.ogg"
+      >
       <EXT
         SPROUT_VARIATION_ID var_medium
         SPROUT_VARIATION_SLUG medium
         SPROUT_VARIATION_WEIGHT 1
-      >
-      <SOURCE VORBIS
-        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729197__techspiredminds__footsteps-gravelrockpebbles-28.ogg"
       >
     >
     <ITEM
@@ -259,20 +260,62 @@
       YPOS 0.666667 0.333333 2
       IGUID {D1E2F3A4-5555-4222-8333-444455556666}
       IID 3
-      NAME "hard"
+      NAME hard
       VOLPAN 1 0 1 -1
       SOFFS 0
       PLAYRATE 1 1 0 -1 0 0.0025
       CHANMODE 0
       GUID {D1E2F3A4-6666-4222-8333-444455556666}
+      <SOURCE VORBIS
+        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729198__techspiredminds__footsteps-gravelrockpebbles-38.ogg"
+      >
       <EXT
         SPROUT_VARIATION_ID var_hard
         SPROUT_VARIATION_SLUG hard
         SPROUT_VARIATION_WEIGHT 1
       >
-      <SOURCE VORBIS
-        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729198__techspiredminds__footsteps-gravelrockpebbles-38.ogg"
+    >
+  >
+  <TRACK {DB4B7EAF-7B2D-C440-ABD0-F5D27123F028}
+    NAME "Sprout Player"
+    PEAKCOL 16576
+    BEAT -1
+    AUTOMODE 0
+    PANLAWFLAGS 3
+    VOLPAN 1 0 -1 -1 1
+    MUTESOLO 0 0 0
+    IPHASE 0
+    PLAYOFFS 0 1
+    ISBUS 0 0
+    BUSCOMP 0 0 0 0 0
+    SHOWINMIX 1 0.6667 0.5 1 0.5 0 0 0
+    FIXEDLANES 9 0 0 0 0
+    SEL 0
+    REC 0 0 1 0 0 0 0 0
+    VU 2
+    TRACKHEIGHT 0 0 0 0 0 0 0
+    INQ 0 0 0 0.5 100 0 0 100
+    NCHAN 2
+    FX 1
+    TRACKID {DB4B7EAF-7B2D-C440-ABD0-F5D27123F028}
+    PERF 0
+    MIDIOUT -1
+    MAINSEND 1 0
+    <FXCHAIN
+      SHOW 0
+      LASTSEL 0
+      DOCKED 0
+      BYPASS 0 0 0
+      <VST "VST3: Sprout Player (Sprout)" SproutPreview.vst3 0 "" 1158297245{206AB893EBAF57AB9864D65B9486E1A3} ""
+        nTYKRe5e7f4CAAAAAQAAAAAAAAACAAAAAAAAAAIAAAABAAAAAAAAAAIAAAAAAAAAZAAAAAEAAAD//xAA
+        VAAAAAEAAAB7ImJ1bmRsZSI6Ii9Vc2Vycy9yd2Fsc2gvTGlicmFyeS9BcHBsaWNhdGlvbiBTdXBwb3J0L1Nwcm91dC9wcmV2aWV3LWJhbmsvYmFuay5qc29uIn0AAAAA
+        AAAAAA==
+        AFByb2dyYW0gQ2hhbmdlczogUHJvZ3JhbSAxABAAAAA=
       >
+      PRESETNAME "Program Changes: Program 1"
+      FLOATPOS 890 266 620 573
+      FXID {4AE4A31F-6729-3942-896F-DCBFA26B6849}
+      WAK 0 0
     >
   >
 >

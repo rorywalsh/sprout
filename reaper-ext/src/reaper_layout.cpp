@@ -169,6 +169,17 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
         extensionString(track, metadata::kPlaylistAvoidRepeatKey);
     snapshot.avoidImmediateRepeat =
         avoidRepeat != "0" && avoidRepeat != "false";
+    snapshot.playlistSelector =
+        extensionString(track, metadata::kPlaylistSelectorKey);
+    snapshot.playlistDefaultGroup =
+        extensionString(track, metadata::kPlaylistDefaultGroupKey);
+    const std::string playlistGroups =
+        extensionString(track, metadata::kPlaylistGroupsKey);
+    if (!playlistGroups.empty()) {
+      std::vector<metadata::Issue> groupIssues;
+      metadata::parsePlaylistGroups(playlistGroups, snapshot.playlistGroups,
+                                    groupIssues);
+    }
 
     snapshot.scatter = hasScatterMetadata(track);
     snapshot.scatterRate = parseDouble(
@@ -227,6 +238,7 @@ std::vector<layout::TrackSnapshot> snapshotTracks(
       variation.slug = itemExtensionString(item, metadata::kVariationSlugKey);
       variation.lane = lane;
       variation.muted = itemMuted;
+      variation.group = itemExtensionString(item, metadata::kVariationGroupKey);
 
       MediaItem_Take* take = GetActiveTake(item);
       variation.audio = takeSourceFile(take);

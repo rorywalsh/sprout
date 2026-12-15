@@ -115,19 +115,27 @@
         Select a track inside a Sprout bank.
       </div>
 
-      <div class="panel">
-        <h2>Inspect and prepare</h2>
+      <div id="projectToolsPanel" class="panel">
+        <h2>Project tools</h2>
         <div class="grid">
           <button data-command="inspect">Inspect layout</button>
           <button data-command="prepareIds" class="secondary">Prepare stable IDs</button>
           <button data-command="applyPalette" class="secondary">Apply palette colours</button>
-          <button data-command="createBank" class="secondary">Create bank</button>
-          <button data-command="createAction" class="secondary">Create action event</button>
-          <button data-command="createTimeline" class="secondary">Create timeline event</button>
         </div>
       </div>
 
-      <div class="panel">
+      <div id="banksPanel" class="panel">
+        <h2>Banks and events</h2>
+        <div class="grid">
+          <button data-command="createBank" class="secondary">Create bank</button>
+          <button data-command="createAction" class="secondary">Create action event</button>
+          <button data-command="createTimeline" class="secondary">Create timeline event</button>
+          <button data-command="bankProperties" class="secondary">Bank properties...</button>
+          <button data-command="profile" class="secondary">Runtime profile...</button>
+        </div>
+      </div>
+
+      <div id="eventPanel" class="panel hidden">
         <h2>Event</h2>
         <div id="eventEditEmpty" class="empty">
           Select an event above to edit its layers and properties.
@@ -151,18 +159,16 @@
         </div>
       </div>
 
-      <div class="panel">
-        <h2>Project</h2>
+      <div id="previewPanel" class="panel hidden">
+        <h2>Preview</h2>
         <div class="grid">
-          <button data-command="bankProperties" class="secondary">Bank properties...</button>
-          <button data-command="profile" class="secondary">Runtime profile...</button>
+          <button data-command="preview">Preview in Sprout Player</button>
         </div>
       </div>
 
-      <div class="panel">
-        <h2>Preview and export</h2>
+      <div id="exportPanel" class="panel">
+        <h2>Export</h2>
         <div class="grid">
-          <button data-command="preview">Preview in Sprout Player</button>
           <button data-command="export" class="secondary">Export banks...</button>
         </div>
       </div>
@@ -432,6 +438,16 @@
         <label class="checkbox"
           ><input id="playlistAvoidRepeat" type="checkbox" /> Avoid immediate repeat</label
         >
+        <div class="form-grid">
+          <label
+            >Group selector<input id="playlistSelector" placeholder="surface" autocomplete="off"
+          /></label>
+          <label
+            >Default group<select id="playlistDefaultGroup">
+              <option value="">(none)</option>
+            </select></label
+          >
+        </div>
         <div id="playlistError" class="error"></div>
         <div class="actions">
           <button id="savePlaylist">Save variation pool</button>
@@ -439,9 +455,26 @@
         </div>
         <div class="hint">
           A variation pool picks one variation per trigger. Weight is relative inside the layer.
-          Item gain is a fixed trim baked at export. Event retrigger cooldown lives in Event
-          properties.
+          Declare groups below, then assign them to variations with the Group dropdown. Name a group
+          selector (for example surface) to pick a group with a trigger argument; the default group
+          is used when the argument is omitted or unknown. Item gain is a fixed trim baked at
+          export. Event retrigger cooldown lives in Event properties.
         </div>
+      </div>
+
+      <div class="panel">
+        <h2>Variation groups</h2>
+        <div class="form-grid">
+          <label
+            >New group<input id="playlistNewGroup" placeholder="concrete" autocomplete="off"
+          /></label>
+        </div>
+        <div class="actions">
+          <button id="addPlaylistGroup" class="secondary">Add group</button>
+        </div>
+        <div id="playlistGroups" class="rows"></div>
+        <div id="playlistGroupsEmpty" class="empty">No groups declared yet.</div>
+        <div class="hint">Declare each group once, then assign it to variations below.</div>
       </div>
 
       <div class="panel">
@@ -599,6 +632,11 @@
     </script>
     <script>
       const launcher = document.getElementById('launcher')
+      const projectToolsPanel = document.getElementById('projectToolsPanel')
+      const banksPanel = document.getElementById('banksPanel')
+      const eventPanel = document.getElementById('eventPanel')
+      const previewPanel = document.getElementById('previewPanel')
+      const exportPanel = document.getElementById('exportPanel')
       const workspaceContext = document.getElementById('workspaceContext')
       const eventSelect = document.getElementById('eventSelect')
       const eventEditEmpty = document.getElementById('eventEditEmpty')
@@ -656,6 +694,8 @@
       const playlistContext = document.getElementById('playlistContext')
       const playlistMode = document.getElementById('playlistMode')
       const playlistAvoidRepeat = document.getElementById('playlistAvoidRepeat')
+      const playlistSelector = document.getElementById('playlistSelector')
+      const playlistDefaultGroup = document.getElementById('playlistDefaultGroup')
       const eventPage = document.getElementById('eventPage')
       const eventContext = document.getElementById('eventContext')
       const eventName = document.getElementById('eventName')
@@ -679,9 +719,13 @@
       const playlistVariations = document.getElementById('playlistVariations')
       const playlistVariationsEmpty = document.getElementById('playlistVariationsEmpty')
       const playlistError = document.getElementById('playlistError')
+      const playlistNewGroup = document.getElementById('playlistNewGroup')
+      const playlistGroups = document.getElementById('playlistGroups')
+      const playlistGroupsEmpty = document.getElementById('playlistGroupsEmpty')
       const log = document.getElementById('log')
       let currentState = null
       let editingId = null
+      let playlistDeclaredGroups = []
 
       SproutUI.renderBrand(
         document.getElementById('sproutBrand'),
@@ -707,6 +751,21 @@
         if (type === 'timeline') return 'Timeline'
         if (type === 'action') return 'Action'
         return type || 'Unknown'
+      }
+
+      function focusedEventFor(state) {
+        const events = state && state.ok && Array.isArray(state.events) ? state.events : []
+        const index = state && state.focused ? state.currentTrackIndex : -1
+        return index >= 0 ? events.find((event) => event.trackIndex === index) || null : null
+      }
+
+      function updateWorkspaceScope(state) {
+        const eventFocused = focusedEventFor(state) !== null
+        projectToolsPanel.classList.toggle('hidden', eventFocused)
+        banksPanel.classList.toggle('hidden', eventFocused)
+        exportPanel.classList.toggle('hidden', eventFocused)
+        eventPanel.classList.toggle('hidden', !eventFocused)
+        previewPanel.classList.toggle('hidden', !eventFocused)
       }
 
       function renderEventEdit(state) {
@@ -777,6 +836,7 @@
         if (!state || !state.ok) {
           eventSelect.disabled = true
           renderEventEdit(null)
+          updateWorkspaceScope(null)
           return
         }
         eventSelect.disabled = false
@@ -797,6 +857,7 @@
         eventSelect.value =
           state.focused && state.currentTrackIndex >= 0 ? String(state.currentTrackIndex) : ''
         renderEventEdit(state)
+        updateWorkspaceScope(state)
       }
 
       eventSelect.addEventListener('change', async () => {
@@ -1543,6 +1604,72 @@
         )
       }
 
+      function fillPlaylistGroupSelect(select, selectedValue, emptyLabel) {
+        select.replaceChildren()
+        const none = document.createElement('option')
+        none.value = ''
+        none.textContent = emptyLabel
+        select.appendChild(none)
+        const names = [...playlistDeclaredGroups]
+        if (selectedValue && !names.includes(selectedValue)) names.push(selectedValue)
+        for (const group of names) {
+          const option = document.createElement('option')
+          option.value = group
+          option.textContent = group
+          select.appendChild(option)
+        }
+        select.value = selectedValue || ''
+      }
+
+      function refreshPlaylistGroupSelects() {
+        const currentDefault = playlistDefaultGroup.value
+        fillPlaylistGroupSelect(playlistDefaultGroup, currentDefault, '(none)')
+        for (const row of playlistVariations.querySelectorAll('.variation-row')) {
+          const select = row.querySelector('select[data-role="group"]')
+          if (select) fillPlaylistGroupSelect(select, select.value, '(ungrouped)')
+        }
+      }
+
+      function renderPlaylistGroups() {
+        playlistGroups.replaceChildren()
+        playlistGroupsEmpty.style.display = playlistDeclaredGroups.length === 0 ? '' : 'none'
+        for (const group of playlistDeclaredGroups) {
+          const row = document.createElement('div')
+          row.className = 'row'
+          const name = document.createElement('span')
+          name.textContent = group
+          const remove = document.createElement('button')
+          remove.className = 'secondary'
+          remove.textContent = 'Remove'
+          remove.addEventListener('click', () => {
+            if (playlistDefaultGroup.value === group) playlistDefaultGroup.value = ''
+            for (const select of playlistVariations.querySelectorAll('select[data-role="group"]')) {
+              if (select.value === group) select.value = ''
+            }
+            playlistDeclaredGroups = playlistDeclaredGroups.filter((entry) => entry !== group)
+            renderPlaylistGroups()
+            refreshPlaylistGroupSelects()
+          })
+          row.append(name, remove)
+          playlistGroups.appendChild(row)
+        }
+      }
+
+      function addPlaylistGroup() {
+        const value = playlistNewGroup.value.trim()
+        if (!value) return
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value) || value.length > 64) {
+          playlistError.textContent =
+            'Group names must start with a letter or digit and use letters, digits, ".", "_" or "-".'
+          return
+        }
+        if (!playlistDeclaredGroups.includes(value)) playlistDeclaredGroups.push(value)
+        playlistNewGroup.value = ''
+        playlistError.textContent = ''
+        renderPlaylistGroups()
+        refreshPlaylistGroupSelects()
+      }
+
       function renderPlaylistState(state) {
         playlistError.textContent = ''
         if (!state || !state.ok) {
@@ -1557,6 +1684,19 @@
         playlistContext.textContent = state.context || ''
         playlistMode.value = state.mode || 'random'
         playlistAvoidRepeat.checked = Boolean(state.avoidRepeat)
+        playlistSelector.value = state.selector || ''
+
+        playlistDeclaredGroups = Array.isArray(state.groups) ? [...state.groups] : []
+        for (const variation of state.variations || []) {
+          if (variation.group && !playlistDeclaredGroups.includes(variation.group)) {
+            playlistDeclaredGroups.push(variation.group)
+          }
+        }
+        if (state.defaultGroup && !playlistDeclaredGroups.includes(state.defaultGroup)) {
+          playlistDeclaredGroups.push(state.defaultGroup)
+        }
+        renderPlaylistGroups()
+        fillPlaylistGroupSelect(playlistDefaultGroup, state.defaultGroup || '', '(none)')
 
         playlistVariations.replaceChildren()
         const variations = state.variations || []
@@ -1595,7 +1735,14 @@
           gain.dataset.role = 'gain'
           gainLabel.appendChild(gain)
 
-          row.append(name, weightLabel, gainLabel)
+          const groupLabel = document.createElement('label')
+          groupLabel.textContent = 'Group'
+          const group = document.createElement('select')
+          group.dataset.role = 'group'
+          fillPlaylistGroupSelect(group, variation.group || '', '(ungrouped)')
+          groupLabel.appendChild(group)
+
+          row.append(name, weightLabel, gainLabel, groupLabel)
           playlistVariations.appendChild(row)
         }
       }
@@ -1849,6 +1996,12 @@
             next && next.error ? next.error : 'Could not save scatter properties.'
         }
       })
+      document.getElementById('addPlaylistGroup').addEventListener('click', addPlaylistGroup)
+      playlistNewGroup.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return
+        event.preventDefault()
+        addPlaylistGroup()
+      })
       document.getElementById('savePlaylist').addEventListener('click', async () => {
         const variations = []
         for (const row of playlistVariations.querySelectorAll('.variation-row')) {
@@ -1856,11 +2009,15 @@
             lane: Number(row.dataset.lane),
             weight: Number(row.querySelector('input[data-role="weight"]').value),
             gainDb: Number(row.querySelector('input[data-role="gain"]').value),
+            group: row.querySelector('select[data-role="group"]').value,
           })
         }
         const next = await request('updatePlaylist', {
           mode: playlistMode.value,
           avoidRepeat: playlistAvoidRepeat.checked,
+          selector: playlistSelector.value.trim(),
+          defaultGroup: playlistDefaultGroup.value.trim(),
+          groups: playlistDeclaredGroups,
           variations,
         })
         if (next && next.ok) renderPlaylistState(next)

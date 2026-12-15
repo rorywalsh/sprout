@@ -17,6 +17,7 @@ enum class PlaylistMode { Random, Shuffle, RoundRobin, Concurrent };
 struct PlaylistItem {
   std::string id;
   std::string audio;
+  std::string group;
   double weight = 1;
   double gainDb = 0;
   double pitchSemitones = 0;
@@ -25,6 +26,8 @@ struct PlaylistItem {
 struct Playlist {
   PlaylistMode mode = PlaylistMode::Random;
   bool avoidImmediateRepeat = true;
+  std::string selector;
+  std::string defaultGroup;
   std::vector<PlaylistItem> items;
 };
 

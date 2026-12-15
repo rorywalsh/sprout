@@ -51,6 +51,14 @@ Variation pool options:
   Variation pool page. It is baked into the exported variation; only layer, group and event gain are
   runtime bank parameters.
 - **Avoid immediate repeat** keeps the same variation from following itself.
+- **Variation groups** — label variations with a group (for example `gravel`, `concrete`, `wood`),
+  give the layer a selector name (for example `surface`) and optionally a default group. A trigger
+  then passes `surface = concrete`; the runtime picks only from the concrete variations. Each group
+  keeps its own shuffle, round-robin and avoid-repeat state. Omitting the selector or passing an
+  unknown group falls back to the default group, then to ungrouped variations, and logs a
+  `PLA_GROUP_FALLBACK` diagnostic for an unknown value. In the Variation Pool page, declare each
+  group once at the top and assign it to variations with the Group dropdown. This keeps all
+  footstep variations in one event instead of creating a separate event per surface.
 
 Muting an item is not the same as removing it: a muted item stays in the pool and selection but
 plays silence. Delete the item to take it out of the pool.

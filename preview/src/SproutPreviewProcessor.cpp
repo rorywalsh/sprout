@@ -194,6 +194,14 @@ bool SproutPreviewProcessor::loadSessionIfPresent(std::string* log,
   }
   checkProviderRequirements(bankPath);
 
+  const auto foundSelectors = session.find("selectors");
+  if (foundSelectors != session.end() && foundSelectors->is_object()) {
+    for (const auto& entry : foundSelectors->items()) {
+      if (entry.value().is_string()) {
+        engine_.setSelector(entry.key(), entry.value().get<std::string>());
+      }
+    }
+  }
   const auto foundPlaying = session.find("startPlaying");
   const bool startPlaying = foundPlaying != session.end() &&
                             foundPlaying->is_boolean() &&
@@ -295,8 +303,25 @@ void SproutPreviewProcessor::onMessageFromWebView(
   trace("onMessageFromWebView: " + command);
 
   if (command == "start") {
+    if (message.contains("selectors") && message["selectors"].is_object()) {
+      for (const auto& entry : message["selectors"].items()) {
+        if (entry.value().is_string()) {
+          engine_.setSelector(entry.key(), entry.value().get<std::string>());
+        }
+      }
+    }
     engine_.start();
     sendStatus("Playing");
+    return;
+  }
+  if (command == "selector") {
+    const std::string name = message.value("name", "");
+    const std::string value = message.value("value", "");
+    if (!engine_.setSelector(name, value)) {
+      sendStatus("Selector not available: " + name);
+    } else {
+      sendStatus();
+    }
     return;
   }
   if (command == "stop") {

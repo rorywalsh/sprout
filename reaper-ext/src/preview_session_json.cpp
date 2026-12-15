@@ -133,8 +133,11 @@ void writeLayer(std::ostringstream& out, const layout::LayoutLayer& layer,
       if (!variation.name.empty()) {
         out << ",\"name\":" << jsonString(variation.name);
       }
-      out << ",\"audio\":" << jsonString(resolveAudio(variation.audio))
-          << ",\"weight\":" << number(variation.weight);
+      out << ",\"audio\":" << jsonString(resolveAudio(variation.audio));
+      if (!variation.group.empty()) {
+        out << ",\"group\":" << jsonString(variation.group);
+      }
+      out << ",\"weight\":" << number(variation.weight);
       // Preview reads the raw source, so item/take volume is carried as a
       // preview-only trim. Exported banks bake it into the variation audio.
       if (variation.gainDb != 0) {
@@ -194,6 +197,12 @@ void writeLayer(std::ostringstream& out, const layout::LayoutLayer& layer,
         << jsonString(layer.playlistMode.empty() ? "random" : layer.playlistMode)
         << ",\"avoidImmediateRepeat\":"
         << (layer.avoidImmediateRepeat ? "true" : "false");
+    if (!layer.playlistSelector.empty()) {
+      out << ",\"selector\":" << jsonString(layer.playlistSelector);
+    }
+    if (!layer.playlistDefaultGroup.empty()) {
+      out << ",\"defaultGroup\":" << jsonString(layer.playlistDefaultGroup);
+    }
     out << ",\"items\":[";
     writeItems();
     out << "]}";
@@ -220,7 +229,7 @@ std::string buildBankJson(const layout::LayoutBank& bank,
 
   std::ostringstream out;
   out << "{\n";
-  out << "  \"schemaVersion\": \"2.0.0\",\n";
+  out << "  \"schemaVersion\": \"2.1.0\",\n";
   out << "  \"bankId\": " << jsonString(bank.id) << ",\n";
   out << "  \"name\": " << jsonString(bank.name) << ",\n";
   if (!bankParameters.empty()) {

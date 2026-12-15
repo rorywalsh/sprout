@@ -309,7 +309,7 @@ int main() {
 
   const auto writeBank = [&](const std::string& name, double gainDb) {
     std::ofstream out(gainDir / name);
-    out << "{\"schemaVersion\":\"2.0.0\",\"bankId\":\"gain\",\"name\":\"Gain\","
+    out << "{\"schemaVersion\":\"2.1.0\",\"bankId\":\"gain\",\"name\":\"Gain\","
            "\"events\":[{\"id\":\"evt\",\"name\":\"Gain\",\"type\":\"action\","
            "\"layers\":[{\"id\":\"lyr\",\"playlist\":{\"mode\":\"random\","
            "\"items\":[{\"id\":\"a\",\"audio\":\"tone.ogg\",\"gainDb\":"
@@ -400,7 +400,7 @@ int main() {
   // Item fade-in/out is applied by the preview over the variation.
   {
     std::ofstream out(gainDir / "fade.json");
-    out << "{\"schemaVersion\":\"2.0.0\",\"bankId\":\"fade\",\"name\":\"Fade\","
+    out << "{\"schemaVersion\":\"2.1.0\",\"bankId\":\"fade\",\"name\":\"Fade\","
            "\"events\":[{\"id\":\"evt\",\"name\":\"Fade\",\"type\":\"action\","
            "\"layers\":[{\"id\":\"lyr\",\"playlist\":{\"mode\":\"random\","
            "\"items\":[{\"id\":\"a\",\"audio\":\"tone.ogg\","
@@ -436,7 +436,7 @@ int main() {
   // A single-file audio layer is listed as a playing source, not a pool.
   {
     std::ofstream out(gainDir / "audio-bed.json");
-    out << "{\"schemaVersion\":\"2.0.0\",\"bankId\":\"bed\",\"name\":\"Bed\","
+    out << "{\"schemaVersion\":\"2.1.0\",\"bankId\":\"bed\",\"name\":\"Bed\","
            "\"events\":[{\"id\":\"evt_bed\",\"name\":\"Bed\",\"type\":\"action\","
            "\"layers\":[{\"id\":\"lyr_bed\",\"name\":\"Street Bed\","
            "\"audio\":\"tone.ogg\"}]}]}";
@@ -464,6 +464,55 @@ int main() {
       }
     }
     CHECK(foundBed);
+  }
+
+  // Named variation groups pick items through trigger selector arguments and
+  // fall back to the default group (PLA-8…PLA-11).
+  {
+    std::ofstream out(gainDir / "groups.json");
+    out << "{\"schemaVersion\":\"2.1.0\",\"bankId\":\"groups\",\"name\":\"Groups\","
+           "\"events\":[{\"id\":\"evt\",\"name\":\"Groups\",\"type\":\"action\","
+           "\"layers\":[{\"id\":\"lyr\",\"playlist\":{\"mode\":\"round_robin\","
+           "\"selector\":\"surface\",\"defaultGroup\":\"gravel\","
+           "\"items\":[{\"id\":\"g1\",\"audio\":\"tone.ogg\",\"group\":\"gravel\"},"
+           "{\"id\":\"c1\",\"audio\":\"tone.ogg\",\"group\":\"concrete\"}]}}]}]}";
+    out.close();
+
+    sprout::preview::PreviewEngine groupEngine;
+    groupEngine.prepare(48000);
+    std::string groupError;
+    CHECK(groupEngine.loadBundle((gainDir / "groups.json").string(), groupError));
+    CHECK(groupError.empty());
+    float groupLeft[256] = {};
+    float groupRight[256] = {};
+    float* groupOutputs[2] = {groupLeft, groupRight};
+    const auto selectedItem = [&groupEngine]() {
+      const auto status = groupEngine.statusJson();
+      for (const auto& entry : status["variations"]) {
+        if (entry.value("id", "") != "lyr") continue;
+        const auto items = entry["items"];
+        if (items.is_array() && !items.empty()) return items[0].value("id", "");
+      }
+      return std::string();
+    };
+
+    groupEngine.start();
+    groupEngine.render(groupOutputs, 256);
+    CHECK(selectedItem() == "g1");
+    auto groupStatus = groupEngine.statusJson();
+    CHECK(groupStatus["selectors"].size() == 1);
+    CHECK(groupStatus["selectors"][0].value("name", "") == "surface");
+    CHECK(groupStatus["selectors"][0].value("selected", "") == "gravel");
+
+    CHECK(groupEngine.setSelector("surface", "concrete"));
+    groupEngine.start();
+    groupEngine.render(groupOutputs, 256);
+    CHECK(selectedItem() == "c1");
+
+    groupEngine.setSelector("surface", "metal");
+    groupEngine.start();
+    groupEngine.render(groupOutputs, 256);
+    CHECK(selectedItem() == "g1");
   }
 
   // 24-bit PCM written as WAVE_FORMAT_EXTENSIBLE is accepted and decoded.

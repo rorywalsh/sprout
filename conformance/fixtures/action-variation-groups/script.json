@@ -1,0 +1,10 @@
+{
+  "seed": 7,
+  "duration": 5,
+  "steps": [
+    { "at": 0, "op": "trigger", "event": "evt_step", "selectors": { "surface": "concrete" } },
+    { "at": 1, "op": "trigger", "event": "evt_step", "selectors": { "surface": "gravel" } },
+    { "at": 2, "op": "trigger", "event": "evt_step" },
+    { "at": 3, "op": "trigger", "event": "evt_step", "selectors": { "surface": "metal" } }
+  ]
+}

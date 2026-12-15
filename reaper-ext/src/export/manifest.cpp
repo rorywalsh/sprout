@@ -142,7 +142,7 @@ bool writeRequirements(const layout::LayoutBank& bank,
 
   std::ostringstream json;
   json << "{\n";
-  json << "  \"schemaVersion\": \"2.0.0\",\n";
+  json << "  \"schemaVersion\": \"2.1.0\",\n";
   json << "  \"bankId\": " << jsonString(bank.id) << ",\n";
   json << "  \"codecs\": [\"wav\"],\n";
   json << "  \"standardFx\": [";
@@ -249,7 +249,7 @@ bool writeBankManifest(const layout::LayoutBank& bank,
 
   std::ostringstream json;
   json << "{\n";
-  json << "  \"schemaVersion\": \"2.0.0\",\n";
+  json << "  \"schemaVersion\": \"2.1.0\",\n";
   json << "  \"bankId\": " << jsonString(bank.id) << ",\n";
   json << "  \"name\": " << jsonString(bank.name) << ",\n";
   const std::vector<metadata::ParameterSpec> bankParameterList =
@@ -395,6 +395,10 @@ bool writeBankManifest(const layout::LayoutBank& bank,
           layerJson << indent << "  {\n";
           layerJson << indent << "    \"id\": " << jsonString(variation.id) << ",\n";
           layerJson << indent << "    \"audio\": " << jsonString(path) << ",\n";
+          if (!variation.group.empty()) {
+            layerJson << indent << "    \"group\": "
+                      << jsonString(variation.group) << ",\n";
+          }
           layerJson << indent << "    \"weight\": " << number(variation.weight);
           layerJson << "\n" << indent << "  }";
           if (index + 1 < layer.variations.size()) layerJson << ',';
@@ -411,8 +415,16 @@ bool writeBankManifest(const layout::LayoutBank& bank,
         layerJson << "        \"playlist\": {\n";
         layerJson << "          \"mode\": " << jsonString(layer.playlistMode) << ",\n";
         layerJson << "          \"avoidImmediateRepeat\": "
-                  << (layer.avoidImmediateRepeat ? "true" : "false") << ",\n";
-        layerJson << "          \"items\": [\n";
+                  << (layer.avoidImmediateRepeat ? "true" : "false");
+        if (!layer.playlistSelector.empty()) {
+          layerJson << ",\n          \"selector\": "
+                    << jsonString(layer.playlistSelector);
+        }
+        if (!layer.playlistDefaultGroup.empty()) {
+          layerJson << ",\n          \"defaultGroup\": "
+                    << jsonString(layer.playlistDefaultGroup);
+        }
+        layerJson << ",\n          \"items\": [\n";
         if (!writeItems("            ")) return false;
         layerJson << "          ]\n        }\n";
       } else if (layer.mode == "scatter") {

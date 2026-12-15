@@ -33,8 +33,18 @@ inline constexpr const char* kExtFxKey = "SPROUT_EXT_FX";
 inline constexpr const char* kVariationIdKey = "SPROUT_VARIATION_ID";
 inline constexpr const char* kVariationSlugKey = "SPROUT_VARIATION_SLUG";
 inline constexpr const char* kVariationWeightKey = "SPROUT_VARIATION_WEIGHT";
+inline constexpr const char* kVariationGroupKey = "SPROUT_VARIATION_GROUP";
 inline constexpr const char* kPlaylistModeKey = "SPROUT_PLAYLIST_MODE";
 inline constexpr const char* kPlaylistAvoidRepeatKey = "SPROUT_PLAYLIST_AVOID_REPEAT";
+inline constexpr const char* kPlaylistSelectorKey = "SPROUT_PLAYLIST_SELECTOR";
+inline constexpr const char* kPlaylistDefaultGroupKey = "SPROUT_PLAYLIST_DEFAULT_GROUP";
+// Lane-to-group fallback map on a playlist track: `lane=group` records
+// separated by `;`. Keeps variation groups attached to a lane when REAPER
+// replaces an item with a new source (EXP-40).
+inline constexpr const char* kPlaylistGroupsKey = "SPROUT_PLAYLIST_GROUPS";
+// Declared variation-group labels on a playlist track: `;`-separated names.
+// Lets the workspace declare groups once and assign them with dropdowns.
+inline constexpr const char* kPlaylistGroupNamesKey = "SPROUT_PLAYLIST_GROUP_NAMES";
 inline constexpr const char* kScatterRateKey = "SPROUT_SCATTER_RATE";
 inline constexpr const char* kScatterRateRandomKey = "SPROUT_SCATTER_RATE_RANDOM";
 inline constexpr const char* kScatterMaxCountKey = "SPROUT_SCATTER_MAX_COUNT";
@@ -216,6 +226,28 @@ bool isValidId(const std::string& value);
 
 /** Canonical schema `ParameterName` rule (PAR-2). */
 bool isValidParameterName(const std::string& value);
+
+/** Canonical schema `GroupName` rule (PLA-8). */
+bool isValidVariationGroupName(const std::string& value);
+
+/**
+ * Decode `SPROUT_PLAYLIST_GROUPS`: `lane=group` records separated by `;`.
+ * Invalid records are reported and skipped (EXP-40).
+ */
+bool parsePlaylistGroups(const std::string& spec,
+                         std::map<int, std::string>& groups,
+                         std::vector<Issue>& issues);
+
+/** Encode `SPROUT_PLAYLIST_GROUPS` in ascending lane order. */
+std::string serialisePlaylistGroups(const std::map<int, std::string>& groups);
+
+/** Decode `SPROUT_PLAYLIST_GROUP_NAMES`: `;`-separated group labels. */
+bool parseVariationGroupNames(const std::string& spec,
+                              std::vector<std::string>& names,
+                              std::vector<Issue>& issues);
+
+/** Encode declared variation-group labels in order. */
+std::string serialiseVariationGroupNames(const std::vector<std::string>& names);
 
 /** Export slug: lowercase letters, digits and single hyphens, 1..64 chars. */
 bool isValidSlug(const std::string& value);

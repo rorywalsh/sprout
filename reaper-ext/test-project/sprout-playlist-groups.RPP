@@ -1,0 +1,474 @@
+<REAPER_PROJECT 0.1 "7.27/macOS-arm64" 1797346128
+  <NOTES 0 2
+  >
+  RIPPLE 0
+  GROUPOVERRIDE 0 0 0
+  AUTOXFADE 129
+  ENVATTACH 3
+  POOLEDENVATTACH 0
+  MIXERUIFLAGS 11 48
+  ENVFADESZ10 40
+  PEAKGAIN 1
+  FEEDBACK 0
+  PANLAW 1
+  PROJOFFS 0 0 0
+  MAXPROJLEN 0 0
+  GRID 3199 8 1 8 1 0 0 0
+  TIMEMODE 1 5 -1 30 0 0 -1
+  VIDEO_CONFIG 0 0 65792
+  PANMODE 3
+  PANLAWFLAGS 3
+  CURSOR 0
+  ZOOM 1140.7575595612514 0 0
+  VZOOMEX 11.43122101 242
+  USE_REC_CFG 0
+  RECMODE 1
+  SMPTESYNC 0 30 100 40 1000 300 0 0 1 0 0
+  LOOP 0
+  LOOPGRAN 0 4
+  RECORD_PATH "Media" ""
+  <RECORD_CFG
+    ZXZhdxgAAQ==
+  >
+  <APPLYFX_CFG
+  >
+  RENDER_FILE ""
+  RENDER_PATTERN ""
+  RENDER_FMT 0 2 0
+  RENDER_1X 0
+  RENDER_RANGE 1 0 0 0 1000
+  RENDER_RESAMPLE 3 0 1
+  RENDER_ADDTOPROJ 0
+  RENDER_STEMS 0
+  RENDER_DITHER 0
+  TIMELOCKMODE 1
+  TEMPOENVLOCKMODE 1
+  ITEMMIX 1
+  DEFPITCHMODE 589824 0
+  TAKELANE 1
+  SAMPLERATE 44100 0 0
+  <RENDER_CFG
+    ZXZhdxgAAQ==
+  >
+  LOCK 1
+  <METRONOME 6 2
+    VOL 0.25 0.125
+    BEATLEN 4
+    FREQ 1760 880 1
+    SAMPLES "" ""
+    SPLIGNORE 0 0
+    SPLDEF 2 660 "" 0
+    SPLDEF 3 440 "" 0
+    PATTERN 0 169
+    PATTERNSTR ABBB
+    MULT 1
+  >
+  GLOBAL_AUTO -1
+  TEMPO 120 4 4
+  PLAYRATE 1 0 0 -1
+  SELECTION 0 0
+  SELECTION2 0 0
+  MASTERAUTOMODE 0
+  MASTERTRACKHEIGHT 0 0
+  MASTERPEAKCOL 16576
+  MASTERMUTESOLO 0
+  MASTERTRACKVIEW 0 0.6667 0.5 0.5 0 0 0 0 0 0 0 0 0 0
+  MASTERHWOUT 0 0 1 0 0 0 0 -1
+  MASTER_NCH 2 2
+  MASTER_VOLUME 1 0 -1 -1 1
+  MASTER_PANMODE 3
+  MASTER_PANLAWFLAGS 3
+  MASTER_FX 1
+  MASTER_SEL 0
+  <MASTERPLAYSPEEDENV
+    EGUID {6B1EE583-F377-4884-9E7E-97B300C6E208}
+    ACT 0 -1
+    VIS 0 1 1
+    LANEHEIGHT 0 0
+    ARM 0
+    DEFSHAPE 0 -1 -1
+  >
+  <TEMPOENVEX
+    EGUID {52C559FB-A4F3-4196-A6D3-384F54821651}
+    ACT 0 -1
+    VIS 1 0 1
+    LANEHEIGHT 0 0
+    ARM 0
+    DEFSHAPE 1 -1 -1
+  >
+  <PROJBAY
+  >
+  <TRACK {C1D2E3F4-1111-4222-8333-444455556666}
+    NAME "Playlist Bank"
+    PEAKCOL 25195115
+    BEAT -1
+    AUTOMODE 0
+    PANLAWFLAGS 3
+    VOLPAN 1 0 -1 -1 1
+    MUTESOLO 0 0 0
+    IPHASE 0
+    PLAYOFFS 0 1
+    ISBUS 1 1
+    BUSCOMP 0 0 0 0 0
+    SHOWINMIX 1 0.6667 0.5 1 0.5 0 0 0
+    FIXEDLANES 9 0 0 0 0
+    SEL 0
+    REC 0 0 1 0 0 0 0 0
+    VU 2
+    TRACKHEIGHT 0 0 0 0 0 0 0
+    INQ 0 0 0 0.5 100 0 0 100
+    NCHAN 2
+    FX 1
+    TRACKID {C1D2E3F4-1111-4222-8333-444455556666}
+    PERF 0
+    <EXT
+      SPROUT_BANK_ID 01a24030-0000-7000-8000-000000000001
+      SPROUT_BANK_NAME "Playlist Bank"
+    >
+    MIDIOUT -1
+    MAINSEND 1 0
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 36.71334375
+      LOOP 1
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0
+      FADEOUT 1 0 0 1 0 0 0
+      MUTE 0 0
+      SEL 0
+      IGUID {0AF11F09-A183-3340-AA7E-C1B7CF579712}
+      IID 5
+      NAME "Footsteps, Human, Hardwood Floor, Slippers, Loose, Rubber, Walking SND120516.wav"
+      VOLPAN 1 0 1 -1
+      SOFFS 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {B79549E9-FDE4-D04E-9CDC-669F1456FCAC}
+      <SOURCE WAVE
+        FILE "Media/Footsteps, Human, Hardwood Floor, Slippers, Loose, Rubber, Walking SND120516.wav"
+      >
+    >
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 16.74472916666667
+      LOOP 1
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0
+      FADEOUT 1 0 0 1 0 0 0
+      MUTE 0 0
+      SEL 0
+      IGUID {38BE33C4-A776-E94C-B78B-7F6CAAF8A74D}
+      IID 4
+      NAME "Footsteps, Human, Boots, Concrete, Walk, Distant SND125762.wav"
+      VOLPAN 1 0 1 -1
+      SOFFS 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {85E0388E-2242-9B4F-86ED-264B21200584}
+      <SOURCE WAVE
+        FILE "Media/Footsteps, Human, Boots, Concrete, Walk, Distant SND125762.wav"
+      >
+    >
+  >
+  <TRACK {C1D2E3F4-2222-4222-8333-444455556666}
+    NAME Footstep
+    PEAKCOL 28032618
+    BEAT -1
+    AUTOMODE 0
+    PANLAWFLAGS 3
+    VOLPAN 1 0 -1 -1 1
+    MUTESOLO 0 0 0
+    IPHASE 0
+    PLAYOFFS 0 1
+    ISBUS 1 1
+    BUSCOMP 0 0 0 0 0
+    SHOWINMIX 1 0.6667 0.5 1 0.5 0 0 0
+    SEL 0
+    REC 0 0 1 0 0 0 0 0
+    VU 2
+    TRACKHEIGHT 0 0 0 0 0 0 0
+    INQ 0 0 0 0.5 100 0 0 100
+    NCHAN 2
+    FX 1
+    TRACKID {C1D2E3F4-2222-4222-8333-444455556666}
+    PERF 0
+    <EXT
+      SPROUT_EVENT_ID 01a24030-0000-7000-8000-000000000002
+      SPROUT_EVENT_SLUG footstep
+      SPROUT_EVENT_TYPE action
+    >
+    MIDIOUT -1
+    MAINSEND 1 0
+  >
+  <TRACK {C1D2E3F4-3333-4222-8333-444455556666}
+    NAME Footsteps
+    PEAKCOL 22832698
+    BEAT -1
+    AUTOMODE 0
+    PANLAWFLAGS 3
+    VOLPAN 1 0 -1 -1 1
+    MUTESOLO 0 0 0
+    IPHASE 0
+    PLAYOFFS 0 1
+    ISBUS 2 -1
+    BUSCOMP 0 0 0 0 0
+    SHOWINMIX 1 0.6667 0.5 1 0.5 0 0 0
+    FREEMODE 2
+    FIXEDLANES 8 0 0 0 0
+    LANESOLO 4294967239 4294967295 4294967295 4294967295 4294967295 4294967295 4294967295 4294967295
+    LANENAME "" "" "" 1 2 3
+    SEL 1
+    REC 0 0 1 0 0 0 0 0
+    VU 2
+    TRACKHEIGHT 0 0 0 0 0 0 0
+    INQ 0 0 0 0.5 100 0 0 100
+    NCHAN 2
+    FX 1
+    TRACKID {C1D2E3F4-3333-4222-8333-444455556666}
+    PERF 0
+    <EXT
+      SPROUT_LAYER_ID lyr_footsteps
+      SPROUT_LAYER_SLUG footsteps
+      SPROUT_PLAYLIST_AVOID_REPEAT 1
+      SPROUT_PLAYLIST_DEFAULT_GROUP gravel
+      SPROUT_PLAYLIST_MODE shuffle
+      SPROUT_PLAYLIST_SELECTOR surface
+    >
+    MIDIOUT -1
+    MAINSEND 1 0
+    ITEMLANES 6
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 0.8
+      LOOP 0
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0
+      FADEOUT 1 0 0 1 0 0 0
+      MUTE 0 0
+      SEL 0
+      YPOS 0 0.166667 2
+      IGUID {D1E2F3A4-1111-4222-8333-444455556666}
+      IID 1
+      <EXTI
+        SPROUT_VARIATION_GROUP gravel
+        SPROUT_VARIATION_ID 01a27a19-89d1-7263-a7ee-c9c20b1ad277
+        SPROUT_VARIATION_SLUG soft
+        SPROUT_VARIATION_WEIGHT 1
+      >
+      NAME soft
+      VOLPAN 1 0 1 -1
+      SOFFS 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {D1E2F3A4-2222-4222-8333-444455556666}
+      <SOURCE VORBIS
+        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729196__techspiredminds__footsteps-gravelrockpebbles-18.ogg"
+      >
+      <EXT
+        SPROUT_VARIATION_ID var_soft
+        SPROUT_VARIATION_SLUG soft
+        SPROUT_VARIATION_WEIGHT 2
+      >
+    >
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 0.8
+      LOOP 0
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0
+      FADEOUT 1 0 0 1 0 0 0
+      MUTE 0 0
+      SEL 0
+      YPOS 0.166667 0.166667 2
+      IGUID {D1E2F3A4-3333-4222-8333-444455556666}
+      IID 2
+      <EXTI
+        SPROUT_VARIATION_GROUP gravel
+        SPROUT_VARIATION_ID 01a27a19-89d1-724d-8f35-d85acb15cdd4
+        SPROUT_VARIATION_SLUG medium
+        SPROUT_VARIATION_WEIGHT 1
+      >
+      NAME medium
+      VOLPAN 1 0 1 -1
+      SOFFS 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {D1E2F3A4-4444-4222-8333-444455556666}
+      <SOURCE VORBIS
+        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729197__techspiredminds__footsteps-gravelrockpebbles-28.ogg"
+      >
+      <EXT
+        SPROUT_VARIATION_ID var_medium
+        SPROUT_VARIATION_SLUG medium
+        SPROUT_VARIATION_WEIGHT 1
+      >
+    >
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 0.8
+      LOOP 0
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0
+      FADEOUT 1 0 0 1 0 0 0
+      MUTE 0 0
+      SEL 0
+      YPOS 0.333333 0.166667 2
+      IGUID {D1E2F3A4-5555-4222-8333-444455556666}
+      IID 3
+      <EXTI
+        SPROUT_VARIATION_GROUP gravel
+        SPROUT_VARIATION_ID 01a27a19-89d1-70b4-9715-0c5a82ea25d6
+        SPROUT_VARIATION_SLUG hard
+        SPROUT_VARIATION_WEIGHT 1
+      >
+      NAME hard
+      VOLPAN 1 0 1 -1
+      SOFFS 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {D1E2F3A4-6666-4222-8333-444455556666}
+      <SOURCE VORBIS
+        FILE "../../conformance/fixtures/action-footsteps/audio/footsteps/729198__techspiredminds__footsteps-gravelrockpebbles-38.ogg"
+      >
+      <EXT
+        SPROUT_VARIATION_ID var_hard
+        SPROUT_VARIATION_SLUG hard
+        SPROUT_VARIATION_WEIGHT 1
+      >
+    >
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 0.39901041666667
+      LOOP 1
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0
+      FADEOUT 1 0 0 1 0 0 0
+      MUTE 0 0
+      SEL 1
+      YPOS 0.5 0.166667 2
+      IGUID {0F554DF7-337D-1D4B-A621-E5C264410E14}
+      IID 11
+      <EXTI
+        SPROUT_VARIATION_GROUP concrete
+        SPROUT_VARIATION_ID 01a27a19-89d1-71f2-a6e4-454dde9e80e0
+        SPROUT_VARIATION_SLUG footsteps-human-hardwood-floor-slippers-plastic-walking-back
+        SPROUT_VARIATION_WEIGHT 1
+      >
+      NAME "Footsteps, Human, Hardwood Floor, Slippers, Plastic, Walking, Back And Forth SND120512 1.wav"
+      VOLPAN 1 0 1 -1
+      SOFFS 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {9F67BF64-9A8D-7A45-AFF8-2A9446469E0D}
+      <SOURCE WAVE
+        FILE "Media/Footsteps, Human, Hardwood Floor, Slippers, Plastic, Walking, Back And Forth SND120512 1.wav"
+      >
+    >
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 0.29669791666667
+      LOOP 1
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0
+      FADEOUT 1 0 0 1 0 0 0
+      MUTE 0 0
+      SEL 0
+      YPOS 0.666667 0.166667 2
+      IGUID {76D69EDB-DD11-FF40-AC09-02E4EA76B98D}
+      IID 10
+      <EXTI
+        SPROUT_VARIATION_GROUP concrete
+        SPROUT_VARIATION_ID 01a27a19-89d1-7d3f-aada-bec75712d6a6
+        SPROUT_VARIATION_SLUG footsteps-human-hardwood-floor-slippers-plastic-walking-back-2
+        SPROUT_VARIATION_WEIGHT 1
+      >
+      NAME "Footsteps, Human, Hardwood Floor, Slippers, Plastic, Walking, Back And Forth SND120512.wav"
+      VOLPAN 1 0 1 -1
+      SOFFS 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {36A73A58-C377-3741-85C6-172ABD8B288E}
+      <SOURCE WAVE
+        FILE "Media/Footsteps, Human, Hardwood Floor, Slippers, Plastic, Walking, Back And Forth SND120512.wav"
+      >
+    >
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 0.17933333333333
+      LOOP 1
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0
+      FADEOUT 1 0 0 1 0 0 0
+      MUTE 0 0
+      SEL 0
+      YPOS 0.833333 0.166667 2
+      IGUID {B68AD832-393C-CA44-97C1-462E0568AD90}
+      IID 9
+      <EXTI
+        SPROUT_VARIATION_GROUP concrete
+        SPROUT_VARIATION_ID 01a27a19-89d1-756c-91de-05a1f759e671
+        SPROUT_VARIATION_SLUG footsteps-human-hardwood-floor-slippers-loose-rubber-walking
+        SPROUT_VARIATION_WEIGHT 1
+      >
+      NAME "Footsteps, Human, Hardwood Floor, Slippers, Loose, Rubber, Walking SND120516 4.wav"
+      VOLPAN 1 0 1 -1
+      SOFFS 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {55B0DD06-EABE-CD47-9801-E0415DEFE930}
+      <SOURCE WAVE
+        FILE "Media/Footsteps, Human, Hardwood Floor, Slippers, Loose, Rubber, Walking SND120516 4.wav"
+      >
+    >
+  >
+  <TRACK {DB4B7EAF-7B2D-C440-ABD0-F5D27123F028}
+    NAME "Sprout Player"
+    PEAKCOL 16777216
+    BEAT -1
+    AUTOMODE 0
+    PANLAWFLAGS 3
+    VOLPAN 1 0 -1 -1 1
+    MUTESOLO 1 0 0
+    IPHASE 0
+    PLAYOFFS 0 1
+    ISBUS 0 0
+    BUSCOMP 0 0 0 0 0
+    SHOWINMIX 1 0.6667 0.5 1 0.5 0 0 0
+    FIXEDLANES 9 0 0 0 0
+    SEL 0
+    REC 0 0 1 0 0 0 0 0
+    VU 2
+    TRACKHEIGHT 0 0 0 0 0 0 0
+    INQ 0 0 0 0.5 100 0 0 100
+    NCHAN 2
+    FX 1
+    TRACKID {DB4B7EAF-7B2D-C440-ABD0-F5D27123F028}
+    PERF 0
+    MIDIOUT -1
+    MAINSEND 1 0
+    <FXCHAIN
+      SHOW 0
+      LASTSEL 0
+      DOCKED 0
+      BYPASS 0 0 0
+      <VST "VST3: Sprout Player (Sprout)" SproutPreview.vst3 0 "" 1158297245{206AB893EBAF57AB9864D65B9486E1A3} ""
+        nTYKRe5e7f4CAAAAAQAAAAAAAAACAAAAAAAAAAIAAAABAAAAAAAAAAIAAAAAAAAAZAAAAAEAAAD//xAA
+        VAAAAAEAAAB7ImJ1bmRsZSI6Ii9Vc2Vycy9yd2Fsc2gvTGlicmFyeS9BcHBsaWNhdGlvbiBTdXBwb3J0L1Nwcm91dC9wcmV2aWV3LWJhbmsvYmFuay5qc29uIn0AAAAA
+        AAAAAA==
+        AFByb2dyYW0gQ2hhbmdlczogUHJvZ3JhbSAxABAAAAA=
+      >
+      PRESETNAME "Program Changes: Program 1"
+      FLOATPOS 890 266 620 573
+      FXID {4AE4A31F-6729-3942-896F-DCBFA26B6849}
+      WAK 0 0
+    >
+  >
+>

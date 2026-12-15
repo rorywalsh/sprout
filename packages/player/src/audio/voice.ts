@@ -4,8 +4,13 @@ import { evaluateEnvelope } from '../envelope.js'
 import { createRng, hashSeed } from '../random.js'
 import type { Rng } from '../random.js'
 import { planScatter } from '../scatter.js'
-import { initialSelectionState, selectVariations } from '../select.js'
-import type { SelectionState } from '../select.js'
+import {
+  initialSelectionState,
+  resolvePlaylistItems,
+  selectionStateKey,
+  selectVariations,
+} from '../select.js'
+import type { SelectionState, SelectorArguments } from '../select.js'
 import { createFxChain, dbToGain } from './fx.js'
 import type { FxChain } from './fx.js'
 
@@ -26,8 +31,10 @@ export interface VoiceBuildOptions {
   readonly seed: number
   readonly pass: number
   readonly rng: Rng
-  /** Shared per-(event, layer) selection state. */
+  /** Shared per-(event, layer, group) selection state. */
   readonly selection: Map<string, SelectionState>
+  /** Trigger selector arguments for playlist variation groups (PLA-8, PLA-9). */
+  readonly selectors?: SelectorArguments
 }
 
 export interface TimelineBinding {
@@ -168,12 +175,13 @@ export function buildVoice(options: VoiceBuildOptions): BuiltVoice {
     }
 
     if (layer.playlist !== undefined) {
-      const key = `${event.id}/${layer.id}`
+      const resolved = resolvePlaylistItems(layer.playlist, options.selectors)
+      const key = selectionStateKey(event.id, layer.id, resolved.groupKey)
       const state = options.selection.get(key) ?? initialSelectionState
       const result = selectVariations(
         state,
         {
-          items: layer.playlist.items,
+          items: resolved.items,
           mode: layer.playlist.mode,
           avoidImmediateRepeat: layer.playlist.avoidImmediateRepeat,
           now: options.now,

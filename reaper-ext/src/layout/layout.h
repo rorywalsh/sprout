@@ -54,6 +54,8 @@ struct LayoutVariation {
   bool muted = false;
   /** Opaque MediaItem* for the extension; null in portable tests. */
   void* item = nullptr;
+  /** Optional named variation group (PLA-8). */
+  std::string group;
 };
 
 /** One track as the REAPER adapter sees it; the parser itself has no REAPER types. */
@@ -116,6 +118,11 @@ struct TrackSnapshot {
   double eventCooldownSec = 0;
   /** Project track index; -1 when unavailable. */
   int trackIndex = -1;
+  /** Named variation-group selector and fallback on a playlist layer (PLA-8, PLA-9). */
+  std::string playlistSelector;
+  std::string playlistDefaultGroup;
+  /** Lane-to-group fallback map for item replacement (EXP-40). */
+  std::map<int, std::string> playlistGroups;
 };
 
 struct LayoutLayer {
@@ -145,6 +152,9 @@ struct LayoutLayer {
   std::vector<LayoutVariation> variations;
   /** Project track index; -1 when unavailable. */
   int trackIndex = -1;
+  /** Named variation-group selector and fallback on a playlist layer (PLA-8, PLA-9). */
+  std::string playlistSelector;
+  std::string playlistDefaultGroup;
 };
 
 /** One canonical core processor in an event or group bank FX chain (FX-1…FX-3). */

@@ -72,7 +72,17 @@ void setItemGainDb(MediaItem* item, double gainDb) {
 struct VariationEdit {
   double weight = 1;
   double gainDb = 0;
+  std::string group;
 };
+
+bool validGroupName(const std::string& value) {
+  if (value.empty() || value.size() > 64) return false;
+  if (std::isalnum(static_cast<unsigned char>(value.front())) == 0) return false;
+  for (const unsigned char c : value) {
+    if (std::isalnum(c) == 0 && c != '.' && c != '_' && c != '-') return false;
+  }
+  return true;
+}
 
 struct LayerRef {
   const layout::LayoutLayer* layer = nullptr;
@@ -1478,6 +1488,24 @@ choc::value::Value playlistState(MediaTrack* track) {
         "and give the layer at least two lanes.");
   }
 
+  std::vector<std::string> groups;
+  std::vector<metadata::Issue> groupIssues;
+  metadata::parseVariationGroupNames(
+      trackString(track, metadata::kPlaylistGroupNamesKey), groups, groupIssues);
+  const auto addGroup = [&groups](const std::string& group) {
+    if (group.empty()) return;
+    if (std::find(groups.begin(), groups.end(), group) == groups.end()) {
+      groups.push_back(group);
+    }
+  };
+  for (const auto& variation : ref.layer->variations) {
+    addGroup(variation.group);
+  }
+  addGroup(ref.layer->playlistDefaultGroup);
+
+  auto groupArray = choc::value::createEmptyArray();
+  for (const std::string& group : groups) groupArray.addArrayElement(group);
+
   auto variationArray = choc::value::createEmptyArray();
   for (const auto& variation : ref.layer->variations) {
     const std::string name = variation.name.empty()
@@ -1485,7 +1513,7 @@ choc::value::Value playlistState(MediaTrack* track) {
                                  : variation.name;
     variationArray.addArrayElement(choc::value::createObject(
         {}, "lane", variation.lane, "name", name, "weight", variation.weight,
-        "gainDb", variation.gainDb));
+        "gainDb", variation.gainDb, "group", variation.group));
   }
 
   const std::string context =
@@ -1495,8 +1523,10 @@ choc::value::Value playlistState(MediaTrack* track) {
 
   return choc::value::createObject(
       {}, "ok", true, "context", context, "mode", ref.layer->playlistMode,
-      "avoidRepeat", ref.layer->avoidImmediateRepeat, "variations",
-      std::move(variationArray));
+      "avoidRepeat", ref.layer->avoidImmediateRepeat, "selector",
+      ref.layer->playlistSelector, "defaultGroup",
+      ref.layer->playlistDefaultGroup, "groups", std::move(groupArray),
+      "variations", std::move(variationArray));
 }
 
 choc::value::Value updatePlaylist(MediaTrack* track,
@@ -1515,6 +1545,18 @@ choc::value::Value updatePlaylist(MediaTrack* track,
         "Variation pool mode must be random, shuffle, round_robin or concurrent.");
   }
   const bool avoidRepeat = payload["avoidRepeat"].getWithDefault<bool>(true);
+  const std::string selector =
+      payload["selector"].getWithDefault<std::string>("");
+  const std::string defaultGroup =
+      payload["defaultGroup"].getWithDefault<std::string>("");
+  if (!selector.empty() && !metadata::isValidParameterName(selector)) {
+    return errorState(
+        "Playlist selector must match [A-Za-z_][A-Za-z0-9_]{0,63}.");
+  }
+  if (!defaultGroup.empty() && !validGroupName(defaultGroup)) {
+    return errorState(
+        "Default group must start with a letter or digit and use letters, digits, '.', '_' or '-'.");
+  }
 
   std::map<int, VariationEdit> edits;
   if (payload["variations"].isArray()) {
@@ -1528,6 +1570,7 @@ choc::value::Value updatePlaylist(MediaTrack* track,
       VariationEdit edit;
       edit.weight = variation["weight"].getWithDefault<double>(1);
       edit.gainDb = variation["gainDb"].getWithDefault<double>(0);
+      edit.group = variation["group"].getWithDefault<std::string>("");
       if (!std::isfinite(edit.weight) || edit.weight <= 0) {
         return errorState("Variation weights must be greater than zero.");
       }
@@ -1535,23 +1578,89 @@ choc::value::Value updatePlaylist(MediaTrack* track,
           edit.gainDb > 24) {
         return errorState("Variation gain must be between -96 and 24 dB.");
       }
+      if (!edit.group.empty() && !validGroupName(edit.group)) {
+        return errorState(
+            "Variation group must start with a letter or digit and use letters, digits, '.', '_' or '-'.");
+      }
       edits[lane] = edit;
     }
+  }
+
+  std::vector<std::string> declaredGroups;
+  if (payload["groups"].isArray()) {
+    const auto inputGroups = payload["groups"];
+    for (uint32_t index = 0; index < inputGroups.size(); index += 1) {
+      const std::string group =
+          inputGroups[index].getWithDefault<std::string>("");
+      if (group.empty()) continue;
+      if (!validGroupName(group)) {
+        return errorState(
+            "Variation group names must start with a letter or digit and use letters, digits, '.', '_' or '-'.");
+      }
+      if (std::find(declaredGroups.begin(), declaredGroups.end(), group) ==
+          declaredGroups.end()) {
+        declaredGroups.push_back(group);
+      }
+    }
+  } else {
+    std::vector<metadata::Issue> groupIssues;
+    metadata::parseVariationGroupNames(
+        trackString(track, metadata::kPlaylistGroupNamesKey), declaredGroups,
+        groupIssues);
+  }
+
+  std::set<std::string> assignedGroups;
+  for (const auto& variation : ref.layer->variations) {
+    const auto edit = edits.find(variation.lane);
+    const std::string group = edit == edits.end() ? variation.group
+                                                  : edit->second.group;
+    if (group.empty()) continue;
+    assignedGroups.insert(group);
+    if (std::find(declaredGroups.begin(), declaredGroups.end(), group) ==
+        declaredGroups.end()) {
+      declaredGroups.push_back(group);
+    }
+  }
+  if ((!declaredGroups.empty() || !assignedGroups.empty()) &&
+      selector.empty()) {
+    return errorState(
+        "Variation groups need a selector name (for example surface).");
+  }
+  if (!defaultGroup.empty() &&
+      assignedGroups.find(defaultGroup) == assignedGroups.end()) {
+    return errorState(
+        "Default group must match a variation group assigned to an item.");
+  }
+  if (!defaultGroup.empty() &&
+      std::find(declaredGroups.begin(), declaredGroups.end(), defaultGroup) ==
+          declaredGroups.end()) {
+    declaredGroups.push_back(defaultGroup);
   }
 
   setTrackString(track, metadata::kPlaylistModeKey, mode);
   setTrackString(track, metadata::kPlaylistAvoidRepeatKey,
                  avoidRepeat ? "1" : "0");
+  setTrackString(track, metadata::kPlaylistSelectorKey, selector);
+  setTrackString(track, metadata::kPlaylistDefaultGroupKey, defaultGroup);
+  setTrackString(track, metadata::kPlaylistGroupNamesKey,
+                 metadata::serialiseVariationGroupNames(declaredGroups));
 
+  std::map<int, std::string> laneGroups;
   for (const auto& variation : ref.layer->variations) {
     const auto edit = edits.find(variation.lane);
     if (edit == edits.end()) continue;
+    if (!edit->second.group.empty()) {
+      laneGroups[variation.lane] = edit->second.group;
+    }
     auto* item = static_cast<MediaItem*>(variation.item);
     if (item == nullptr) continue;
     setItemString(item, metadata::kVariationWeightKey,
                   formatNumber(edit->second.weight));
     setItemGainDb(item, edit->second.gainDb);
+    setItemString(item, metadata::kVariationGroupKey, edit->second.group);
   }
+  setTrackString(track, metadata::kPlaylistGroupsKey,
+                 metadata::serialisePlaylistGroups(laneGroups));
 
   return playlistState(track);
 }

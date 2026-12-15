@@ -95,6 +95,16 @@ describe('action fixtures', () => {
     expect(of<VoiceStolen>(log, 'voice_stolen')).toHaveLength(0)
   })
 
+  it('selects named variation groups and falls back to the default group (AC-61, AC-62)', async () => {
+    const log = await run('action-variation-groups')
+    const picks = of<Variation>(log, 'variation').map((entry) => entry.itemId)
+
+    expect(picks).toEqual(['concrete_a', 'gravel_a', 'gravel_b', 'gravel_a'])
+    expect(log.filter((entry) => entry.type === 'diagnostic')).toMatchObject([
+      { at: 3, code: 'PLA_GROUP_FALLBACK' },
+    ])
+  })
+
   it('rejects triggers inside the event cooldown (EVT-13, AC-16)', async () => {
     const log = await run('action-cooldown')
     const starts = of<VoiceStart>(log, 'voice_start')

@@ -1,6 +1,6 @@
 # Schema
 
-`schema/audio-bank.schema.json` is the normative, vendored v2.0.0 contract (spec.md VAL-5).
+`schema/audio-bank.schema.json` is the normative, vendored v2.1.0 contract (spec.md VAL-5).
 `schema/properties.json` is the normative property vocabulary from spec.md §6.7 — the `(scope,
 property)` pairs a parameter target may address, with units and legal ranges.
 
@@ -21,7 +21,8 @@ build.
   - referential integrity and duplicate parameter targets (LAY-6, PROP-2, PAR-7);
   - envelope monotonicity, domain ranges and `exp` positivity (ENV-2, ENV-3);
   - audio file existence, container, codec and gapless checks (BANK-4, BANK-10…BANK-13);
-  - file-name case uniqueness (BANK-6).
+  - file-name case uniqueness (BANK-6);
+- variation-group selector/default-group consistency (PLA-8…PLA-11).
 - Anything opening a runtime boundary goes in `extensions`, never in a core property (EXT-3).
 
 ## Adding a property
@@ -36,6 +37,6 @@ build.
 
 ## Design decisions
 
-The reasoning behind every non-obvious shape is in `plan.md` §4 (`SD-1`…`SD-18`): start segment,
+The reasoning behind every non-obvious shape is in `plan.md` §4 (`SD-1`…`SD-23`): start segment,
 groups and master FX, `layer.groupId`, `fxId` targeting, the extension namespace, cooldown, edge fades,
 scatter, no provenance fields, and codec-agnostic audio paths.

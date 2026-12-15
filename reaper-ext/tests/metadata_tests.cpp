@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -520,6 +521,43 @@ void testProviderParameterValidation() {
   for (const auto& issue : issues) CHECK(issue.key == kParamsKey);
 }
 
+void testPlaylistGroupsRoundTrip() {
+  using namespace sprout::metadata;
+
+  CHECK(isValidVariationGroupName("gravel"));
+  CHECK(isValidVariationGroupName("concrete-2"));
+  CHECK(isValidVariationGroupName("Wood_Dry"));
+  CHECK(!isValidVariationGroupName(""));
+  CHECK(!isValidVariationGroupName("-bad"));
+  CHECK(!isValidVariationGroupName("has space"));
+  CHECK(!isValidVariationGroupName(std::string(65, 'a')));
+
+  std::map<int, std::string> groups;
+  std::vector<Issue> issues;
+  CHECK(parsePlaylistGroups("0=gravel;2=concrete;3=wood", groups, issues));
+  CHECK(issues.empty());
+  CHECK(groups.size() == 3);
+  CHECK(groups.at(0) == "gravel");
+  CHECK(groups.at(2) == "concrete");
+  CHECK(serialisePlaylistGroups(groups) == "0=gravel;2=concrete;3=wood");
+
+  CHECK(!parsePlaylistGroups("x=gravel;1=bad group;3", groups, issues));
+  CHECK(contains(issues, "must be a non-negative integer"));
+  CHECK(contains(issues, "not a valid variation group name"));
+  CHECK(contains(issues, "must be lane=group"));
+
+  std::vector<std::string> names;
+  issues.clear();
+  CHECK(parseVariationGroupNames("gravel;concrete;wood;gravel", names, issues));
+  CHECK(issues.empty());
+  CHECK(names.size() == 3);
+  CHECK(names[0] == "gravel");
+  CHECK(names[2] == "wood");
+  CHECK(serialiseVariationGroupNames(names) == "gravel;concrete;wood");
+  CHECK(!parseVariationGroupNames("gravel;bad group", names, issues));
+  CHECK(contains(issues, "not a valid variation group name"));
+}
+
 void testExtFxChainRoundTrip() {
   using namespace sprout::metadata;
 
@@ -580,6 +618,7 @@ int main() {
   testParameterRoundTrip();
   testParameterValidation();
   testProviderParameterValidation();
+  testPlaylistGroupsRoundTrip();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d metadata check(s) failed\n", g_failures);

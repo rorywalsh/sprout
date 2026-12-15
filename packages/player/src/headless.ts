@@ -5,8 +5,13 @@ import { createObservationLog } from './observe.js'
 import type { ObservationLog } from './observe.js'
 import { createRng, hashSeed } from './random.js'
 import { planScatter } from './scatter.js'
-import { initialSelectionState, selectVariations } from './select.js'
-import type { SelectionState } from './select.js'
+import {
+  initialSelectionState,
+  resolvePlaylistItems,
+  selectionStateKey,
+  selectVariations,
+} from './select.js'
+import type { SelectionState, SelectorArguments } from './select.js'
 import { advanceTransport, createTransport, jumpTransport } from './transport.js'
 import type { TransportEvent, TransportState } from './transport.js'
 
@@ -33,10 +38,15 @@ interface ActionVoice {
   readonly startedAt: number
 }
 
+export interface TriggerOptions {
+  /** Named selector arguments for playlist variation groups (PLA-8, PLA-9). */
+  readonly selectors?: SelectorArguments
+}
+
 export interface HeadlessRuntime {
   readonly log: ObservationLog
   /** Fire an action event; playlist variations are selected and logged. */
-  trigger(eventId: string, at: number): boolean
+  trigger(eventId: string, at: number, options?: TriggerOptions): boolean
   /** Start a timeline instance and return its id. */
   startTimeline(eventId: string, at: number): string
   /** Jump a timeline to another segment (spec.md JMP-1). */
@@ -244,7 +254,7 @@ export function createHeadlessRuntime(bank: Bank, options: HeadlessOptions = {})
     )
   }
 
-  const trigger = (eventId: string, at: number): boolean => {
+  const trigger = (eventId: string, at: number, options: TriggerOptions = {}): boolean => {
     const event = eventById(eventId)
     if (event === undefined || event.type !== 'action') return false
 
@@ -302,12 +312,21 @@ export function createHeadlessRuntime(bank: Bank, options: HeadlessOptions = {})
       const pitchSemitones = pitchRandom > 0 ? (layerRng.next() * 2 - 1) * pitchRandom : 0
 
       if (layer.playlist !== undefined) {
-        const key = `${eventId}/${layer.id}`
+        const resolved = resolvePlaylistItems(layer.playlist, options.selectors)
+        if (resolved.fallbackFrom !== undefined) {
+          log.record({
+            type: 'diagnostic',
+            at,
+            code: 'PLA_GROUP_FALLBACK',
+            message: `Layer "${layer.id}" has no variation group "${resolved.fallbackFrom}"; using fallback.`,
+          })
+        }
+        const key = selectionStateKey(eventId, layer.id, resolved.groupKey)
         const state = selection.get(key) ?? initialSelectionState
         const result = selectVariations(
           state,
           {
-            items: layer.playlist.items,
+            items: resolved.items,
             mode: layer.playlist.mode,
             avoidImmediateRepeat: layer.playlist.avoidImmediateRepeat,
             now: at,

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "2.1.0",
+  "bankId": "fixture_invalid",
+  "name": "Invalid",
+  "events": [
+    {
+      "id": "evt",
+      "name": "Event",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "playlist": {
+            "mode": "shuffle",
+            "selector": "surface",
+            "defaultGroup": "wood",
+            "items": [
+              {
+                "id": "a",
+                "audio": "audio/tone.wav",
+                "group": "gravel"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

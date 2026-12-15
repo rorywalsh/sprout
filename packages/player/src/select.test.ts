@@ -2,7 +2,12 @@ import type { PlaylistItem } from '@sprout/core'
 import { describe, expect, it } from 'vitest'
 
 import { createRng } from './random.js'
-import { initialSelectionState, selectVariations } from './select.js'
+import {
+  initialSelectionState,
+  resolvePlaylistItems,
+  selectionStateKey,
+  selectVariations,
+} from './select.js'
 import type { SelectionState } from './select.js'
 
 const item = (id: string, overrides: Partial<PlaylistItem> = {}): PlaylistItem => ({
@@ -126,5 +131,55 @@ describe('playlist selection', () => {
     )
 
     expect(result.picks.map((pick) => pick.id)).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('variation groups', () => {
+  const grouped = {
+    mode: 'round_robin' as const,
+    selector: 'surface',
+    defaultGroup: 'gravel',
+    items: [
+      item('g1', { group: 'gravel' }),
+      item('g2', { group: 'gravel' }),
+      item('c1', { group: 'concrete' }),
+      item('w1', { group: 'wood' }),
+    ],
+  }
+
+  it('filters to the requested group', () => {
+    const resolved = resolvePlaylistItems(grouped, { surface: 'concrete' })
+    expect(resolved.items.map((entry) => entry.id)).toEqual(['c1'])
+    expect(resolved.groupKey).toBe('concrete')
+    expect(resolved.fallbackFrom).toBeUndefined()
+  })
+
+  it('falls back to the default group when the selector is omitted or unknown', () => {
+    expect(resolvePlaylistItems(grouped).items.map((entry) => entry.id)).toEqual(['g1', 'g2'])
+
+    const unknown = resolvePlaylistItems(grouped, { surface: 'metal' })
+    expect(unknown.items.map((entry) => entry.id)).toEqual(['g1', 'g2'])
+    expect(unknown.fallbackFrom).toBe('metal')
+  })
+
+  it('falls back to ungrouped items, then no selection', () => {
+    const withUngrouped = {
+      ...grouped,
+      defaultGroup: undefined,
+      items: [...grouped.items, item('u1')],
+    }
+    expect(
+      resolvePlaylistItems(withUngrouped, { surface: 'metal' }).items.map((x) => x.id),
+    ).toEqual(['u1'])
+
+    const onlyGrouped = { ...grouped, defaultGroup: undefined }
+    expect(resolvePlaylistItems(onlyGrouped, { surface: 'metal' }).items).toEqual([])
+  })
+
+  it('keeps selection state separate per group and leaves ungrouped playlists unchanged', () => {
+    expect(selectionStateKey('evt', 'lyr', 'gravel')).toBe('evt/lyr/gravel')
+    expect(selectionStateKey('evt', 'lyr', '')).toBe('evt/lyr')
+    const ungrouped = { ...grouped, selector: undefined, defaultGroup: undefined }
+    expect(resolvePlaylistItems(ungrouped, { surface: 'concrete' }).items).toHaveLength(4)
   })
 })

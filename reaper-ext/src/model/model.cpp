@@ -54,6 +54,7 @@ PlaylistItem parseItem(const Json* value) {
   PlaylistItem item;
   item.id = stringValue(member(value, "id"));
   item.audio = stringValue(member(value, "audio"));
+  item.group = stringValue(member(value, "group"));
   item.weight = numberValue(member(value, "weight"), 1.0);
   item.gainDb = numberValue(member(value, "gainDb"), 0.0);
   item.pitchSemitones = numberValue(member(value, "pitchSemitones"), 0.0);
@@ -71,6 +72,8 @@ Playlist parsePlaylist(const Json* value) {
   Playlist playlist;
   playlist.mode = parseMode(stringValue(member(value, "mode"), "random"));
   playlist.avoidImmediateRepeat = boolValue(member(value, "avoidImmediateRepeat"), true);
+  playlist.selector = stringValue(member(value, "selector"));
+  playlist.defaultGroup = stringValue(member(value, "defaultGroup"));
 
   const Json* items = member(value, "items");
   for (int index = 0; index < arraySize(items); index += 1) {

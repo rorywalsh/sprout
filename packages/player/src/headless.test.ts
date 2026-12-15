@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { createHeadlessRuntime } from './headless.js'
 
 const actionBank: Bank = {
-  schemaVersion: '2.0.0',
+  schemaVersion: '2.1.0',
   bankId: 'bank_action',
   name: 'Action',
   events: [
@@ -30,7 +30,7 @@ const actionBank: Bank = {
 }
 
 const timelineBank: Bank = {
-  schemaVersion: '2.0.0',
+  schemaVersion: '2.1.0',
   bankId: 'bank_timeline',
   name: 'Timeline',
   events: [
@@ -81,6 +81,38 @@ describe('headless runtime', () => {
 
     const rejections = runtime.log.entries.filter((entry) => entry.type === 'event_cooldown')
     expect(rejections).toHaveLength(1)
+  })
+
+  it('selects named variation groups and keeps their state independent', () => {
+    const grouped: Bank = structuredClone(actionBank)
+    const playlist = grouped.events[0]!.layers[0]!.playlist!
+    playlist.mode = 'round_robin'
+    playlist.selector = 'surface'
+    playlist.defaultGroup = 'gravel'
+    playlist.items = [
+      { id: 'gravel_a', audio: 'audio/a.ogg', group: 'gravel' },
+      { id: 'gravel_b', audio: 'audio/b.ogg', group: 'gravel' },
+      { id: 'concrete_a', audio: 'audio/c.ogg', group: 'concrete' },
+      { id: 'concrete_b', audio: 'audio/c.ogg', group: 'concrete' },
+    ]
+
+    const runtime = createHeadlessRuntime(grouped, { seed: 3 })
+    runtime.trigger('evt_step', 0, { selectors: { surface: 'concrete' } })
+    runtime.trigger('evt_step', 1, { selectors: { surface: 'gravel' } })
+    runtime.trigger('evt_step', 2, { selectors: { surface: 'concrete' } })
+    runtime.trigger('evt_step', 3)
+    runtime.trigger('evt_step', 4, { selectors: { surface: 'metal' } })
+
+    const variations = runtime.log.entries.filter((entry) => entry.type === 'variation')
+    expect(variations.map((entry) => entry.itemId)).toEqual([
+      'concrete_a',
+      'gravel_a',
+      'concrete_b',
+      'gravel_b',
+      'gravel_a',
+    ])
+    const diagnostics = runtime.log.entries.filter((entry) => entry.type === 'diagnostic')
+    expect(diagnostics).toMatchObject([{ code: 'PLA_GROUP_FALLBACK', at: 4 }])
   })
 
   it('logs every concurrent variation', () => {

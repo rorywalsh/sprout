@@ -323,6 +323,39 @@ void previewBankPreservesGroupsFxAndParameters() {
   CHECK(contains(json, "\"fadeOutShape\":1"));
 }
 
+void previewBankWritesVariationGroups() {
+  LayoutBank bank;
+  bank.id = "bank_groups";
+  bank.name = "Groups Bank";
+
+  LayoutEvent event;
+  event.id = "evt_steps";
+  event.name = "Footsteps";
+  event.type = "action";
+
+  LayoutLayer layer;
+  layer.id = "lyr_steps";
+  layer.name = "Steps";
+  layer.mode = "playlist";
+  layer.playlistMode = "shuffle";
+  layer.playlistSelector = "surface";
+  layer.playlistDefaultGroup = "gravel";
+  LayoutVariation gravel = variation("var_gravel", "gravel.wav", 0, 0, 0.5);
+  gravel.group = "gravel";
+  LayoutVariation concrete = variation("var_concrete", "concrete.wav", 0, 0, 0.5);
+  concrete.group = "concrete";
+  layer.variations = {gravel, concrete};
+  event.layers.push_back(layer);
+
+  const std::string json =
+      buildBankJson(bank, event, [](const std::string& path) { return path; });
+
+  CHECK(contains(json, "\"selector\":\"surface\""));
+  CHECK(contains(json, "\"defaultGroup\":\"gravel\""));
+  CHECK(contains(json, "\"id\":\"var_gravel\",\"audio\":\"gravel.wav\",\"group\":\"gravel\""));
+  CHECK(contains(json, "\"id\":\"var_concrete\",\"audio\":\"concrete.wav\",\"group\":\"concrete\""));
+}
+
 void sessionJsonEscapesWindowsPaths() {
   const std::string json = buildSessionJson(
       "C:\\Users\\rory\\Sprout\\preview-bank\\bank.json", "evt", "seg", true);
@@ -346,6 +379,7 @@ int main() {
   previewBankWritesScatterLayers();
   actionScatterSpansPlacedItems();
   previewBankPreservesGroupsFxAndParameters();
+  previewBankWritesVariationGroups();
   sessionJsonEscapesWindowsPaths();
 
   if (g_failures != 0) {

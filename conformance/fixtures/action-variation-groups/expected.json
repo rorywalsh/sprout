@@ -1,0 +1,72 @@
+[
+  {
+    "type": "variation",
+    "at": 0,
+    "layerId": "lyr",
+    "itemId": "concrete_a"
+  },
+  {
+    "type": "voice_start",
+    "at": 0,
+    "eventId": "evt_step",
+    "instanceId": "act_1",
+    "layerId": "lyr",
+    "itemId": "concrete_a",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "variation",
+    "at": 1,
+    "layerId": "lyr",
+    "itemId": "gravel_a"
+  },
+  {
+    "type": "voice_start",
+    "at": 1,
+    "eventId": "evt_step",
+    "instanceId": "act_2",
+    "layerId": "lyr",
+    "itemId": "gravel_a",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "variation",
+    "at": 2,
+    "layerId": "lyr",
+    "itemId": "gravel_b"
+  },
+  {
+    "type": "voice_start",
+    "at": 2,
+    "eventId": "evt_step",
+    "instanceId": "act_3",
+    "layerId": "lyr",
+    "itemId": "gravel_b",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  },
+  {
+    "type": "diagnostic",
+    "at": 3,
+    "code": "PLA_GROUP_FALLBACK",
+    "message": "Layer \"lyr\" has no variation group \"metal\"; using fallback."
+  },
+  {
+    "type": "variation",
+    "at": 3,
+    "layerId": "lyr",
+    "itemId": "gravel_a"
+  },
+  {
+    "type": "voice_start",
+    "at": 3,
+    "eventId": "evt_step",
+    "instanceId": "act_4",
+    "layerId": "lyr",
+    "itemId": "gravel_a",
+    "gainDb": 0,
+    "pitchSemitones": 0
+  }
+]

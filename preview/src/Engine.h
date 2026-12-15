@@ -71,6 +71,7 @@ struct ScatterSpawn {
 struct AudioVariation {
   std::string id;
   std::string name;
+  std::string group;
   std::vector<float> samples;  // interleaved
   int channels = 0;
   int sampleRate = 0;
@@ -111,6 +112,8 @@ struct AudioLayer {
   /** Variation pool. Empty for a single-file layer or a scatter layer. */
   std::string playlistMode = "random";
   bool avoidImmediateRepeat = true;
+  std::string playlistSelector;
+  std::string playlistDefaultGroup;
   std::vector<AudioVariation> variations;
 
   /** Scatter layer settings (SCT-1…SCT-10). */
@@ -209,6 +212,9 @@ class PreviewEngine {
   /** Apply a bank parameter by public name. Returns false when unknown. */
   bool setParameter(const std::string& name, float value);
 
+  /** Set a trigger selector argument for playlist variation groups (PLA-8…PLA-11). */
+  bool setSelector(const std::string& name, const std::string& value);
+
   /**
    * Apply event/group/layer gain and pan from a live authoring snapshot
    * without reloading audio or restarting playback. Used to mirror REAPER
@@ -238,8 +244,12 @@ class PreviewEngine {
   std::shared_ptr<const BankAudio> bankSnapshot() const;
   std::shared_ptr<BankRuntime> runtimeSnapshot() const;
 
+  using SelectorMap = std::map<std::string, std::string>;
+  std::shared_ptr<const SelectorMap> selectorsSnapshot() const;
+
   std::shared_ptr<const BankAudio> bank_;
   std::shared_ptr<BankRuntime> runtime_;
+  std::shared_ptr<const SelectorMap> selectors_;
   ProviderRegistry* providerRegistry_ = nullptr;
   double hostSampleRate_ = 48000;
   uint32_t maxBlockSize_ = 512;

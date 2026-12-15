@@ -99,9 +99,25 @@ Variation-pool modes (`PLA-1…PLA-7`):
 - `round_robin` — declared order, cycling, weights ignored.
 - `concurrent` — start every item; weights and avoid-repeat are ignored.
 
+Playlist items may also carry a named `group`, and the playlist may declare a `selector` (trigger
+argument name) and `defaultGroup` (`PLA-8…PLA-11`). On trigger, resolve eligible items in this order:
+items in the group named by the selector argument → items in `defaultGroup` → ungrouped items → no
+selection. Selection mode, weights and avoid-repeat apply only within the eligible items. Keep
+selection state per `(eventId, layerId, resolvedGroup)` so surfaces do not disturb one another, and
+snapshot the resolved group at trigger time so overlapping voices retain their own group. If a
+supplied group label is unknown, fall back and log the `PLA_GROUP_FALLBACK` diagnostic. Selector
+names are shared across layers, so one argument can drive several playlist layers; a playlist with
+no selector ignores selector arguments and behaves as before.
+
 Selection state survives one-shot triggers (`PLA-6`). Trigger suppression is event-level: reject a
 new action instance inside `cooldownSec` (`EVT-13`). The game may also suppress calls before calling
 `trigger`; the bank never queues or delays them.
+
+Runtime API sketch for variation groups:
+
+```ts
+runtime.trigger('evt_footsteps', now, { selectors: { surface: 'concrete' } })
+```
 
 ## Scatter
 

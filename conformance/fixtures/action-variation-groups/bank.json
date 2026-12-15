@@ -1,0 +1,29 @@
+{
+  "$schema": "https://sprout.example/schema/v2/audio-bank.schema.json",
+  "schemaVersion": "2.1.0",
+  "bankId": "fixture_action_variation_groups",
+  "name": "Action / variation groups",
+  "events": [
+    {
+      "id": "evt_step",
+      "name": "Footsteps",
+      "type": "action",
+      "layers": [
+        {
+          "id": "lyr",
+          "playlist": {
+            "mode": "round_robin",
+            "selector": "surface",
+            "defaultGroup": "gravel",
+            "items": [
+              { "id": "gravel_a", "audio": "audio/tone.wav", "group": "gravel" },
+              { "id": "gravel_b", "audio": "audio/tone.wav", "group": "gravel" },
+              { "id": "concrete_a", "audio": "audio/tone.wav", "group": "concrete" },
+              { "id": "wood_a", "audio": "audio/tone.wav", "group": "wood" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
